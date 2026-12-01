@@ -116,5 +116,16 @@
   "home": {
     "welcome": "Willkommen bei UrsSur",
     "intro": "Lerne die Theorie für den Führerschein mit gezielten Übungssets. Wähle eine Kategorie, beantworte die Fragen in deinem Tempo und wiederhole Fragen, bei denen du noch üben möchtest."
+  },
+  "search": {
+    "title": "Suche",
+    "subtitle": "Finde eine Frage in jeder Kategorie.",
+    "label": "Fragen durchsuchen",
+    "placeholder": "Fragen durchsuchen…",
+    "hint": "Gib ein Wort ein, um das integrierte Set und deine eigenen Fragen zu durchsuchen.",
+    "noResults": "Keine Frage passt zu „{{query}}“.",
+    "pending": "Wird gesucht…",
+    "results_one": "{{count}} Treffer",
+    "results_other": "{{count}} Treffer"
   }
 }

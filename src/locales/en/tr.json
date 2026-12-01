@@ -116,5 +116,16 @@
   "home": {
     "welcome": "Welcome to UrsSur",
     "intro": "Build your driving theory knowledge with focused practice sets. Choose a category, answer at your own pace, and revisit questions you want to improve."
+  },
+  "search": {
+    "title": "Search",
+    "subtitle": "Find a question across every category.",
+    "label": "Search questions",
+    "placeholder": "Search questions…",
+    "hint": "Type a word to search the built-in set and your own questions.",
+    "noResults": "No questions match “{{query}}”.",
+    "pending": "Searching…",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results"
   }
 }
