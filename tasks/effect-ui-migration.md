@@ -84,10 +84,13 @@ report it instead of working around it.
 
 ### Wave 1 — foundation (sequential, blocks pages)
 
+The pass in `tasks/effect-ui-contracts.md` fixed the public contracts first: the `UserData` service,
+the corpus Query, route normalization, the icon wrapper, file ownership and the test runner.
+
 | ID | Task | Files | Done when |
 | --- | --- | --- | --- |
-| M1 | Router, mount, boot gate | `src/app/main.ts`, `src/app/routes.ts`, `src/app/App.ts`, `src/app/services/boot.ts` | All 6 routes resolve, titles set via `Head`, `ready()` + `migrateLegacy` run before mount, unknown paths hit the error page |
-| M2 | TinyBase bridge | `src/app/services/tinybase.ts`, `src/app/services/*.test.ts` | Progress, custom questions, media and corpus readiness reach the Model through Subscriptions; cross-tab writes re-render; no React import |
+| M1 | Router, mount, boot gate | `src/app/main.ts`, `src/app/App.ts`, `src/app/routes.ts` (extend), `src/app/services/boot.ts` | All 6 routes resolve, titles set via `Head`, `ready()` + `migrateLegacy` run before mount, unknown paths hit the error page |
+| M2 | TinyBase bridge | `src/app/services/user-data.ts`, `src/app/queries/**` | `UserData` meets the contract in `effect-ui-contracts.md`; the corpus Query survives navigation; cross-tab writes re-render; no React import |
 | M3 | i18n + theme services | `src/app/services/i18n.ts`, `src/app/services/theme.ts` | Language switch and light/dark/system work, persisted, and every subscribed view re-renders |
 
 ### Wave 2 — pages (parallel, disjoint files)
@@ -99,7 +102,9 @@ report it instead of working around it.
 | M6 | Home + Sets | `src/app/pages/HomePage.ts`, `src/app/pages/SetsPage.ts` | Cards show live correct/wrong counts and open the right question |
 | M7 | Quiz | `src/app/pages/categoria/QuizPage.ts`, `src/app/components/TestView.ts` | Answer, verify, next, images, progress bar and resume-by-`nr` all work |
 | M8 | Retake + finish | `src/app/pages/retake/RetakePage.ts`, `src/app/components/FinishedCard.ts` | Wrong-only pass, completion card and confetti behave as today |
-| M9 | Custom questions | `src/app/pages/custom-questions/CustomQuestionsPage.ts`, plus `QuestionForm.ts`, `QuestionList.ts` | Create, edit, delete, per-language content, image upload, draft persistence |
+| M9a | Custom questions list | `src/app/pages/custom-questions/QuestionList.ts` | Lists, filters and deletes; shares validation with M9b |
+| M9b | Custom question form | `src/app/pages/custom-questions/QuestionForm.ts` | Create, edit, per-language content, image upload, draft persistence |
+| M9c | Compose the page | `src/app/pages/custom-questions/CustomQuestionsPage.ts` | Owned by whichever of M9a/M9b lands second |
 | M10 | Import/export | `src/app/pages/custom-questions/ZipPanel.ts` | Round-trip with `src/lib/db/zip.ts` unchanged, including images |
 | M11 | Search | `src/app/pages/search/SearchPage.ts` | Debounced query, grouped results, deep links, empty states |
 
@@ -126,6 +131,9 @@ M1 replaces the spike counter in `src/app/main.ts`; nothing else from M0 is thro
 
 M1 owns the route union; every page task reads `routes.ts` and must not edit it. If a route needs
 to change, M1 or the coordinator changes it.
+
+`routes.ts` and `ui/icon.ts` already exist from the contracts pass. M1 extends the first; M4 owns
+the second from then on.
 
 ## Open risks
 

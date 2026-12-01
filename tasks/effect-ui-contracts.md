@@ -1,0 +1,151 @@
+# Effect UI contracts
+
+The public contracts M1 and M2 implement, plus the four APIs this pass proved against the
+installed snapshots. Read with `tasks/effect-ui-migration.md`.
+
+## What this pass proved
+
+| Claim | Evidence |
+| --- | --- |
+| `@effect/vitest` runs under `vp test` in the same runner | Effect tests are collected and reported by `vp test`; suite is 19 files / 157 tests |
+| An Effect UI Story test works without a host | `src/app/testing/story.test.ts` drives `update` and asserts the Model |
+| A Play test works on `TestHost` | `src/app/testing/icon.test.ts` mounts a component and asserts SVG attributes through locators |
+| A service resolves from a Layer | `src/app/testing/service.test.ts` uses effect 4 `Context.Service` |
+| Route defaults fill in when params are omitted | `AppRoute.Categoria.href({ params: {} })` prints `/categoria/b/0` |
+| The typed SVG wrapper renders real SVG | same Play test asserts `viewBox`, `stroke` and a `path d` |
+| Snapshot packages build with the React app | `vp build` still emits both entries |
+
+Not proved here, verified in M1/M2: URL decoding of defaulted params through `Router.memory`,
+`Query` cache survival across navigation, and the DevTools MCP server.
+
+## M2: the `UserData` service
+
+One service, `services/user-data.ts`. It is the only module pages talk to for user data.
+
+```text
+UserData
+  read                          stream                     emits
+  progress                      Stream<QuizProgress>       current value, then each change
+  customQuestions               Stream<readonly StoredCustomQuestion[]>
+  mediaUrl(id)                  Stream<string | undefined> object URL for one media id
+  write
+  recordAnswer(input)           Effect<void>
+  resetProgress(categoria)      Effect<void>
+  saveCustomQuestion(draft)     Effect<StoredCustomQuestion>
+  deleteCustomQuestion(id)      Effect<void>
+  importSet(drafts)             Effect<number>
+  exportSet()                   Effect<Blob>
+```
+
+Rules:
+
+- **Initial state first.** Every read stream emits the current snapshot immediately on subscribe.
+  TinyBase listeners do not replay, so subscribe the listener before reading the snapshot and drop
+  a duplicate, or the first render races the write.
+- **No lost updates.** A change that lands between the snapshot read and the listener attach must
+  still arrive. Emit from a queue, not from a `Stream.fromEventListener` alone.
+- **Scope owns the listener.** Removing the TinyBase listener happens when the subscription scope
+  closes, including a component unmount mid-flight.
+- **TinyBase stays the only source of truth.** The service reads and writes the existing store
+  functions in `src/lib/db/**`; it holds no copy of the data.
+- **No raw stores in pages.** Page components import the service, never `userStore()` or
+  `corpusStore()`. A page that needs a new read gets a new stream on the service.
+
+Component side, unchanged pattern:
+
+```text
+subscriptions: ({ model }) => [
+  UserData.subscription("progress", (progress) => Message.ProgressChanged({ progress }))
+]
+```
+
+Each component maps the shared stream into its own message. Two components reading progress both
+subscribe; the service shares the underlying TinyBase listener.
+
+## Corpus projection
+
+One Query, `queries/LoadCategoria.ts`, keyed by language:
+
+```text
+LoadCategoria
+  args      { language: Language }
+  success   Catego
+  staleTime infinite
+```
+
+- **Cache lives above the pages.** Provide the Query's Layer in the root component, not in a page.
+  A Layer provided by a page is closed when that page unmounts, which would evict the 3,854-row
+  projection on every navigation. M2 verifies this by navigating Sets -> category -> Sets and
+  counting the Query's fetches.
+- **Invalidate on corpus change**, not on mount. Language is a Query argument, so switching language
+  reads a different key instead of clearing the cache.
+- **Infinite stale time is not the guarantee.** `staleTime` is typed as `Duration.Input`; confirm it
+  accepts `Duration.infinity`, and confirm cache survival by measurement either way. If infinite is
+  rejected, use a very large duration and invalidate explicitly.
+- The projection never enters a page's Model. Pages read `h.queries.categoria` and map the
+  `AsyncResult`.
+
+## Routing
+
+`src/app/routes.ts` exists and is owned by M1.
+
+- URLs are unchanged: `/`, `/sets`, `/categoria/:categoria/:nr`, `/retake/:categoria/:nr`,
+  `/intrebari`, `/search`. Bookmarks keep working.
+- Both params default to `b` and `0` through `Schema.withDecodingDefaultKey`, so a link built
+  without them still resolves (`/categoria/b/0`).
+- Params stay strings on the route. `parseQuestionLocation` normalizes at the boundary and returns
+  one of three cases, each rendered differently:
+  - `Question` — a valid category and a non-negative integer; the number is decoded with
+    `Schema.Int` after `Schema.NumberFromString`.
+  - `InvalidCategory` — unknown category key.
+  - `InvalidNumber` — not numeric, fractional or negative.
+- Out of range is not an error: `isPastLastQuestion(nr, total)` keeps the current behaviour, where
+  a number at or past the list length shows the finished screen.
+
+## Icons
+
+`src/app/ui/icon.ts`, owned by M4 after this pass.
+
+```text
+Icon(h, { icon, class, strokeWidth, label })
+```
+
+- `icon` is a `LucideIconData` from `@lucide/icons`. Never `lucide-react`, never raw SVG strings.
+- `label` sets `role="img"` and `aria-label`; without it the icon is `aria-hidden`.
+- Supported node tags: `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon`. Across
+  all 2,170 installed icons there are zero `g` nodes, so the renderer stays non-recursive. Add a tag
+  only with icon data that needs it.
+
+## Testing
+
+- Pure logic: `vite-plus/test`, as the existing `src/lib` tests do.
+- Effect and component tests: `@effect/vitest`, which runs in the same `vp test` process.
+- Story test needs no Layer. Play test needs `it.layer(TestHost.layer(), { buildPerTest: true })`.
+- Assertions go through `HtmlLocator` and `Locator`, not `document`: `TestHost` builds an in-memory
+  tree, so `document.querySelector` finds nothing.
+
+## File ownership
+
+| Area | Owner | May edit |
+| --- | --- | --- |
+| `src/app/main.ts`, `src/app/App.ts`, `src/app/routes.ts`, `src/app/services/boot.ts` | M1 | only M1 |
+| `src/app/services/user-data.ts`, `src/app/queries/**` | M2 | only M2 |
+| `src/app/services/i18n.ts`, `src/app/services/theme.ts` | M3 | only M3 |
+| `src/app/ui/**` except `icon.ts` | M4 | only M4 |
+| `src/app/ui/icon.ts` | M4 | M4; M1/M2 never |
+| `src/app/components/**` | M5 | only M5 |
+| `src/app/pages/<own route>/**` | M6-M11 | their own folder |
+| `src/lib/**` | unchanged | nobody without coordinator approval |
+
+`routes.ts` is read-only for everyone but M1. A page that needs a route change asks M1.
+
+## M9 split
+
+| ID | Task | Files | Depends on |
+| --- | --- | --- | --- |
+| M9a | Question list | `src/app/pages/custom-questions/QuestionList.ts` | M2, M4 |
+| M9b | Question form | `src/app/pages/custom-questions/QuestionForm.ts` | M2, M4 |
+
+Shared validation and draft conversion stay in `src/lib/db/custom-question-codec.ts`, already
+tested. M9a and M9b own separate files; the page that composes them is M9c and is owned by
+whichever of the two lands second.
