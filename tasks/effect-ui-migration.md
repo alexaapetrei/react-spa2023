@@ -1,5 +1,7 @@
 # Migrating to Effect UI
 
+**Status: complete.** M0-M15 are done and the React app is gone. See "Verification" at the end.
+
 Goal: replace React with `@effect/ui` in this app, keeping TinyBase as the persistence layer
 and the existing offline/PWA behaviour intact.
 
@@ -183,3 +185,24 @@ React imports left in `src/lib` are expected until step 3, not a bug.
 - `lucide-react` has no drop-in: the non-React `lucide` package returns SVG strings, which is the
   likely replacement in M13.
 - Public preview means APIs move. One SHA per migration branch, never `@main`.
+
+## Verification (post-cutover)
+
+Run against the production build on `vp preview` (3031), after clearing IndexedDB and the old
+service worker.
+
+| Check | Result |
+| --- | --- |
+| `/` serves the Effect app, styled | body `oklch(0 0 0)`, nav hrefs `/`, `/sets`, `/intrebari` |
+| Deep link hard load `/categoria/a/3` | "A · întrebarea 4", title "Categoria · UrsSur" |
+| Unknown path `/nothing-here` | NotFound page, no crash |
+| Answer a question, reload `/sets` | card shows `A 0 1` |
+| Custom question in tab B, tab A | both tabs show it |
+| Offline reload of `/intrebari` | page renders, custom question present, `navigator.onLine === false` |
+| Bundle | no `react-dom` or React error strings in `dist/assets` |
+| Precache | 613 entries (was 621 with the second entry and React) |
+| Gate | ultracite 0, types 0 (115 files), 37 files / 254 tests, build green |
+
+Known, accepted differences from the React app: swipe gestures, drag progress and haptics are gone;
+the quiz progress bar lives only in the right rail, as in React; there is no install prompt, because
+the React component that captured `beforeinstallprompt` was never rendered.
