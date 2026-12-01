@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Row, Store } from "tinybase";
 
-import { normalizeSearchText } from "./corpus/search-text.ts";
 import {
   collectDraftImages,
   contentFromRow,
@@ -15,15 +14,10 @@ import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
 import { userStore } from "./store.ts";
-import { LANGUAGES, isLanguage } from "./types.ts";
-import type {
-  CustomQuestionDraft,
-  Language,
-  MediaId,
-  SearchResult,
-  Verdict,
-} from "./types.ts";
+import { LANGUAGES } from "./types.ts";
+import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
 
+export { searchCustom } from "./custom-search.ts";
 export { toQuizQuestion } from "./custom-question-codec.ts";
 export type { StoredCustomQuestion } from "./custom-question-codec.ts";
 
@@ -186,94 +180,6 @@ export const useCustomQuestions = (
 ): readonly StoredCustomQuestion[] => {
   const { subscribe, snapshot } = accessorsFor(store);
   return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
-};
-
-const resolveSearchLanguage = (lang?: Language): Language => {
-  if (lang !== undefined) {
-    return lang;
-  }
-  const stored = userStore().getValue("lang");
-  return isLanguage(stored) ? stored : "ro";
-};
-
-const matchPosition = (
-  text: string,
-  query: string,
-  terms: readonly string[]
-): number => {
-  const direct = text.indexOf(query);
-  if (direct !== -1) {
-    return direct;
-  }
-  let first = -1;
-  for (const term of terms) {
-    const index = text.indexOf(term);
-    if (index === -1) {
-      return -1;
-    }
-    if (first < 0 || index < first) {
-      first = index;
-    }
-  }
-  return first;
-};
-
-export const searchCustom = (
-  query: string,
-  lang?: Language,
-  limit = 50
-): SearchResult[] => {
-  const normalizedQuery = normalizeSearchText(query);
-  if (normalizedQuery.length === 0) {
-    return [];
-  }
-  const cap = Number.isFinite(limit) ? Math.floor(limit) : 0;
-  if (cap <= 0) {
-    return [];
-  }
-  const activeLang = resolveSearchLanguage(lang);
-  const terms = normalizedQuery.split(" ");
-  const store = userStore();
-  const ranked: SearchResult[] = [];
-
-  for (const rowId of store.getRowIds("customContent")) {
-    const decoded = contentFromRow(rowId, store.getRow("customContent", rowId));
-    if (decoded === undefined || decoded.lang !== activeLang) {
-      continue;
-    }
-    const search = store.getCell("customContent", rowId, "search");
-    if (typeof search !== "string") {
-      continue;
-    }
-    const position = matchPosition(search, normalizedQuery, terms);
-    if (position < 0) {
-      continue;
-    }
-    const categoria = store.getCell(
-      "customQuestions",
-      decoded.questionId,
-      "categoria"
-    );
-    if (typeof categoria !== "string") {
-      continue;
-    }
-    ranked.push({
-      id: decoded.questionId,
-      categoria,
-      text: decoded.content.q.text,
-      lang: activeLang,
-      source: "custom",
-      position,
-    });
-  }
-
-  return ranked
-    .toSorted((left, right) =>
-      left.position === right.position
-        ? left.id.localeCompare(right.id)
-        : left.position - right.position
-    )
-    .slice(0, cap);
 };
 
 const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
