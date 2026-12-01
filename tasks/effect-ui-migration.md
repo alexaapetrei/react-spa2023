@@ -118,6 +118,17 @@ the corpus Query, route normalization, the icon wrapper, file ownership and the 
 | M14 | Test port | `src/lib/db/progress.test.ts`, `src/lib/db/custom-questions.test.ts`, `src/app/**/*.test.ts` | React render helpers replaced by Story/Scene/Play; suite is at least as large as today's 147 |
 | M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors; router: param defaults, invalid URLs, back/forward history, hard-reload on deep links |
 
+## Verification policy
+
+| What | Tool |
+| --- | --- |
+| Component behaviour: open/close, Escape, focus, accessible names, messages | `HtmlPlay` / `HtmlScene` / `Story` from `@effect/ui/testing`, under `vp test` |
+| Real CSS, layout, fonts, paint, theme flash, mobile breakpoints | the `browse` MCP against the preview on 3031 |
+| Offline, storage, cross-tab, quota | the `browse` MCP |
+
+Never add Playwright, WebdriverIO, Puppeteer or any browser-automation dependency. The repo has
+none, `package.json` stays free of them, and the harness already has both halves it needs.
+
 ## Order and ownership
 
 ```text
