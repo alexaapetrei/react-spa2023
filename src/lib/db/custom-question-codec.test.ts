@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { Language, MediaId } from "./types.ts";
-import type { CustomQuestionDraft } from "./types.ts";
 import {
   contentFromRow,
   contentRow,
@@ -14,9 +12,11 @@ import {
 } from "./custom-question-codec.ts";
 import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
+import type { Language, MediaId, CustomQuestionDraft } from "./types.ts";
 import { LANGUAGES } from "./types.ts";
 
-const mediaId = (hex: string): MediaId => hex.repeat(64).slice(0, 64) as MediaId;
+const mediaId = (hex: string): MediaId =>
+  hex.repeat(64).slice(0, 64) as MediaId;
 
 const IMAGE = mediaId("a");
 
@@ -35,7 +35,7 @@ const manyAnswers = (count: number): CustomQuestionDraft["ans"] =>
     Array.from({ length: count }, (_, index) => [
       String.fromCharCode(97 + index),
       { text: { ro: `Răspuns ${index}` } },
-    ]),
+    ])
   );
 
 const storedFixture = (): StoredCustomQuestion => {
@@ -43,13 +43,13 @@ const storedFixture = (): StoredCustomQuestion => {
   return storedFromDraft({
     id: "a-custom-1",
     draft,
-    createdAt: 1_000,
-    updatedAt: 2_000,
+    createdAt: 1000,
+    updatedAt: 2000,
     mediaIds: new Map(),
   });
 };
 
-describe("validateDraft", () => {
+describe(validateDraft, () => {
   it("accepts a complete draft", () => {
     expect(() => validateDraft(baseDraft())).not.toThrow();
   });
@@ -64,14 +64,42 @@ describe("validateDraft", () => {
   });
 
   it("rejects every malformed draft with a precise message", () => {
-    const cases: Array<[string, CustomQuestionDraft, RegExp]> = [
-      ["blank category", { ...baseDraft(), categoria: "   " }, /non-empty category/],
-      ["one answer", { ...baseDraft(), ans: { a: { text: { ro: "A" } } } }, /between 2 and 20/],
-      ["twenty-one answers", { ...baseDraft(), ans: manyAnswers(21) }, /between 2 and 20/],
-      ["no correct key", { ...baseDraft(), correct: [] }, /at least one correct answer/],
-      ["unknown correct key", { ...baseDraft(), correct: ["a", "z"] }, /not one of the answers/],
-      ["repeated correct key", { ...baseDraft(), correct: ["a", "a"] }, /more than once/],
-      ["empty question", { ...baseDraft(), q: { text: {} } }, /at least one language/],
+    const cases: [string, CustomQuestionDraft, RegExp][] = [
+      [
+        "blank category",
+        { ...baseDraft(), categoria: "   " },
+        /non-empty category/,
+      ],
+      [
+        "one answer",
+        { ...baseDraft(), ans: { a: { text: { ro: "A" } } } },
+        /between 2 and 20/,
+      ],
+      [
+        "twenty-one answers",
+        { ...baseDraft(), ans: manyAnswers(21) },
+        /between 2 and 20/,
+      ],
+      [
+        "no correct key",
+        { ...baseDraft(), correct: [] },
+        /at least one correct answer/,
+      ],
+      [
+        "unknown correct key",
+        { ...baseDraft(), correct: ["a", "z"] },
+        /not one of the answers/,
+      ],
+      [
+        "repeated correct key",
+        { ...baseDraft(), correct: ["a", "a"] },
+        /more than once/,
+      ],
+      [
+        "empty question",
+        { ...baseDraft(), q: { text: {} } },
+        /at least one language/,
+      ],
       [
         "empty answer",
         { ...baseDraft(), ans: { a: { text: { ro: "A" } }, b: { text: {} } } },
@@ -79,12 +107,18 @@ describe("validateDraft", () => {
       ],
       [
         "non-string text",
-        { ...baseDraft(), q: { text: { ro: 42 } } } as unknown as CustomQuestionDraft,
+        {
+          ...baseDraft(),
+          q: { text: { ro: 42 } },
+        } as unknown as CustomQuestionDraft,
         /must be a string/,
       ],
       [
         "unknown language",
-        { ...baseDraft(), q: { text: { fr: "Bonjour" } } } as unknown as CustomQuestionDraft,
+        {
+          ...baseDraft(),
+          q: { text: { fr: "Bonjour" } },
+        } as unknown as CustomQuestionDraft,
         /unsupported language/,
       ],
       [
@@ -102,12 +136,18 @@ describe("validateDraft", () => {
       ],
       [
         "blank answer key",
-        { ...baseDraft(), ans: { "": { text: { ro: "A" } }, b: { text: { ro: "B" } } } },
+        {
+          ...baseDraft(),
+          ans: { "": { text: { ro: "A" } }, b: { text: { ro: "B" } } },
+        },
         /Answer keys must not be empty/,
       ],
       [
         "multi-character answer key",
-        { ...baseDraft(), ans: { aa: { text: { ro: "A" } }, b: { text: { ro: "B" } } } },
+        {
+          ...baseDraft(),
+          ans: { aa: { text: { ro: "A" } }, b: { text: { ro: "B" } } },
+        },
         /single character/,
       ],
     ];
@@ -118,7 +158,7 @@ describe("validateDraft", () => {
   });
 });
 
-describe("storedFromDraft", () => {
+describe(storedFromDraft, () => {
   it("keeps one content entry per language and shares images across them", () => {
     const image = new Blob(["image"], { type: "image/png" });
     const draft: CustomQuestionDraft = {
@@ -135,8 +175,8 @@ describe("storedFromDraft", () => {
     const stored = storedFromDraft({
       id: "a-custom-1",
       draft,
-      createdAt: 1_000,
-      updatedAt: 2_000,
+      createdAt: 1000,
+      updatedAt: 2000,
       mediaIds: new Map([[image, IMAGE]]),
     });
 
@@ -145,8 +185,8 @@ describe("storedFromDraft", () => {
       id: "a-custom-1",
       categoria: "a",
       v: "ac",
-      createdAt: 1_000,
-      updatedAt: 2_000,
+      createdAt: 1000,
+      updatedAt: 2000,
     });
     expect(stored.content.ro?.q).toEqual({ text: "Întrebare", imageId: IMAGE });
     expect(stored.content.en?.q).toEqual({ text: "Question", imageId: IMAGE });
@@ -163,8 +203,8 @@ describe("row mapping", () => {
     expect(questionRow(storedFixture())).toEqual({
       categoria: "a",
       correct: "a",
-      createdAt: 1_000,
-      updatedAt: 2_000,
+      createdAt: 1000,
+      updatedAt: 2000,
     });
   });
 
@@ -198,30 +238,37 @@ describe("row mapping", () => {
     expect(metaFromRow(questionRow(storedFixture()))).toEqual({
       categoria: "a",
       v: "a",
-      createdAt: 1_000,
-      updatedAt: 2_000,
+      createdAt: 1000,
+      updatedAt: 2000,
     });
   });
 
   it("ignores malformed rows instead of throwing", () => {
     expect(metaFromRow({ categoria: "a" })).toBeUndefined();
     expect(contentFromRow("missing|ro", { text: 42 })).toBeUndefined();
-    expect(contentFromRow(customContentRowId("q", "ro"), { text: "" })?.questionId).toBe("q");
-    expect(contentFromRow(customContentRowId("q", "ro"), { text: "ok" })?.content.ans).toEqual({});
+    expect(
+      contentFromRow(customContentRowId("q", "ro"), { text: "" })?.questionId
+    ).toBe("q");
+    expect(
+      contentFromRow(customContentRowId("q", "ro"), { text: "ok" })?.content.ans
+    ).toEqual({});
   });
 });
 
-describe("toQuizQuestion", () => {
+describe(toQuizQuestion, () => {
   const deImage = mediaId("b");
   const roImage = mediaId("c");
   const question: StoredCustomQuestion = {
     id: "a-custom-1",
     categoria: "a",
     v: "a,c",
-    createdAt: 1_000,
-    updatedAt: 2_000,
+    createdAt: 1000,
+    updatedAt: 2000,
     content: {
-      de: { q: { text: "Frage", imageId: deImage }, ans: { a: { text: "Antwort A" } } },
+      de: {
+        q: { text: "Frage", imageId: deImage },
+        ans: { a: { text: "Antwort A" } },
+      },
       ro: {
         q: { text: "Întrebare", imageId: roImage },
         ans: { a: { text: "Răspuns A", imageId: roImage } },
@@ -231,7 +278,9 @@ describe("toQuizQuestion", () => {
   };
 
   const at = (lang: Language, key: "q" | "a") =>
-    key === "q" ? toQuizQuestion(question, lang).q : toQuizQuestion(question, lang).ans.a;
+    key === "q"
+      ? toQuizQuestion(question, lang).q
+      : toQuizQuestion(question, lang).ans.a;
 
   it("prefers the requested language", () => {
     expect(at("de", "q")).toEqual({ text: { de: "Frage" }, imageId: deImage });
@@ -239,14 +288,24 @@ describe("toQuizQuestion", () => {
   });
 
   it("falls back to ro, then to any other language", () => {
-    expect(at("en", "q")).toEqual({ text: { en: "Întrebare" }, imageId: roImage });
-    expect(at("en", "a")).toEqual({ text: { en: "Răspuns A" }, imageId: roImage });
+    expect(at("en", "q")).toEqual({
+      text: { en: "Întrebare" },
+      imageId: roImage,
+    });
+    expect(at("en", "a")).toEqual({
+      text: { en: "Răspuns A" },
+      imageId: roImage,
+    });
 
     const onlyHungarian: StoredCustomQuestion = {
       ...question,
-      content: { hu: { q: { text: "Kérdés" }, ans: { a: { text: "Válasz A" } } } },
+      content: {
+        hu: { q: { text: "Kérdés" }, ans: { a: { text: "Válasz A" } } },
+      },
     };
-    expect(toQuizQuestion(onlyHungarian, "en").q).toEqual({ text: { en: "Kérdés" } });
+    expect(toQuizQuestion(onlyHungarian, "en").q).toEqual({
+      text: { en: "Kérdés" },
+    });
   });
 
   it("returns empty text when no language carries content", () => {

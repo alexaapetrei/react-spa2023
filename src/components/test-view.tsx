@@ -1,21 +1,23 @@
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Check, X, Circle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "@tanstack/react-router";
+
+import { recordAnswer } from "@/lib/db/progress";
+import type { MediaId } from "@/lib/db/types";
+import type { Category, QuizContent } from "@/lib/quiz-types";
+
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import Image from "./ui/image";
 import { MediaImage } from "./ui/stored-image";
-import { ArrowRight, Check, X, Circle } from "lucide-react";
-import type { Category, QuizContent } from "@/lib/quiz-types";
-import type { MediaId } from "@/lib/db/types";
-import { recordAnswer } from "@/lib/db/progress";
 
-type TestViewProps = {
+interface TestViewProps {
   chosen: Category;
   categoria: string;
   next: number;
   isRetake: boolean;
-};
+}
 
 export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
   const { t } = useTranslation();
@@ -35,7 +37,8 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
     // (Comparing `active.toString()` yielded "a,b" and could never equal "ab",
     // which silently made every multi-answer question unanswerable.)
     const isCorrect =
-      active.length === correctKeys.length && active.every((key) => correctKeys.includes(key));
+      active.length === correctKeys.length &&
+      active.every((key) => correctKeys.includes(key));
     recordAnswer(chosen.id, isCorrect);
   };
 
@@ -88,22 +91,30 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
             onClick={() =>
               !checked &&
               setActive((prev) =>
-                prev.includes(answer) ? prev.filter((a) => a !== answer) : [...prev, answer],
+                prev.includes(answer)
+                  ? prev.filter((a) => a !== answer)
+                  : [...prev, answer]
               )
             }
             disabled={checked}
             aria-pressed={isSelected}
-            className={`relative w-full px-4 py-4 rounded-xl border-2 flex items-center gap-4 transition-colors text-left ${stateClass}`}
+            className={`relative flex w-full items-center gap-4 rounded-xl border-2 px-4 py-4 text-left transition-colors ${stateClass}`}
           >
             {/* icon badge — absolute over the top-left corner of the letter box, 2px inset */}
             {checked && (isCorrect || isSelected) && (
               <span className="absolute top-0.5 left-0.5">
-                {isCorrect && isSelected && <Check className="h-3.5 w-3.5 text-green-600" />}
-                {isCorrect && !isSelected && <Circle className="h-3.5 w-3.5 text-green-600" />}
-                {!isCorrect && isSelected && <X className="h-3.5 w-3.5 text-red-600" />}
+                {isCorrect && isSelected && (
+                  <Check className="h-3.5 w-3.5 text-green-600" />
+                )}
+                {isCorrect && !isSelected && (
+                  <Circle className="h-3.5 w-3.5 text-green-600" />
+                )}
+                {!isCorrect && isSelected && (
+                  <X className="h-3.5 w-3.5 text-red-600" />
+                )}
               </span>
             )}
-            <span className="text-xl font-bold w-8 shrink-0 text-center">
+            <span className="w-8 shrink-0 text-center text-xl font-bold">
               {answer.toUpperCase()}
             </span>
             <span className="flex-1 leading-snug">
@@ -112,7 +123,7 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
                 <MediaImage
                   imageId={answerContent.imageId}
                   alt=""
-                  className="mt-2 block max-h-48 w-auto max-w-full rounded-lg border border-border bg-muted/30 object-contain"
+                  className="border-border bg-muted/30 mt-2 block max-h-48 w-auto max-w-full rounded-lg border object-contain"
                 />
               )}
             </span>
@@ -129,37 +140,44 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
         Category + question number are now in the navbar, so this wrapper
         is purely the content card.
       */}
-      <div className="flex flex-1 flex-col" style={{ viewTransitionName: "question-card" }}>
+      <div
+        className="flex flex-1 flex-col"
+        style={{ viewTransitionName: "question-card" }}
+      >
         {/* rounded-none on mobile so the card bleeds to the screen edges,
             rounded-xl on md+ where the container has side padding */}
-        <Card className="mb-0 md:mb-4 overflow-hidden rounded-none md:rounded-xl border-x-0 md:border-x">
+        <Card className="mb-0 overflow-hidden rounded-none border-x-0 md:mb-4 md:rounded-xl md:border-x">
           {hasImage ? (
             <div className="flex flex-col lg:flex-row">
-              <div className="lg:w-1/2 p-6 flex items-center justify-center bg-muted lg:rounded-l-xl">
-                {questionContent.imageId !== undefined ? (
-                  <MediaImage
-                    imageId={questionContent.imageId}
+              <div className="bg-muted flex items-center justify-center p-6 lg:w-1/2 lg:rounded-l-xl">
+                {questionContent.imageId === undefined ? (
+                  <Image
+                    src={`/img/${categoria}/${chosen.i}.jpg`}
                     alt="Question"
                     className="max-h-72 object-contain"
                   />
                 ) : (
-                  <Image
-                    src={`/img/${categoria}/${chosen.i}.jpg`}
+                  <MediaImage
+                    imageId={questionContent.imageId}
                     alt="Question"
                     className="max-h-72 object-contain"
                   />
                 )}
               </div>
               <div className="lg:w-1/2">
-                <CardContent className="p-4 space-y-4">
-                  <p className="text-lg font-semibold leading-relaxed">{questionContent.text}</p>
+                <CardContent className="space-y-4 p-4">
+                  <p className="text-lg leading-relaxed font-semibold">
+                    {questionContent.text}
+                  </p>
                   {Answers}
                 </CardContent>
               </div>
             </div>
           ) : (
-            <CardContent className="p-4 space-y-4">
-              <p className="text-lg font-semibold leading-relaxed">{questionContent.text}</p>
+            <CardContent className="space-y-4 p-4">
+              <p className="text-lg leading-relaxed font-semibold">
+                {questionContent.text}
+              </p>
               {Answers}
             </CardContent>
           )}
@@ -178,7 +196,7 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
         Safe-area padding clears the iPhone home indicator.
       */}
       <div
-        className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 px-3 pt-3 backdrop-blur-sm md:sticky md:inset-x-auto md:-mx-4 md:px-6"
+        className="bg-background/95 fixed inset-x-0 bottom-0 z-50 border-t px-3 pt-3 backdrop-blur-sm md:sticky md:inset-x-auto md:-mx-4 md:px-6"
         style={{
           viewTransitionName: "action-bar",
           paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
@@ -186,19 +204,19 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
           paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",
         }}
       >
-        <div className="max-w-2xl mx-auto">
-          {!checked ? (
+        <div className="mx-auto max-w-2xl">
+          {checked ? (
+            <Button onClick={handleNext} className={actionButtonClass}>
+              {t("test.next")}
+              <ArrowRight className="ml-2 h-5 w-5" />
+            </Button>
+          ) : (
             <Button
               onClick={handleCheck}
               disabled={active.length === 0}
               className={actionButtonClass}
             >
               {t("test.check")}
-            </Button>
-          ) : (
-            <Button onClick={handleNext} className={actionButtonClass}>
-              {t("test.next")}
-              <ArrowRight className="ml-2 h-5 w-5" />
             </Button>
           )}
         </div>
@@ -207,7 +225,15 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
   );
 }
 
-function contentParts(content: QuizContent): { text: string; imageId?: MediaId } {
-  if (typeof content === "string") return { text: content };
-  return { text: Object.values(content.text)[0] ?? "", imageId: content.imageId };
+function contentParts(content: QuizContent): {
+  text: string;
+  imageId?: MediaId;
+} {
+  if (typeof content === "string") {
+    return { text: content };
+  }
+  return {
+    text: Object.values(content.text)[0] ?? "",
+    imageId: content.imageId,
+  };
 }

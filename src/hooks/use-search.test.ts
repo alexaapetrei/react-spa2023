@@ -3,9 +3,15 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { customContentRowId } from "@/lib/db/keys";
 import { corpusStore, userStore } from "@/lib/db/store";
 import type { SearchResult } from "@/lib/db/types";
+
 import { groupByCategoria, searchQuestions } from "./use-search";
 
-const corpusQuestion = (id: string, categoria: string, text: string, search: string): void => {
+const corpusQuestion = (
+  id: string,
+  categoria: string,
+  text: string,
+  search: string
+): void => {
   const content = { q: text, ans: { a: "da", b: "nu" } };
   corpusStore().setRow("questions", id, {
     id,
@@ -19,7 +25,12 @@ const corpusQuestion = (id: string, categoria: string, text: string, search: str
   });
 };
 
-const customQuestion = (id: string, categoria: string, text: string, search: string): void => {
+const customQuestion = (
+  id: string,
+  categoria: string,
+  text: string,
+  search: string
+): void => {
   userStore().setRow("customQuestions", id, {
     categoria,
     correct: "a",
@@ -53,7 +64,7 @@ beforeEach(() => {
   userStore().delTable("customContent");
 });
 
-describe("searchQuestions", () => {
+describe(searchQuestions, () => {
   it("merges corpus results before custom results at the same position", () => {
     corpusQuestion("c-1", "a", "Question one", "target");
     customQuestion("u-1", "a", "Custom one", "target");
@@ -108,12 +119,33 @@ describe("searchQuestions", () => {
   });
 });
 
-describe("groupByCategoria", () => {
+describe(groupByCategoria, () => {
   it("groups results by category while preserving their order", () => {
     const results: SearchResult[] = [
-      { id: "1", categoria: "a", text: "one", lang: "ro", source: "corpus", position: 0 },
-      { id: "2", categoria: "b", text: "two", lang: "ro", source: "custom", position: 1 },
-      { id: "3", categoria: "a", text: "three", lang: "ro", source: "corpus", position: 2 },
+      {
+        id: "1",
+        categoria: "a",
+        text: "one",
+        lang: "ro",
+        source: "corpus",
+        position: 0,
+      },
+      {
+        id: "2",
+        categoria: "b",
+        text: "two",
+        lang: "ro",
+        source: "custom",
+        position: 1,
+      },
+      {
+        id: "3",
+        categoria: "a",
+        text: "three",
+        lang: "ro",
+        source: "corpus",
+        position: 2,
+      },
     ];
 
     const groups = groupByCategoria(results);

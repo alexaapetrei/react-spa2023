@@ -27,7 +27,10 @@ const questionText = (content: CellOrUndefined): string => {
   return content.q;
 };
 
-const contentSearchText = (content: CellOrUndefined, categoria: string): string => {
+const contentSearchText = (
+  content: CellOrUndefined,
+  categoria: string
+): string => {
   if (!isRecord(content)) {
     return normalizeSearchText(categoria);
   }
@@ -40,15 +43,19 @@ const contentSearchText = (content: CellOrUndefined, categoria: string): string 
   return normalizeSearchText(`${q} ${answers} ${categoria}`);
 };
 
-const matchPosition = (text: string, query: string, terms: readonly string[]): number => {
+const matchPosition = (
+  text: string,
+  query: string,
+  terms: readonly string[]
+): number => {
   const direct = text.indexOf(query);
-  if (direct >= 0) {
+  if (direct !== -1) {
     return direct;
   }
   let first = -1;
   for (const term of terms) {
     const index = text.indexOf(term);
-    if (index < 0) {
+    if (index === -1) {
       return -1;
     }
     if (first < 0 || index < first) {
@@ -71,7 +78,7 @@ const compareRanked = (left: RankedResult, right: RankedResult): number => {
 export const searchCorpus = (
   query: string,
   lang?: Language,
-  limit = DEFAULT_SEARCH_LIMIT,
+  limit = DEFAULT_SEARCH_LIMIT
 ): SearchResult[] => {
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) {
@@ -101,9 +108,11 @@ export const searchCorpus = (
     const activePosition = matchPosition(
       contentSearchText(activeContent, category),
       normalizedQuery,
-      terms,
+      terms
     );
-    const text = questionText(activeContent) || questionText(store.getCell("questions", id, "ro"));
+    const text =
+      questionText(activeContent) ||
+      questionText(store.getCell("questions", id, "ro"));
     ranked.push({
       id,
       categoria: category,

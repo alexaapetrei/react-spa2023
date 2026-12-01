@@ -3,11 +3,13 @@ import type { Language, MediaId } from "./types.ts";
 
 const CONTENT_ROW_SEPARATOR = "|";
 
-export const customContentRowId = (questionId: string, lang: Language): string =>
-  `${questionId}${CONTENT_ROW_SEPARATOR}${lang}`;
+export const customContentRowId = (
+  questionId: string,
+  lang: Language
+): string => `${questionId}${CONTENT_ROW_SEPARATOR}${lang}`;
 
 export const splitCustomContentRowId = (
-  rowId: string,
+  rowId: string
 ): { questionId: string; lang: Language } | undefined => {
   const index = rowId.lastIndexOf(CONTENT_ROW_SEPARATOR);
   if (index <= 0 || index === rowId.length - 1) {

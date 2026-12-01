@@ -5,12 +5,12 @@ import { LANGUAGES } from "../types.ts";
 import type { Language } from "../types.ts";
 import { normalizeSearchText } from "./search-text.ts";
 
-export type CorpusContent = {
+export interface CorpusContent {
   q: string;
   ans: Record<string, string>;
-};
+}
 
-export type CorpusRow = {
+export interface CorpusRow {
   id: string;
   categoria: string;
   correct: string;
@@ -20,39 +20,47 @@ export type CorpusRow = {
   de: CorpusContent;
   hu: CorpusContent;
   search: string;
-};
+}
 
 export type CorpusSources = Record<Language, Catego>;
 
-type IndexedQuestion = {
+interface IndexedQuestion {
   categoria: string;
   question: Category;
-};
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const contentText = (value: QuizContent | undefined, lang: Language): string => {
+const contentText = (
+  value: QuizContent | undefined,
+  lang: Language
+): string => {
   if (typeof value === "string") {
     return value;
   }
   if (value === undefined) {
     return "";
   }
-  const text = value.text;
+  const { text } = value;
   return text[lang] ?? text.ro ?? "";
 };
 
-const contentAnswers = (ans: Ans | undefined, lang: Language): Record<string, string> => {
+const contentAnswers = (
+  ans: Ans | undefined,
+  lang: Language
+): Record<string, string> => {
   if (ans === undefined) {
     return {};
   }
   return Object.fromEntries(
-    Object.entries(ans).map(([key, value]) => [key, contentText(value, lang)]),
+    Object.entries(ans).map(([key, value]) => [key, contentText(value, lang)])
   );
 };
 
-const indexSource = (catego: Catego | undefined): Map<string, IndexedQuestion> => {
+const indexSource = (
+  catego: Catego | undefined
+): Map<string, IndexedQuestion> => {
   const index = new Map<string, IndexedQuestion>();
   if (catego === undefined) {
     return index;
@@ -79,10 +87,13 @@ const searchParts = (row: CorpusRow): string[] => {
 const buildRow = (
   id: string,
   categoria: string,
-  indexes: Record<Language, Map<string, IndexedQuestion>>,
+  indexes: Record<Language, Map<string, IndexedQuestion>>
 ): CorpusRow => {
   const canonical =
-    indexes.ro.get(id) ?? indexes.en.get(id) ?? indexes.de.get(id) ?? indexes.hu.get(id);
+    indexes.ro.get(id) ??
+    indexes.en.get(id) ??
+    indexes.de.get(id) ??
+    indexes.hu.get(id);
   if (canonical === undefined) {
     throw new Error(`Corpus question ${id} has no source entry.`);
   }
@@ -119,7 +130,7 @@ export const buildCorpusRows = (sources: CorpusSources): CorpusRow[] => {
     indexes[lang] = indexSource(sources[lang]);
   }
 
-  const order: Array<{ id: string; categoria: string }> = [];
+  const order: { id: string; categoria: string }[] = [];
   const seen = new Set<string>();
   for (const lang of LANGUAGES) {
     for (const [categoria, questions] of Object.entries(sources[lang] ?? {})) {

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Row, Store } from "tinybase";
 
+import { normalizeSearchText } from "./corpus/search-text.ts";
 import {
   collectDraftImages,
   contentFromRow,
@@ -9,14 +10,19 @@ import {
   questionRow,
   storedFromDraft,
   validateDraft,
-  type StoredCustomQuestion,
 } from "./custom-question-codec.ts";
+import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
-import { normalizeSearchText } from "./corpus/search-text.ts";
 import { userStore } from "./store.ts";
 import { LANGUAGES, isLanguage } from "./types.ts";
-import type { CustomQuestionDraft, Language, MediaId, SearchResult, Verdict } from "./types.ts";
+import type {
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+  SearchResult,
+  Verdict,
+} from "./types.ts";
 
 export { toQuizQuestion } from "./custom-question-codec.ts";
 export type { StoredCustomQuestion } from "./custom-question-codec.ts";
@@ -25,7 +31,11 @@ const EMPTY: readonly StoredCustomQuestion[] = Object.freeze([]);
 
 const randomSuffix = (): string => Math.random().toString(36).slice(2, 8);
 
-const newQuestionId = (categoria: string, createdAt: number, index: number): string =>
+const newQuestionId = (
+  categoria: string,
+  createdAt: number,
+  index: number
+): string =>
   `${categoria}-custom-${createdAt.toString(36)}-${index}-${randomSuffix()}`;
 
 const rekeyedQuestionId = (categoria: string, at: number): string =>
@@ -37,7 +47,10 @@ const explicitId = (draft: CustomQuestionDraft): string | undefined =>
 const explicitCreatedAt = (value: number | undefined): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
-const assertNoIdConflicts = (drafts: readonly CustomQuestionDraft[], store: Store): void => {
+const assertNoIdConflicts = (
+  drafts: readonly CustomQuestionDraft[],
+  store: Store
+): void => {
   const claimed = new Set<string>();
   for (const draft of drafts) {
     const id = explicitId(draft);
@@ -45,7 +58,9 @@ const assertNoIdConflicts = (drafts: readonly CustomQuestionDraft[], store: Stor
       continue;
     }
     if (claimed.has(id)) {
-      throw new Error(`The question id "${id}" is used more than once in this batch.`);
+      throw new Error(
+        `The question id "${id}" is used more than once in this batch.`
+      );
     }
     if (store.hasRow("customQuestions", id)) {
       throw new Error(`A question with the id "${id}" already exists.`);
@@ -55,25 +70,27 @@ const assertNoIdConflicts = (drafts: readonly CustomQuestionDraft[], store: Stor
 };
 
 const resolveMedia = async (
-  drafts: readonly CustomQuestionDraft[],
+  drafts: readonly CustomQuestionDraft[]
 ): Promise<Map<Blob, MediaId>> => {
   const images = collectDraftImages(drafts);
   const entries = await Promise.all(
-    images.map(async (image) => [image, await putMedia(image)] as const),
+    images.map(async (image) => [image, await putMedia(image)] as const)
   );
   return new Map(entries);
 };
 
-type QuestionCache = {
+interface QuestionCache {
   questions: readonly StoredCustomQuestion[] | undefined;
   listeners: Set<() => void>;
-};
+}
 
 const caches = new WeakMap<Store, QuestionCache>();
 
 const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
   const questions = new Map<string, StoredCustomQuestion>();
-  for (const [rowId, row] of Object.entries(store.getTable("customQuestions"))) {
+  for (const [rowId, row] of Object.entries(
+    store.getTable("customQuestions")
+  )) {
     const meta = metaFromRow(row);
     if (meta === undefined) {
       continue;
@@ -121,17 +138,17 @@ const cacheFor = (store: Store): QuestionCache => {
 };
 
 export const customQuestionsSnapshot = (
-  store: Store = userStore(),
+  store: Store = userStore()
 ): readonly StoredCustomQuestion[] => {
   const cache = cacheFor(store);
   cache.questions ??= deriveQuestions(store);
   return cache.questions;
 };
 
-type QuestionAccessors = {
+interface QuestionAccessors {
   subscribe: (listener: () => void) => () => void;
   snapshot: () => readonly StoredCustomQuestion[];
-};
+}
 
 const accessors = new WeakMap<Store, QuestionAccessors>();
 
@@ -156,7 +173,9 @@ const accessorsFor = (store: Store): QuestionAccessors => {
 
 const emptySnapshot = (): readonly StoredCustomQuestion[] => EMPTY;
 
-export const useCustomQuestions = (store: Store = userStore()): readonly StoredCustomQuestion[] => {
+export const useCustomQuestions = (
+  store: Store = userStore()
+): readonly StoredCustomQuestion[] => {
   const { subscribe, snapshot } = accessorsFor(store);
   return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
 };
@@ -169,15 +188,19 @@ const resolveSearchLanguage = (lang?: Language): Language => {
   return isLanguage(stored) ? stored : "ro";
 };
 
-const matchPosition = (text: string, query: string, terms: readonly string[]): number => {
+const matchPosition = (
+  text: string,
+  query: string,
+  terms: readonly string[]
+): number => {
   const direct = text.indexOf(query);
-  if (direct >= 0) {
+  if (direct !== -1) {
     return direct;
   }
   let first = -1;
   for (const term of terms) {
     const index = text.indexOf(term);
-    if (index < 0) {
+    if (index === -1) {
       return -1;
     }
     if (first < 0 || index < first) {
@@ -187,7 +210,11 @@ const matchPosition = (text: string, query: string, terms: readonly string[]): n
   return first;
 };
 
-export const searchCustom = (query: string, lang?: Language, limit = 50): SearchResult[] => {
+export const searchCustom = (
+  query: string,
+  lang?: Language,
+  limit = 50
+): SearchResult[] => {
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) {
     return [];
@@ -214,7 +241,11 @@ export const searchCustom = (query: string, lang?: Language, limit = 50): Search
     if (position < 0) {
       continue;
     }
-    const categoria = store.getCell("customQuestions", decoded.questionId, "categoria");
+    const categoria = store.getCell(
+      "customQuestions",
+      decoded.questionId,
+      "categoria"
+    );
     if (typeof categoria !== "string") {
       continue;
     }
@@ -230,9 +261,9 @@ export const searchCustom = (query: string, lang?: Language, limit = 50): Search
 
   return ranked
     .sort((left, right) =>
-      left.position !== right.position
-        ? left.position - right.position
-        : left.id.localeCompare(right.id),
+      left.position === right.position
+        ? left.id.localeCompare(right.id)
+        : left.position - right.position
     )
     .slice(0, cap);
 };
@@ -247,7 +278,7 @@ const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
     store.setRow(
       "customContent",
       customContentRowId(question.id, lang),
-      contentRow(question.id, lang, content),
+      contentRow(question.id, lang, content)
     );
   }
 };
@@ -259,9 +290,15 @@ const deleteQuestion = (store: Store, id: string): void => {
   }
 };
 
-const isVerdict = (value: unknown): value is Verdict => value === "correct" || value === "wrong";
+const isVerdict = (value: unknown): value is Verdict =>
+  value === "correct" || value === "wrong";
 
-const moveProgress = (store: Store, from: string, to: string, categoria: string): void => {
+const moveProgress = (
+  store: Store,
+  from: string,
+  to: string,
+  categoria: string
+): void => {
   if (!store.hasRow("progress", from)) {
     return;
   }
@@ -282,7 +319,7 @@ const moveProgress = (store: Store, from: string, to: string, categoria: string)
 
 export const addCustomQuestion = async (
   draft: CustomQuestionDraft,
-  store: Store = userStore(),
+  store: Store = userStore()
 ): Promise<StoredCustomQuestion> => {
   const [question] = await addCustomQuestions([draft], store);
   return question;
@@ -290,7 +327,7 @@ export const addCustomQuestion = async (
 
 export const addCustomQuestions = async (
   drafts: readonly CustomQuestionDraft[],
-  store: Store = userStore(),
+  store: Store = userStore()
 ): Promise<StoredCustomQuestion[]> => {
   for (const draft of drafts) {
     validateDraft(draft);
@@ -322,17 +359,21 @@ export const addCustomQuestions = async (
 export const updateCustomQuestion = async (
   id: string,
   draft: CustomQuestionDraft,
-  store: Store = userStore(),
+  store: Store = userStore()
 ): Promise<StoredCustomQuestion | undefined> => {
   validateDraft(draft);
-  const existing = customQuestionsSnapshot(store).find((question) => question.id === id);
+  const existing = customQuestionsSnapshot(store).find(
+    (question) => question.id === id
+  );
   if (existing === undefined) {
     return undefined;
   }
   const mediaIds = await resolveMedia([draft]);
   const updatedAt = Date.now();
   const nextId =
-    existing.categoria === draft.categoria ? id : rekeyedQuestionId(draft.categoria, updatedAt);
+    existing.categoria === draft.categoria
+      ? id
+      : rekeyedQuestionId(draft.categoria, updatedAt);
   const updated = storedFromDraft({
     id: nextId,
     draft,
@@ -352,7 +393,7 @@ export const updateCustomQuestion = async (
 
 export const removeCustomQuestion = async (
   id: string,
-  store: Store = userStore(),
+  store: Store = userStore()
 ): Promise<void> => {
   store.transaction(() => {
     deleteQuestion(store, id);

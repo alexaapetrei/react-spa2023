@@ -1,15 +1,15 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { corpusStore, userStore } from "../store.ts";
 import { buildCorpusRows, toRowCells } from "./adapter.ts";
 import type { CorpusSources } from "./adapter.ts";
 import { searchCorpus } from "./search.ts";
-import { corpusStore, userStore } from "../store.ts";
 
 const question = (
   id: string,
   q: string,
-  answers: [string, string],
+  answers: [string, string]
 ): CorpusSources["ro"][string][number] => ({
   id,
   q,
@@ -23,7 +23,10 @@ const sources: CorpusSources = {
   ro: {
     a: [
       question("road-1", "Frâna de mână", ["Trasă", "Lăsată"]),
-      question("road-2", "Cum funcționează frâna de serviciu", ["Pedală", "Manetă"]),
+      question("road-2", "Cum funcționează frâna de serviciu", [
+        "Pedală",
+        "Manetă",
+      ]),
       question("light-1", "Semaforul roșu", ["Oprire", "Trecere"]),
       question("long-1", `${filler}ampel`, ["Lung", "Scurt"]),
     ],
@@ -41,7 +44,10 @@ const sources: CorpusSources = {
   de: {
     a: [
       question("road-1", "Handbremse", ["Gezogen", "Gelöst"]),
-      question("road-2", "Wie die Betriebsbremse funktioniert", ["Pedal", "Hebel"]),
+      question("road-2", "Wie die Betriebsbremse funktioniert", [
+        "Pedal",
+        "Hebel",
+      ]),
       question("light-1", "Rote Ampel", ["Halt", "Fahren"]),
       question("long-1", "Lange Frage", ["Lang", "Kurz"]),
     ],
@@ -69,11 +75,14 @@ const loadFixture = (): void => {
 
 beforeEach(loadFixture);
 
-describe("searchCorpus", () => {
+describe(searchCorpus, () => {
   it("ranks matches by position in the active language", () => {
     const results = searchCorpus("frana", "ro");
 
-    expect(results.slice(0, 2).map((result) => result.id)).toEqual(["road-1", "road-2"]);
+    expect(results.slice(0, 2).map((result) => result.id)).toEqual([
+      "road-1",
+      "road-2",
+    ]);
     expect(results[0]).toMatchObject({
       id: "road-1",
       categoria: "a",
@@ -96,15 +105,27 @@ describe("searchCorpus", () => {
     const german = searchCorpus("handbremse", "de");
     const romanian = searchCorpus("handbremse", "ro");
 
-    expect(german[0]).toMatchObject({ id: "road-1", text: "Handbremse", lang: "de" });
-    expect(romanian[0]).toMatchObject({ id: "road-1", text: "Frâna de mână", lang: "ro" });
+    expect(german[0]).toMatchObject({
+      id: "road-1",
+      text: "Handbremse",
+      lang: "de",
+    });
+    expect(romanian[0]).toMatchObject({
+      id: "road-1",
+      text: "Frâna de mână",
+      lang: "ro",
+    });
   });
 
   it("falls back to the user store language when none is passed", () => {
     userStore().setValue("lang", "de");
     const results = searchCorpus("ampel");
 
-    expect(results[0]).toMatchObject({ id: "light-1", text: "Rote Ampel", lang: "de" });
+    expect(results[0]).toMatchObject({
+      id: "light-1",
+      text: "Rote Ampel",
+      lang: "de",
+    });
   });
 
   it("matches across languages while keeping the active text", () => {

@@ -7,10 +7,10 @@ export const isLanguage = (value: unknown): value is Language =>
 
 export type Verdict = "correct" | "wrong";
 
-export type QuestionContent = {
+export interface QuestionContent {
   q: string;
   ans: Record<string, string>;
-};
+}
 
 declare const mediaIdBrand: unique symbol;
 

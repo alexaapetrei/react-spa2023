@@ -1,11 +1,11 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { DATASET_VERSION } from "../schema.ts";
+import { corpusStore, userStore } from "../store.ts";
 import { buildCorpusRows } from "./adapter.ts";
 import type { CorpusRow, CorpusSources } from "./adapter.ts";
 import { SEED_CHUNK_SIZE, seedCorpus, seedState } from "./seed.ts";
-import { DATASET_VERSION } from "../schema.ts";
-import { corpusStore, userStore } from "../store.ts";
 
 const makeSources = (count: number, prefix = "q"): CorpusSources => {
   const questions = Array.from({ length: count }, (_, index) => ({
@@ -36,7 +36,7 @@ const resetStores = (): void => {
 
 beforeEach(resetStores);
 
-describe("seedCorpus", () => {
+describe(seedCorpus, () => {
   it("starts idle", () => {
     expect(seedState()).toEqual({ phase: "idle", rows: 0 });
   });

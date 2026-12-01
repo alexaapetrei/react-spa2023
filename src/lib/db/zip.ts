@@ -1,7 +1,11 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 import { isLanguage } from "./types.ts";
-import type { CustomQuestionContent, CustomQuestionDraft, Language } from "./types.ts";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+} from "./types.ts";
 
 export const QUESTION_SET_FORMAT = "first-principles-question-set";
 export const QUESTION_SET_VERSION = 1;
@@ -30,17 +34,17 @@ const EXTENSION_MIMES: Record<string, string> = {
   avif: "image/avif",
 };
 
-type ExportedContent = {
+interface ExportedContent {
   text: Partial<Record<Language, string>>;
   image?: string;
-};
+}
 
-type ExportedQuestion = {
+interface ExportedQuestion {
   categoria: string;
   v: string;
   q: ExportedContent;
   ans: Record<string, ExportedContent>;
-};
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -57,7 +61,7 @@ const extensionFor = (blob: Blob): string => {
 const exportContent = async (
   content: CustomQuestionContent,
   slot: string,
-  images: Record<string, Uint8Array>,
+  images: Record<string, Uint8Array>
 ): Promise<ExportedContent> => {
   const exported: ExportedContent = { text: { ...content.text } };
   if (content.image) {
@@ -68,7 +72,10 @@ const exportContent = async (
   return exported;
 };
 
-const parseImage = (path: unknown, files: Record<string, Uint8Array>): Blob | undefined => {
+const parseImage = (
+  path: unknown,
+  files: Record<string, Uint8Array>
+): Blob | undefined => {
   if (path === undefined) {
     return undefined;
   }
@@ -89,10 +96,13 @@ const parseImage = (path: unknown, files: Record<string, Uint8Array>): Blob | un
   if (mime === undefined) {
     throw new Error("Unsupported image format");
   }
-  return new Blob([bytes.slice()], { type: mime });
+  return new Blob([[...bytes]], { type: mime });
 };
 
-const parseContent = (value: unknown, files: Record<string, Uint8Array>): CustomQuestionContent => {
+const parseContent = (
+  value: unknown,
+  files: Record<string, Uint8Array>
+): CustomQuestionContent => {
   if (!isRecord(value) || !isRecord(value.text)) {
     throw new Error("Invalid content");
   }
@@ -104,7 +114,10 @@ const parseContent = (value: unknown, files: Record<string, Uint8Array>): Custom
     text[language] = translation;
   }
   const image = parseImage(value.image, files);
-  if (image === undefined && !Object.values(text).some((translation) => translation.trim())) {
+  if (
+    image === undefined &&
+    !Object.values(text).some((translation) => translation.trim())
+  ) {
     throw new Error("Empty content");
   }
   return image === undefined ? { text } : { text, image };
@@ -114,7 +127,7 @@ const correctKeys = (value: string): string[] =>
   value.replaceAll(",", "").split("").filter(Boolean);
 
 export const buildQuestionSetZip = async (
-  drafts: readonly CustomQuestionDraft[],
+  drafts: readonly CustomQuestionDraft[]
 ): Promise<Blob> => {
   const images: Record<string, Uint8Array> = {};
   const questions: ExportedQuestion[] = [];
@@ -125,7 +138,12 @@ export const buildQuestionSetZip = async (
     for (const [key, content] of Object.entries(draft.ans)) {
       ans[key] = await exportContent(content, `${number}-ans-${key}`, images);
     }
-    questions.push({ categoria: draft.categoria, v: draft.correct.join(""), q, ans });
+    questions.push({
+      categoria: draft.categoria,
+      v: draft.correct.join(""),
+      q,
+      ans,
+    });
   }
   const document = {
     format: QUESTION_SET_FORMAT,
@@ -139,7 +157,9 @@ export const buildQuestionSetZip = async (
   return new Blob([archive], { type: "application/zip" });
 };
 
-export const parseQuestionSetZip = (bytes: Uint8Array): { drafts: CustomQuestionDraft[] } => {
+export const parseQuestionSetZip = (
+  bytes: Uint8Array
+): { drafts: CustomQuestionDraft[] } => {
   if (bytes.length > QUESTION_SET_MAX_BYTES) {
     throw new Error("Question set is too large");
   }
@@ -174,7 +194,7 @@ export const parseQuestionSetZip = (bytes: Uint8Array): { drafts: CustomQuestion
       throw new Error("Invalid question");
     }
     if (typeof value.categoria !== "string") {
-      throw new Error("Invalid category");
+      throw new TypeError("Invalid category");
     }
     if (typeof value.v !== "string" || !isRecord(value.ans)) {
       throw new Error("Invalid answers");
@@ -183,7 +203,7 @@ export const parseQuestionSetZip = (bytes: Uint8Array): { drafts: CustomQuestion
     if (
       correct.length === 0 ||
       new Set(correct).size !== correct.length ||
-      correct.some((key) => !Object.prototype.hasOwnProperty.call(value.ans, key))
+      correct.some((key) => !Object.hasOwn(value.ans, key))
     ) {
       throw new Error("Invalid correct answers");
     }
@@ -191,7 +211,12 @@ export const parseQuestionSetZip = (bytes: Uint8Array): { drafts: CustomQuestion
     for (const [key, content] of Object.entries(value.ans)) {
       ans[key] = parseContent(content, files);
     }
-    return { categoria: value.categoria, correct, q: parseContent(value.q, files), ans };
+    return {
+      categoria: value.categoria,
+      correct,
+      q: parseContent(value.q, files),
+      ans,
+    };
   });
   return { drafts };
 };

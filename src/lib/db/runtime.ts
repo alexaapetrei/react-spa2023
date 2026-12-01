@@ -23,8 +23,10 @@ const startRuntime = (): StoreRuntime => {
     if (typeof window === "undefined") {
       return;
     }
-    persistences.push(createStorePersistence(corpusStore(), CORPUS_DB_NAME));
-    persistences.push(createStorePersistence(userStore(), USER_DB_NAME));
+    persistences.push(
+      createStorePersistence(corpusStore(), CORPUS_DB_NAME),
+      createStorePersistence(userStore(), USER_DB_NAME)
+    );
     await Promise.all(persistences.map((persistence) => persistence.ready));
   })();
   void ready.catch(ignoreError);
@@ -34,7 +36,9 @@ const startRuntime = (): StoreRuntime => {
     dispose: async () => {
       disposePromise ??= (async () => {
         await ready.catch(ignoreError);
-        await Promise.all(persistences.map((persistence) => persistence.destroy()));
+        await Promise.all(
+          persistences.map((persistence) => persistence.destroy())
+        );
         if (current === runtime) {
           current = undefined;
         }

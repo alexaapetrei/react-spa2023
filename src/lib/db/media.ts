@@ -8,9 +8,9 @@ const MEDIA_DB_VERSION = 1;
 const BLOBS_STORE = "blobs";
 const MEDIA_TABLE = "media";
 
-const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
-const FNV_PRIME = 0x100000001b3n;
-const FNV_MASK = 0xffffffffffffffffn;
+const FNV_OFFSET_BASIS = 0xcb_f2_9c_e4_84_22_23_25n;
+const FNV_PRIME = 0x1_00_00_00_01_b3n;
+const FNV_MASK = 0xff_ff_ff_ff_ff_ff_ff_ffn;
 
 const ignore = (): undefined => undefined;
 
@@ -77,7 +77,9 @@ const hashBlob = async (blob: Blob): Promise<MediaId> => {
   return mediaIdFromHash(fallbackHash(bytes));
 };
 
-const measure = async (blob: Blob): Promise<{ width: number; height: number }> => {
+const measure = async (
+  blob: Blob
+): Promise<{ width: number; height: number }> => {
   const create = globalThis.createImageBitmap;
   if (typeof create !== "function") {
     return { width: 0, height: 0 };
@@ -96,7 +98,10 @@ const measure = async (blob: Blob): Promise<{ width: number; height: number }> =
 const readBlob = async (id: MediaId): Promise<Blob | undefined> => {
   const db = await openConnection();
   return await new Promise<Blob | undefined>((resolve, reject) => {
-    const request = db.transaction(BLOBS_STORE, "readonly").objectStore(BLOBS_STORE).get(id);
+    const request = db
+      .transaction(BLOBS_STORE, "readonly")
+      .objectStore(BLOBS_STORE)
+      .get(id);
     request.onsuccess = () => {
       resolve(request.result as Blob | undefined);
     };
@@ -109,7 +114,10 @@ const readBlob = async (id: MediaId): Promise<Blob | undefined> => {
 const hasBlob = async (id: MediaId): Promise<boolean> => {
   const db = await openConnection();
   return await new Promise<boolean>((resolve, reject) => {
-    const request = db.transaction(BLOBS_STORE, "readonly").objectStore(BLOBS_STORE).count(id);
+    const request = db
+      .transaction(BLOBS_STORE, "readonly")
+      .objectStore(BLOBS_STORE)
+      .count(id);
     request.onsuccess = () => {
       resolve(request.result > 0);
     };
@@ -156,7 +164,10 @@ const removeBlob = async (id: MediaId): Promise<void> => {
 const blobKeys = async (): Promise<IDBValidKey[]> => {
   const db = await openConnection();
   return await new Promise<IDBValidKey[]>((resolve, reject) => {
-    const request = db.transaction(BLOBS_STORE, "readonly").objectStore(BLOBS_STORE).getAllKeys();
+    const request = db
+      .transaction(BLOBS_STORE, "readonly")
+      .objectStore(BLOBS_STORE)
+      .getAllKeys();
     request.onsuccess = () => {
       resolve(request.result);
     };
@@ -187,7 +198,7 @@ export const persist = async (): Promise<boolean> => {
     if (typeof navigator === "undefined") {
       return false;
     }
-    const storage = navigator.storage;
+    const { storage } = navigator;
     if (storage === undefined || typeof storage.persist !== "function") {
       return false;
     }
@@ -202,7 +213,7 @@ export const quota = async (): Promise<MediaQuota | null> => {
     if (typeof navigator === "undefined") {
       return null;
     }
-    const storage = navigator.storage;
+    const { storage } = navigator;
     if (storage === undefined || typeof storage.estimate !== "function") {
       return null;
     }
@@ -253,7 +264,8 @@ const put = async (blob: Blob): Promise<MediaId> => {
 
 const get = async (id: MediaId): Promise<Blob | undefined> => readBlob(id);
 
-const getRecord = async (id: MediaId): Promise<MediaRecord | undefined> => readRecord(id);
+const getRecord = async (id: MediaId): Promise<MediaRecord | undefined> =>
+  readRecord(id);
 
 const has = async (id: MediaId): Promise<boolean> => hasBlob(id);
 
@@ -324,14 +336,16 @@ export const mediaStore: MediaStore = {
 
 export const putMedia = (blob: Blob): Promise<MediaId> => mediaStore.put(blob);
 
-export const getMedia = (id: MediaId): Promise<Blob | undefined> => mediaStore.get(id);
+export const getMedia = (id: MediaId): Promise<Blob | undefined> =>
+  mediaStore.get(id);
 
 export const getMediaRecord = (id: MediaId): Promise<MediaRecord | undefined> =>
   mediaStore.getRecord(id);
 
 export const hasMedia = (id: MediaId): Promise<boolean> => mediaStore.has(id);
 
-export const deleteMedia = (id: MediaId): Promise<void> => mediaStore.delete(id);
+export const deleteMedia = (id: MediaId): Promise<void> =>
+  mediaStore.delete(id);
 
 export const sweepMedia = (referenced: Iterable<MediaId>): Promise<number> =>
   mediaStore.sweep(referenced);

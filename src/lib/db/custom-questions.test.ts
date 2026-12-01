@@ -1,8 +1,16 @@
 import "fake-indexeddb/auto";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
+import { normalizeSearchText } from "./corpus/search-text.ts";
 import {
   addCustomQuestion,
   addCustomQuestions,
@@ -13,7 +21,6 @@ import {
   useCustomQuestions,
 } from "./custom-questions.ts";
 import type { StoredCustomQuestion } from "./custom-questions.ts";
-import { normalizeSearchText } from "./corpus/search-text.ts";
 import { customContentRowId } from "./keys.ts";
 import { hasMedia, mediaStore } from "./media.ts";
 import { createStorePersistence } from "./persist.ts";
@@ -22,7 +29,9 @@ import { createUserStore, userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const nodeBuffer = (await vi.importActual("node:buffer")) as {
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
@@ -33,7 +42,9 @@ const pngBlob = (): Blob =>
     type: "image/png",
   });
 
-const baseDraft = (overrides: Partial<CustomQuestionDraft> = {}): CustomQuestionDraft => ({
+const baseDraft = (
+  overrides: Partial<CustomQuestionDraft> = {}
+): CustomQuestionDraft => ({
   categoria: "a",
   correct: ["a"],
   q: { text: { ro: "Întrebare" } },
@@ -44,8 +55,10 @@ const baseDraft = (overrides: Partial<CustomQuestionDraft> = {}): CustomQuestion
   ...overrides,
 });
 
-const quizText = (question: StoredCustomQuestion, lang: "ro" | "en" | "de" | "hu"): string =>
-  (question.content[lang]?.q.text ?? "").trim();
+const quizText = (
+  question: StoredCustomQuestion,
+  lang: "ro" | "en" | "de" | "hu"
+): string => (question.content[lang]?.q.text ?? "").trim();
 
 beforeEach(async () => {
   await mediaStore.sweep([]);
@@ -67,7 +80,7 @@ describe("custom questions", () => {
 
     const created = await addCustomQuestion(
       baseDraft({ q: { text: { ro: "Întrebare", en: "Question" } } }),
-      store,
+      store
     );
     const before = customQuestionsSnapshot(store);
 
@@ -95,25 +108,48 @@ describe("custom questions", () => {
     const store = createUserStore();
     const created = await addCustomQuestion(
       baseDraft({
-        q: { text: { ro: "Întrebare", en: "Question", de: "Frage", hu: "Kérdés" } },
+        q: {
+          text: { ro: "Întrebare", en: "Question", de: "Frage", hu: "Kérdés" },
+        },
         ans: {
-          a: { text: { ro: "Răspuns A", en: "Answer A", de: "Antwort A", hu: "Válasz A" } },
-          b: { text: { ro: "Răspuns B", en: "Answer B", de: "Antwort B", hu: "Válasz B" } },
+          a: {
+            text: {
+              ro: "Răspuns A",
+              en: "Answer A",
+              de: "Antwort A",
+              hu: "Válasz A",
+            },
+          },
+          b: {
+            text: {
+              ro: "Răspuns B",
+              en: "Answer B",
+              de: "Antwort B",
+              hu: "Válasz B",
+            },
+          },
         },
       }),
-      store,
+      store
     );
 
     const [stored] = customQuestionsSnapshot(store);
 
     for (const lang of LANGUAGES) {
-      expect(store.hasRow("customContent", customContentRowId(created.id, lang)), lang).toBe(true);
+      expect(
+        store.hasRow("customContent", customContentRowId(created.id, lang)),
+        lang
+      ).toBe(true);
       expect(stored.content[lang]?.ans.a.text, lang).toBe(
-        { ro: "Răspuns A", en: "Answer A", de: "Antwort A", hu: "Válasz A" }[lang],
+        { ro: "Răspuns A", en: "Answer A", de: "Antwort A", hu: "Válasz A" }[
+          lang
+        ]
       );
     }
 
-    expect(store.getRow("customContent", customContentRowId(created.id, "de"))).toMatchObject({
+    expect(
+      store.getRow("customContent", customContentRowId(created.id, "de"))
+    ).toMatchObject({
       questionId: created.id,
       lang: "de",
       text: "Frage",
@@ -127,11 +163,15 @@ describe("custom questions", () => {
     const store = createUserStore();
     const created = await addCustomQuestions(
       [baseDraft(), baseDraft(), baseDraft({ categoria: "b" })],
-      store,
+      store
     );
 
     expect(new Set(created.map((question) => question.id)).size).toBe(3);
-    expect(created.map((question) => question.categoria)).toEqual(["a", "a", "b"]);
+    expect(created.map((question) => question.categoria)).toEqual([
+      "a",
+      "a",
+      "b",
+    ]);
     expect(customQuestionsSnapshot(store)).toHaveLength(3);
   });
 
@@ -139,7 +179,7 @@ describe("custom questions", () => {
     const store = createUserStore();
     const created = await addCustomQuestion(
       baseDraft({ id: "a-custom-pinned", createdAt: 1_700_000_000_000 }),
-      store,
+      store
     );
 
     expect(created).toMatchObject({
@@ -154,7 +194,12 @@ describe("custom questions", () => {
       updatedAt: 1_700_000_000_000,
     });
     for (const lang of LANGUAGES) {
-      expect(store.hasRow("customContent", customContentRowId("a-custom-pinned", lang))).toBe(true);
+      expect(
+        store.hasRow(
+          "customContent",
+          customContentRowId("a-custom-pinned", lang)
+        )
+      ).toBe(true);
     }
     expect(customQuestionsSnapshot(store)[0]).toEqual(created);
   });
@@ -167,7 +212,7 @@ describe("custom questions", () => {
 
     await addCustomQuestion(
       baseDraft({ id: "a-custom-kept", createdAt: 1_650_000_000_000 }),
-      store,
+      store
     );
     await persistence.destroy();
 
@@ -180,7 +225,12 @@ describe("custom questions", () => {
       categoria: "a",
       createdAt: 1_650_000_000_000,
     });
-    expect(reopened.hasRow("customContent", customContentRowId("a-custom-kept", "ro"))).toBe(true);
+    expect(
+      reopened.hasRow(
+        "customContent",
+        customContentRowId("a-custom-kept", "ro")
+      )
+    ).toBe(true);
 
     await second.destroy();
   });
@@ -197,8 +247,8 @@ describe("custom questions", () => {
           baseDraft({ categoria: "b", id: "b-custom-new" }),
           baseDraft({ categoria: "c", id: existing.id }),
         ],
-        store,
-      ),
+        store
+      )
     ).rejects.toThrow(/already exists/);
 
     expect(customQuestionsSnapshot(store)).toEqual(before);
@@ -208,9 +258,12 @@ describe("custom questions", () => {
 
     await expect(
       addCustomQuestions(
-        [baseDraft({ id: "a-custom-duplicate" }), baseDraft({ id: "a-custom-duplicate" })],
-        store,
-      ),
+        [
+          baseDraft({ id: "a-custom-duplicate" }),
+          baseDraft({ id: "a-custom-duplicate" }),
+        ],
+        store
+      )
     ).rejects.toThrow(/more than once/);
     expect(customQuestionsSnapshot(store)).toEqual(before);
   });
@@ -221,7 +274,7 @@ describe("custom questions", () => {
     const blank = await addCustomQuestion(baseDraft({ id: "" }), store);
     const stamped = await addCustomQuestion(
       baseDraft({ id: "", createdAt: 1_600_000_000_000 }),
-      store,
+      store
     );
 
     expect(created.id).toMatch(/^a-custom-[0-9a-z]+-0-[0-9a-z]+$/);
@@ -238,7 +291,11 @@ describe("custom questions", () => {
     recordAnswer(created.id, true, store);
     const progress = store.getRow("progress", created.id);
 
-    const updated = await updateCustomQuestion(created.id, baseDraft({ categoria: "b" }), store);
+    const updated = await updateCustomQuestion(
+      created.id,
+      baseDraft({ categoria: "b" }),
+      store
+    );
 
     expect(updated).toBeDefined();
     const nextId = updated!.id;
@@ -247,8 +304,14 @@ describe("custom questions", () => {
     expect(store.hasRow("customQuestions", created.id)).toBe(false);
     expect(store.hasRow("progress", created.id)).toBe(false);
     for (const lang of LANGUAGES) {
-      expect(store.hasRow("customContent", customContentRowId(created.id, lang)), lang).toBe(false);
-      expect(store.hasRow("customContent", customContentRowId(nextId, lang)), lang).toBe(true);
+      expect(
+        store.hasRow("customContent", customContentRowId(created.id, lang)),
+        lang
+      ).toBe(false);
+      expect(
+        store.hasRow("customContent", customContentRowId(nextId, lang)),
+        lang
+      ).toBe(true);
     }
     expect(store.getRow("progress", nextId)).toEqual({
       questionId: nextId,
@@ -257,7 +320,9 @@ describe("custom questions", () => {
       answeredAt: progress.answeredAt,
       attempts: 2,
     });
-    expect(customQuestionsSnapshot(store).map((question) => question.id)).toEqual([nextId]);
+    expect(
+      customQuestionsSnapshot(store).map((question) => question.id)
+    ).toEqual([nextId]);
     expect(updated!.createdAt).toBe(created.createdAt);
   });
 
@@ -269,12 +334,16 @@ describe("custom questions", () => {
     const updated = await updateCustomQuestion(
       created.id,
       baseDraft({ q: { text: { ro: "Altă întrebare" } } }),
-      store,
+      store
     );
 
     expect(updated?.id).toBe(created.id);
-    expect(store.getCell("customQuestions", created.id, "createdAt")).toBe(created.createdAt);
-    expect(customQuestionsSnapshot(store)[0]?.content.ro?.q.text).toBe("Altă întrebare");
+    expect(store.getCell("customQuestions", created.id, "createdAt")).toBe(
+      created.createdAt
+    );
+    expect(customQuestionsSnapshot(store)[0]?.content.ro?.q.text).toBe(
+      "Altă întrebare"
+    );
     expect(store.getRow("progress", created.id)).toMatchObject({
       verdict: "wrong",
       attempts: 1,
@@ -285,26 +354,29 @@ describe("custom questions", () => {
     const store = createUserStore();
     const created = await addCustomQuestion(
       baseDraft({ q: { text: { ro: "Cu imagine" }, image: pngBlob() } }),
-      store,
+      store
     );
     const imageId = created.content.ro?.q.imageId;
 
     expect(imageId).toBeDefined();
-    expect(await hasMedia(imageId!)).toBe(true);
+    await expect(hasMedia(imageId!)).resolves.toBe(true);
 
     await removeCustomQuestion(created.id, store);
 
     expect(store.hasRow("customQuestions", created.id)).toBe(false);
     for (const lang of LANGUAGES) {
-      expect(store.hasRow("customContent", customContentRowId(created.id, lang)), lang).toBe(false);
+      expect(
+        store.hasRow("customContent", customContentRowId(created.id, lang)),
+        lang
+      ).toBe(false);
     }
-    expect(await hasMedia(imageId!)).toBe(true);
+    await expect(hasMedia(imageId!)).resolves.toBe(true);
     expect(customQuestionsSnapshot(store)).toEqual([]);
   });
 
   it("rejects invalid drafts without writing any row", async () => {
     const store = createUserStore();
-    const cases: Array<[string, CustomQuestionDraft]> = [
+    const cases: [string, CustomQuestionDraft][] = [
       ["blank category", baseDraft({ categoria: "  " })],
       ["one answer", baseDraft({ ans: { a: { text: { ro: "A" } } } })],
       [
@@ -314,17 +386,22 @@ describe("custom questions", () => {
             Array.from({ length: 21 }, (_, index) => [
               String.fromCharCode(97 + index),
               { text: { ro: `A${index}` } },
-            ]),
+            ])
           ),
         }),
       ],
       ["no correct answer", baseDraft({ correct: [] })],
       ["unknown correct answer", baseDraft({ correct: ["a", "z"] })],
       ["empty question", baseDraft({ q: { text: {} } })],
-      ["empty answer", baseDraft({ ans: { a: { text: { ro: "A" } }, b: { text: {} } } })],
+      [
+        "empty answer",
+        baseDraft({ ans: { a: { text: { ro: "A" } }, b: { text: {} } } }),
+      ],
       [
         "non-string text",
-        baseDraft({ q: { text: { ro: 42 } } as unknown as CustomQuestionDraft["q"] }),
+        baseDraft({
+          q: { text: { ro: 42 } } as unknown as CustomQuestionDraft["q"],
+        }),
       ],
     ];
 
@@ -340,7 +417,7 @@ describe("custom questions", () => {
     const created = await addCustomQuestion(baseDraft(), store);
 
     await expect(
-      updateCustomQuestion(created.id, baseDraft({ q: { text: {} } }), store),
+      updateCustomQuestion(created.id, baseDraft({ q: { text: {} } }), store)
     ).rejects.toThrow();
 
     expect(customQuestionsSnapshot(store)).toEqual([created]);
@@ -350,7 +427,9 @@ describe("custom questions", () => {
   it("returns undefined when updating a missing question", async () => {
     const store = createUserStore();
 
-    await expect(updateCustomQuestion("missing", baseDraft(), store)).resolves.toBeUndefined();
+    await expect(
+      updateCustomQuestion("missing", baseDraft(), store)
+    ).resolves.toBeUndefined();
     expect(store.getRowCount("customQuestions")).toBe(0);
   });
 
@@ -377,7 +456,10 @@ describe("custom questions", () => {
 
     expect(customQuestionsSnapshot(store)).toBe(initial);
 
-    const second = await addCustomQuestion(baseDraft({ categoria: "b" }), store);
+    const second = await addCustomQuestion(
+      baseDraft({ categoria: "b" }),
+      store
+    );
     const afterAdd = customQuestionsSnapshot(store);
 
     expect(afterAdd).not.toBe(initial);
@@ -391,12 +473,12 @@ describe("custom questions", () => {
   });
 });
 
-describe("useCustomQuestions", () => {
+describe(useCustomQuestions, () => {
   it("keeps a stable snapshot until the custom tables change", async () => {
     const store = createUserStore();
     await addCustomQuestion(baseDraft(), store);
 
-    const snapshots: Array<readonly StoredCustomQuestion[]> = [];
+    const snapshots: (readonly StoredCustomQuestion[])[] = [];
 
     function Probe(): null {
       snapshots.push(useCustomQuestions(store));
@@ -427,20 +509,25 @@ describe("useCustomQuestions", () => {
   });
 });
 
-describe("searchCustom", () => {
+describe(searchCustom, () => {
   const seedTranslated = async (): Promise<StoredCustomQuestion> => {
     userStore().setValue("lang", "ro");
     return addCustomQuestion(
       {
         categoria: "a",
         correct: ["a"],
-        q: { text: { ro: "Întrebare despre animale", en: "Question about animals" } },
+        q: {
+          text: {
+            ro: "Întrebare despre animale",
+            en: "Question about animals",
+          },
+        },
         ans: {
           a: { text: { ro: "Răspuns", en: "Answer" } },
           b: { text: { ro: "Alt răspuns", en: "Another answer" } },
         },
       },
-      userStore(),
+      userStore()
     );
   };
 
@@ -473,9 +560,15 @@ describe("searchCustom", () => {
   it("folds diacritics on both the query and the stored search text", async () => {
     const created = await seedTranslated();
 
-    expect(searchCustom("intrebare").map((result) => result.id)).toEqual([created.id]);
-    expect(searchCustom("ÎNTREBARE").map((result) => result.id)).toEqual([created.id]);
-    expect(searchCustom("raspuns").map((result) => result.id)).toEqual([created.id]);
+    expect(searchCustom("intrebare").map((result) => result.id)).toEqual([
+      created.id,
+    ]);
+    expect(searchCustom("ÎNTREBARE").map((result) => result.id)).toEqual([
+      created.id,
+    ]);
+    expect(searchCustom("raspuns").map((result) => result.id)).toEqual([
+      created.id,
+    ]);
   });
 
   it("returns nothing for empty or whitespace-only queries", () => {
@@ -491,7 +584,7 @@ describe("searchCustom", () => {
         baseDraft({ q: { text: { ro: "Animal doi" } } }),
         baseDraft({ q: { text: { ro: "Animal trei" } } }),
       ],
-      userStore(),
+      userStore()
     );
 
     expect(searchCustom("animal", "ro")).toHaveLength(3);
@@ -504,7 +597,7 @@ describe("searchCustom", () => {
     userStore().setValue("lang", "ro");
     const created = await addCustomQuestion(
       baseDraft({ q: { text: { ro: "Animal real" } } }),
-      userStore(),
+      userStore()
     );
     userStore().setRow("customContent", customContentRowId("ghost", "ro"), {
       questionId: "ghost",
@@ -515,6 +608,8 @@ describe("searchCustom", () => {
       imageId: null,
     });
 
-    expect(searchCustom("animal", "ro").map((result) => result.id)).toEqual([created.id]);
+    expect(searchCustom("animal", "ro").map((result) => result.id)).toEqual([
+      created.id,
+    ]);
   });
 });

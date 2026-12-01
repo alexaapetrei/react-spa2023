@@ -1,15 +1,15 @@
-import { useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { groupByCategoria, useSearch } from "@/hooks/use-search";
-import { questionNumber } from "@/lib/quiz-data";
 import { categoryLabel } from "@/lib/categories";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { isLanguage } from "@/lib/db/types";
+import { questionNumber } from "@/lib/quiz-data";
 import { cn } from "@/lib/utils";
 
 const SNIPPET_LENGTH = 220;
@@ -20,7 +20,7 @@ const queryTerms = (query: string): string[] =>
     .filter((term) => term.length > 0);
 
 const buildSnippet = (text: string, terms: readonly string[]): string => {
-  const collapsed = text.replace(/\s+/g, " ").trim();
+  const collapsed = text.replaceAll(/\s+/g, " ").trim();
   if (collapsed.length <= SNIPPET_LENGTH || terms.length === 0) {
     return collapsed;
   }
@@ -29,7 +29,7 @@ const buildSnippet = (text: string, terms: readonly string[]): string => {
     const normalized = normalizeSearchText(word);
     return terms.some((term) => normalized.includes(term));
   });
-  if (matchIndex < 0) {
+  if (matchIndex === -1) {
     return `${collapsed.slice(0, SNIPPET_LENGTH).trimEnd()}…`;
   }
   let charIndex = 0;
@@ -43,7 +43,13 @@ const buildSnippet = (text: string, terms: readonly string[]): string => {
   return `${prefix}${collapsed.slice(start, end).trim()}${suffix}`;
 };
 
-function HighlightedText({ text, terms }: { text: string; terms: readonly string[] }) {
+function HighlightedText({
+  text,
+  terms,
+}: {
+  text: string;
+  terms: readonly string[];
+}) {
   if (terms.length === 0) {
     return <>{text}</>;
   }
@@ -58,7 +64,10 @@ function HighlightedText({ text, terms }: { text: string; terms: readonly string
           return <span key={index}>{part}</span>;
         }
         return (
-          <mark key={index} className="rounded-sm bg-accent px-0.5 text-accent-foreground">
+          <mark
+            key={index}
+            className="bg-accent text-accent-foreground rounded-sm px-0.5"
+          >
             {part}
           </mark>
         );
@@ -82,8 +91,10 @@ export function SearchPanel() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{t("search.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("search.subtitle")}</p>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {t("search.title")}
+        </h1>
+        <p className="text-muted-foreground text-sm">{t("search.subtitle")}</p>
       </header>
 
       <div className="space-y-2">
@@ -93,7 +104,7 @@ export function SearchPanel() {
         <div className="relative">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
           />
           <Input
             id={inputId}
@@ -110,7 +121,10 @@ export function SearchPanel() {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className={cn("text-sm text-muted-foreground", !hasQuery && "sr-only")}
+          className={cn(
+            "text-muted-foreground text-sm",
+            !hasQuery && "sr-only"
+          )}
         >
           {hasQuery
             ? isPending
@@ -120,14 +134,14 @@ export function SearchPanel() {
         </p>
       </div>
 
-      {!hasQuery ? (
-        <p className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+      {hasQuery ? null : (
+        <p className="border-border bg-muted/40 text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
           {t("search.hint")}
         </p>
-      ) : null}
+      )}
 
       {showNoResults ? (
-        <p className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+        <p className="border-border bg-muted/40 text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
           {t("search.noResults", { query: trimmedQuery })}
         </p>
       ) : null}
@@ -137,10 +151,14 @@ export function SearchPanel() {
           {groups.map((group) => {
             const headingId = `${inputId}-${group.categoria}`;
             return (
-              <section key={group.categoria} aria-labelledby={headingId} className="space-y-2">
+              <section
+                key={group.categoria}
+                aria-labelledby={headingId}
+                className="space-y-2"
+              >
                 <h2
                   id={headingId}
-                  className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                  className="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
                 >
                   {categoryLabel(group.categoria)}
                 </h2>
@@ -155,11 +173,14 @@ export function SearchPanel() {
                         }}
                         preload={false}
                         className={cn(
-                          "flex min-h-11 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm leading-snug transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                          "border-border bg-card hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 flex min-h-11 flex-col justify-center gap-1 rounded-lg border px-3 py-2 text-sm leading-snug transition-colors focus-visible:ring-3 focus-visible:outline-none"
                         )}
                       >
                         <span>
-                          <HighlightedText text={buildSnippet(result.text, terms)} terms={terms} />
+                          <HighlightedText
+                            text={buildSnippet(result.text, terms)}
+                            terms={terms}
+                          />
                         </span>
                       </Link>
                     </li>

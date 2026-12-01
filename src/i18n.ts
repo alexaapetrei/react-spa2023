@@ -1,16 +1,15 @@
 import i18n from "i18next";
-import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
+import { initReactI18next } from "react-i18next";
 
-type Resources = {
-  [lang: string]: {
+type Resources = Record<
+  string,
+  {
     translation: Record<string, string>;
-  };
-};
+  }
+>;
 
-type Langs = {
-  [code: string]: string;
-};
+type Langs = Record<string, string>;
 
 const languages = ["en", "ro", "de", "hu"];
 
@@ -21,7 +20,7 @@ async function loadTranslations() {
     languages.map(async (lang) => {
       const module = await import(`./locales/${lang}/tr.json`);
       return { lang, translation: module.default };
-    }),
+    })
   );
 
   translations.forEach(({ lang, translation }) => {
@@ -46,10 +45,10 @@ export const i18nReady = loadTranslations().then((resources) =>
         order: ["localStorage", "navigator"],
         caches: ["localStorage"],
       },
-    }),
+    })
 );
 
-i18n.on("languageChanged", function (lng) {
+i18n.on("languageChanged", (lng) => {
   localStorage.setItem("i18nLanguage", lng);
 });
 

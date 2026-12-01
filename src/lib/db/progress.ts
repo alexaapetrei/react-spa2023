@@ -4,19 +4,19 @@ import type { Row, Store } from "tinybase";
 import { userStore } from "./store.ts";
 import type { Verdict } from "./types.ts";
 
-export type QuizProgress = {
+export interface QuizProgress {
   corecte: string[];
   gresite: string[];
-};
+}
 
-export type CategoryStats = {
+export interface CategoryStats {
   correct: number;
   wrong: number;
   answered: number;
   total: number | null;
   accuracy: number;
   coverage: number | null;
-};
+}
 
 const EMPTY: QuizProgress = Object.freeze({ corecte: [], gresite: [] });
 
@@ -25,11 +25,14 @@ export function categoryOf(id: string): string {
   return dash === -1 ? id : id.slice(0, dash);
 }
 
-const isVerdict = (value: unknown): value is Verdict => value === "correct" || value === "wrong";
+const isVerdict = (value: unknown): value is Verdict =>
+  value === "correct" || value === "wrong";
 
 const questionIdOf = (rowId: string, row: Row): string => {
   const { questionId } = row;
-  return typeof questionId === "string" && questionId.length > 0 ? questionId : rowId;
+  return typeof questionId === "string" && questionId.length > 0
+    ? questionId
+    : rowId;
 };
 
 const deriveProgress = (store: Store): QuizProgress => {
@@ -57,10 +60,10 @@ const deriveProgress = (store: Store): QuizProgress => {
   return { corecte, gresite };
 };
 
-type ProgressCache = {
+interface ProgressCache {
   progress: QuizProgress | undefined;
   listeners: Set<() => void>;
-};
+}
 
 const caches = new WeakMap<Store, ProgressCache>();
 
@@ -87,7 +90,10 @@ export const progressSnapshot = (store: Store = userStore()): QuizProgress => {
   return cache.progress;
 };
 
-const subscribeProgress = (store: Store, listener: () => void): (() => void) => {
+const subscribeProgress = (
+  store: Store,
+  listener: () => void
+): (() => void) => {
   const { listeners } = cacheFor(store);
   listeners.add(listener);
   return () => {
@@ -95,10 +101,10 @@ const subscribeProgress = (store: Store, listener: () => void): (() => void) => 
   };
 };
 
-type ProgressAccessors = {
+interface ProgressAccessors {
   subscribe: (listener: () => void) => () => void;
   snapshot: () => QuizProgress;
-};
+}
 
 const accessors = new WeakMap<Store, ProgressAccessors>();
 
@@ -123,13 +129,24 @@ export const useProgress = (store: Store = userStore()): QuizProgress => {
   return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
 };
 
-export function recordAnswer(id: string, correct: boolean, store: Store = userStore()): void {
-  if (typeof id !== "string" || id.trim().length === 0 || typeof correct !== "boolean") {
+export function recordAnswer(
+  id: string,
+  correct: boolean,
+  store: Store = userStore()
+): void {
+  if (
+    typeof id !== "string" ||
+    id.trim().length === 0 ||
+    typeof correct !== "boolean"
+  ) {
     return;
   }
 
   const previous = store.getCell("progress", id, "attempts");
-  const attempts = typeof previous === "number" && Number.isFinite(previous) ? previous + 1 : 1;
+  const attempts =
+    typeof previous === "number" && Number.isFinite(previous)
+      ? previous + 1
+      : 1;
 
   store.setRow("progress", id, {
     questionId: id,
@@ -140,9 +157,14 @@ export function recordAnswer(id: string, correct: boolean, store: Store = userSt
   });
 }
 
-export function clearCategory(categoria: string, store: Store = userStore()): void {
+export function clearCategory(
+  categoria: string,
+  store: Store = userStore()
+): void {
   const rowIds = Object.entries(store.getTable("progress"))
-    .filter(([rowId, row]) => categoryOf(questionIdOf(rowId, row)) === categoria)
+    .filter(
+      ([rowId, row]) => categoryOf(questionIdOf(rowId, row)) === categoria
+    )
     .map(([rowId]) => rowId);
 
   if (rowIds.length === 0) {
@@ -163,10 +185,14 @@ export function clearAllProgress(store: Store = userStore()): void {
 export function categoryStats(
   progress: QuizProgress,
   categoria: string,
-  total: number | null = null,
+  total: number | null = null
 ): CategoryStats {
-  const correct = progress.corecte.filter((id) => categoryOf(id) === categoria).length;
-  const wrong = progress.gresite.filter((id) => categoryOf(id) === categoria).length;
+  const correct = progress.corecte.filter(
+    (id) => categoryOf(id) === categoria
+  ).length;
+  const wrong = progress.gresite.filter(
+    (id) => categoryOf(id) === categoria
+  ).length;
   const answered = correct + wrong;
 
   return {
@@ -176,12 +202,14 @@ export function categoryStats(
     total,
     accuracy: answered > 0 ? Math.round((correct / answered) * 100) : 0,
     coverage:
-      total != null && total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : null,
+      total != null && total > 0
+        ? Math.min(100, Math.round((answered / total) * 100))
+        : null,
   };
 }
 
 export const useCategoryStats = (
   categoria: string,
   total: number | null = null,
-  store: Store = userStore(),
+  store: Store = userStore()
 ): CategoryStats => categoryStats(useProgress(store), categoria, total);

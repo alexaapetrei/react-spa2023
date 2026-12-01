@@ -17,13 +17,15 @@ import {
 } from "./progress.ts";
 import { createUserStore } from "./store.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("categoryOf", () => {
+describe(categoryOf, () => {
   it("splits on the first delimiter and falls back to the whole id", () => {
     expect({
       namespaced: categoryOf("a-1066"),
@@ -41,7 +43,7 @@ describe("categoryOf", () => {
   });
 });
 
-describe("recordAnswer", () => {
+describe(recordAnswer, () => {
   it("writes one complete row with a single timestamp", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_700_000_000_000);
@@ -114,7 +116,7 @@ describe("recordAnswer", () => {
   });
 });
 
-describe("clearCategory", () => {
+describe(clearCategory, () => {
   it("removes exactly one category, not its longer siblings", () => {
     const store = createUserStore();
 
@@ -129,7 +131,11 @@ describe("clearCategory", () => {
       corecte: ["a-1", "dan-1"],
       gresite: ["dan-2"],
     });
-    expect(store.getRowIds("progress").sort()).toEqual(["a-1", "dan-1", "dan-2"]);
+    expect(store.getRowIds("progress").sort()).toEqual([
+      "a-1",
+      "dan-1",
+      "dan-2",
+    ]);
 
     clearCategory("dan", store);
 
@@ -148,7 +154,7 @@ describe("clearCategory", () => {
   });
 });
 
-describe("clearAllProgress", () => {
+describe(clearAllProgress, () => {
   it("empties both verdict lists and the table", () => {
     const store = createUserStore();
     recordAnswer("a-1", true, store);
@@ -161,7 +167,7 @@ describe("clearAllProgress", () => {
   });
 });
 
-describe("categoryStats", () => {
+describe(categoryStats, () => {
   const fixture: QuizProgress = {
     corecte: ["a-1", "a-2", "b-1", "dan-1"],
     gresite: ["a-3", "b-2"],
@@ -239,12 +245,16 @@ describe("categoryStats", () => {
     const progress = progressSnapshot(store);
 
     expect(progress).toEqual(fixture);
-    expect(categoryStats(progress, "a", 5)).toEqual(categoryStats(fixture, "a", 5));
-    expect(categoryStats(progress, "dan")).toEqual(categoryStats(fixture, "dan"));
+    expect(categoryStats(progress, "a", 5)).toEqual(
+      categoryStats(fixture, "a", 5)
+    );
+    expect(categoryStats(progress, "dan")).toEqual(
+      categoryStats(fixture, "dan")
+    );
   });
 });
 
-describe("useProgress", () => {
+describe(useProgress, () => {
   it("keeps a stable snapshot and recomputes only when progress changes", () => {
     const store = createUserStore();
     const snapshots: QuizProgress[] = [];
@@ -307,7 +317,10 @@ describe("persistence", () => {
     await second.ready;
 
     expect(progressSnapshot(reopened)).toEqual(before);
-    expect(progressSnapshot(reopened)).toEqual({ corecte: ["a-1"], gresite: ["dan-3"] });
+    expect(progressSnapshot(reopened)).toEqual({
+      corecte: ["a-1"],
+      gresite: ["dan-3"],
+    });
 
     await second.destroy();
   });

@@ -1,9 +1,26 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import {
+  Check,
+  Download,
+  FolderUp,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Download, FolderUp, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import Image from "@/components/ui/image";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,17 +41,23 @@ import {
   removeCustomQuestion,
   updateCustomQuestion,
   useCustomQuestions,
-  type StoredCustomQuestion,
 } from "@/lib/db/custom-questions";
+import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { getMedia } from "@/lib/db/media";
 import { LANGUAGES } from "@/lib/db/types";
-import type { CustomQuestionContent, CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+} from "@/lib/db/types";
 import { buildQuestionSetZip, parseQuestionSetZip } from "@/lib/db/zip";
 
 const MAX_ANSWERS = 20;
 const MAX_IMAGE_WIDTH = 1024;
 const keyAt = (index: number) => String.fromCharCode(97 + index);
-const correctKeys = (value: string) => value.replaceAll(",", "").split("").filter(Boolean);
+const correctKeys = (value: string) =>
+  value.replaceAll(",", "").split("").filter(Boolean);
 const emptyContent = (): CustomQuestionContent => ({ text: {} });
 const emptyForm = (): {
   categoria: string;
@@ -58,8 +81,12 @@ type StoredContent = NonNullable<StoredCustomQuestion["content"][Language]>;
 type StoredAnswer = StoredContent["q"];
 
 async function optimizeImage(file: File): Promise<Blob> {
-  if (typeof createImageBitmap !== "function") return file;
-  if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
+  if (typeof createImageBitmap !== "function") {
+    return file;
+  }
+  if (file.type === "image/gif" || file.type === "image/svg+xml") {
+    return file;
+  }
 
   let bitmap: ImageBitmap;
   try {
@@ -69,16 +96,20 @@ async function optimizeImage(file: File): Promise<Blob> {
   }
   try {
     const scale = Math.min(1, MAX_IMAGE_WIDTH / bitmap.width);
-    if (scale === 1 && file.size <= 256_000) return file;
+    if (scale === 1 && file.size <= 256_000) {
+      return file;
+    }
 
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
-    if (!context) return file;
+    if (!context) {
+      return file;
+    }
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const optimized = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", 0.82),
+      canvas.toBlob(resolve, "image/webp", 0.82)
     );
     return optimized ?? file;
   } finally {
@@ -89,10 +120,12 @@ async function optimizeImage(file: File): Promise<Blob> {
 async function readImage(
   event: ChangeEvent<HTMLInputElement>,
   setImage: (value: Blob) => void,
-  setError: (value: boolean) => void,
+  setError: (value: boolean) => void
 ): Promise<void> {
   const file = event.target.files?.[0];
-  if (!file) return;
+  if (!file) {
+    return;
+  }
   setError(false);
   if (!file.type.startsWith("image/")) {
     setError(true);
@@ -127,13 +160,17 @@ function answerKeysOf(question: StoredCustomQuestion): string[] {
 
 function imageIdOf(
   question: StoredCustomQuestion,
-  pick: (content: StoredContent) => StoredAnswer | undefined,
+  pick: (content: StoredContent) => StoredAnswer | undefined
 ): MediaId | undefined {
   for (const language of LANGUAGES) {
     const content = question.content[language];
-    if (content === undefined) continue;
+    if (content === undefined) {
+      continue;
+    }
     const imageId = pick(content)?.imageId;
-    if (imageId !== undefined) return imageId;
+    if (imageId !== undefined) {
+      return imageId;
+    }
   }
   return undefined;
 }
@@ -141,29 +178,37 @@ function imageIdOf(
 function localizedText(
   question: StoredCustomQuestion,
   language: Language,
-  pick: (content: StoredContent) => string,
+  pick: (content: StoredContent) => string
 ): string {
   const order: Language[] = [language, "ro", ...LANGUAGES];
   for (const code of order) {
     const content = question.content[code];
-    if (content === undefined) continue;
+    if (content === undefined) {
+      continue;
+    }
     const value = pick(content);
-    if (value) return value;
+    if (value) {
+      return value;
+    }
   }
   return "";
 }
 
 async function contentFromStored(
   question: StoredCustomQuestion,
-  pick: (content: StoredContent) => StoredAnswer | undefined,
+  pick: (content: StoredContent) => StoredAnswer | undefined
 ): Promise<CustomQuestionContent> {
   const text: Partial<Record<Language, string>> = {};
   let imageId: MediaId | undefined;
   for (const language of LANGUAGES) {
     const content = question.content[language];
-    if (content === undefined) continue;
+    if (content === undefined) {
+      continue;
+    }
     const item = pick(content);
-    if (item === undefined) continue;
+    if (item === undefined) {
+      continue;
+    }
     text[language] = item.text;
     imageId ??= item.imageId;
   }
@@ -171,7 +216,9 @@ async function contentFromStored(
   return image === undefined ? { text } : { text, image };
 }
 
-async function draftFromStored(question: StoredCustomQuestion): Promise<CustomQuestionDraft> {
+async function draftFromStored(
+  question: StoredCustomQuestion
+): Promise<CustomQuestionDraft> {
   const ans: Record<string, CustomQuestionContent> = {};
   for (const key of answerKeysOf(question)) {
     ans[key] = await contentFromStored(question, (content) => content.ans[key]);
@@ -204,7 +251,7 @@ function ImageField({
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring/50">
+        <label className="border-input bg-background text-foreground hover:bg-accent focus-within:ring-ring/50 inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors focus-within:ring-2">
           <ImagePlus className="size-4" />
           {label}
           <input
@@ -213,7 +260,9 @@ function ImageField({
             className="sr-only"
             onChange={(event) => {
               setProcessing(true);
-              void readImage(event, onChange, setError).finally(() => setProcessing(false));
+              void readImage(event, onChange, setError).finally(() =>
+                setProcessing(false)
+              );
             }}
           />
         </label>
@@ -222,7 +271,7 @@ function ImageField({
             <Image
               src={image}
               alt=""
-              className="h-12 max-w-24 rounded border border-border bg-muted/40 object-contain shadow-none"
+              className="border-border bg-muted/40 h-12 max-w-24 rounded border object-contain shadow-none"
             />
             <Button
               type="button"
@@ -237,9 +286,11 @@ function ImageField({
           </>
         )}
       </div>
-      {processing && <p className="text-xs text-muted-foreground">{processingLabel}</p>}
+      {processing && (
+        <p className="text-muted-foreground text-xs">{processingLabel}</p>
+      )}
       {error && (
-        <p className="text-xs text-destructive" role="alert">
+        <p className="text-destructive text-xs" role="alert">
           {errorLabel}
         </p>
       )}
@@ -267,14 +318,16 @@ export function CustomQuestions() {
     setForm((current) => ({
       ...current,
       answers: current.answers.map((answer, i) =>
-        i === index ? { ...answer, text: { ...answer.text, [lang]: value } } : answer,
+        i === index
+          ? { ...answer, text: { ...answer.text, [lang]: value } }
+          : answer
       ),
     }));
   const updateAnswerImage = (index: number, value?: Blob) =>
     setForm((current) => ({
       ...current,
       answers: current.answers.map((answer, i) =>
-        i === index ? { ...answer, image: value } : answer,
+        i === index ? { ...answer, image: value } : answer
       ),
     }));
   const toggleCorrect = (key: string) =>
@@ -289,7 +342,10 @@ export function CustomQuestions() {
     event.preventDefault();
     const populated = form.answers
       .map((answer, index) => ({ answer, key: keyAt(index) }))
-      .filter(({ answer }) => LANGUAGES.some((code) => answer.text[code]?.trim()) || answer.image);
+      .filter(
+        ({ answer }) =>
+          LANGUAGES.some((code) => answer.text[code]?.trim()) || answer.image
+      );
     if (
       !form.categoria ||
       (!LANGUAGES.some((code) => form.q.text[code]?.trim()) && !form.q.image)
@@ -301,7 +357,9 @@ export function CustomQuestions() {
       setError(t("custom.errors.answers"));
       return;
     }
-    const correct = form.correct.filter((key) => populated.some((item) => item.key === key));
+    const correct = form.correct.filter((key) =>
+      populated.some((item) => item.key === key)
+    );
     if (!correct.length) {
       setError(t("custom.errors.correct"));
       return;
@@ -309,12 +367,17 @@ export function CustomQuestions() {
     const draft: CustomQuestionDraft = {
       categoria: form.categoria,
       q: form.q,
-      ans: Object.fromEntries(populated.map(({ answer, key }) => [key, answer])),
+      ans: Object.fromEntries(
+        populated.map(({ answer, key }) => [key, answer])
+      ),
       correct,
     };
     try {
-      if (editingId) await updateCustomQuestion(editingId, draft);
-      else await addCustomQuestion(draft);
+      if (editingId) {
+        await updateCustomQuestion(editingId, draft);
+      } else {
+        await addCustomQuestion(draft);
+      }
     } catch {
       setError(t("custom.errors.storage"));
       return;
@@ -361,16 +424,20 @@ export function CustomQuestions() {
 
   const importSet = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      return;
+    }
     setError("");
     setImportMessage("");
     try {
-      const { drafts } = parseQuestionSetZip(new Uint8Array(await file.arrayBuffer()));
+      const { drafts } = parseQuestionSetZip(
+        new Uint8Array(await file.arrayBuffer())
+      );
       if (
         drafts.some(
           (draft) =>
             !CATEGORY_IDS.includes(draft.categoria) ||
-            Object.keys(draft.ans).some((key) => !/^[a-t]$/.test(key)),
+            Object.keys(draft.ans).some((key) => !/^[a-t]$/.test(key))
         )
       ) {
         throw new Error("Invalid question set");
@@ -388,8 +455,12 @@ export function CustomQuestions() {
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("custom.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("custom.subtitle")}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t("custom.title")}
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            {t("custom.subtitle")}
+          </p>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <input
@@ -420,7 +491,9 @@ export function CustomQuestions() {
           </Button>
         </div>
       </header>
-      <p className="-mt-4 text-xs text-muted-foreground">{t("custom.exportHint")}</p>
+      <p className="text-muted-foreground -mt-4 text-xs">
+        {t("custom.exportHint")}
+      </p>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <Card>
           <CardHeader>
@@ -467,18 +540,23 @@ export function CustomQuestions() {
                   processingLabel={t("custom.processingImage")}
                   removeImageLabel={t("custom.removeImage")}
                   onChange={(image) =>
-                    setForm((current) => ({ ...current, q: { ...current.q, image } }))
+                    setForm((current) => ({
+                      ...current,
+                      q: { ...current.q, image },
+                    }))
                   }
                 />
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label>{t("custom.answers")}</Label>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-muted-foreground text-xs">
                     {form.answers.length}/{MAX_ANSWERS}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">{t("custom.answersHint")}</p>
+                <p className="text-muted-foreground text-xs">
+                  {t("custom.answersHint")}
+                </p>
                 <LanguageTabs lang={lang} setLang={setLang} />
                 <div className="space-y-3">
                   {form.answers.map((answer, index) => {
@@ -486,20 +564,26 @@ export function CustomQuestions() {
                     return (
                       <div
                         key={key}
-                        className="space-y-2 rounded-lg border border-border p-3 dark:bg-muted/30"
+                        className="border-border dark:bg-muted/30 space-y-2 rounded-lg border p-3"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="w-7 shrink-0 text-sm font-bold uppercase">{key}.</span>
+                          <span className="w-7 shrink-0 text-sm font-bold uppercase">
+                            {key}.
+                          </span>
                           <Input
                             value={answer.text[lang] ?? ""}
-                            onChange={(event) => setAnswerText(index, event.target.value)}
+                            onChange={(event) =>
+                              setAnswerText(index, event.target.value)
+                            }
                             placeholder={t("custom.answerPlaceholder", {
                               letter: key.toUpperCase(),
                             })}
                           />
                           <Button
                             type="button"
-                            variant={form.correct.includes(key) ? "default" : "outline"}
+                            variant={
+                              form.correct.includes(key) ? "default" : "outline"
+                            }
                             size="icon"
                             aria-pressed={form.correct.includes(key)}
                             aria-label={t("custom.markCorrect")}
@@ -516,15 +600,18 @@ export function CustomQuestions() {
                               onClick={() =>
                                 setForm((current) => ({
                                   ...current,
-                                  answers: current.answers.filter((_, i) => i !== index),
+                                  answers: current.answers.filter(
+                                    (_, i) => i !== index
+                                  ),
                                   correct: current.correct
                                     .filter((correctKey) => correctKey !== key)
                                     .map((correctKey) =>
                                       String.fromCharCode(
-                                        correctKey.charCodeAt(0) > key.charCodeAt(0)
+                                        correctKey.charCodeAt(0) >
+                                          key.charCodeAt(0)
                                           ? correctKey.charCodeAt(0) - 1
-                                          : correctKey.charCodeAt(0),
-                                      ),
+                                          : correctKey.charCodeAt(0)
+                                      )
                                     ),
                                 }))
                               }
@@ -562,7 +649,7 @@ export function CustomQuestions() {
                 )}
               </div>
               {error && (
-                <p className="text-sm text-destructive" role="alert">
+                <p className="text-destructive text-sm" role="alert">
                   {error}
                 </p>
               )}
@@ -582,7 +669,11 @@ export function CustomQuestions() {
                     {t("custom.cancelEdit")}
                   </Button>
                 )}
-                {savedId && <span className="text-xs text-green-600">{t("custom.saved")}</span>}
+                {savedId && (
+                  <span className="text-xs text-green-600">
+                    {t("custom.saved")}
+                  </span>
+                )}
               </div>
             </form>
           </CardContent>
@@ -596,29 +687,30 @@ export function CustomQuestions() {
             <CardDescription>{t("custom.savedHint")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {!questions.length ? (
-              <p className="text-sm text-muted-foreground">{t("custom.empty")}</p>
+            {questions.length ? (
+              [...questions].reverse().map((question, index) => (
+                <div key={question.id}>
+                  {index > 0 && <Separator className="mb-3" />}
+                  <SavedQuestion
+                    question={question}
+                    onEdit={() => {
+                      void editQuestion(question);
+                    }}
+                    onDelete={() => {
+                      void removeCustomQuestion(question.id).catch(() =>
+                        setError(t("custom.errors.storage"))
+                      );
+                      if (editingId === question.id) {
+                        cancelEdit();
+                      }
+                    }}
+                  />
+                </div>
+              ))
             ) : (
-              questions
-                .slice()
-                .reverse()
-                .map((question, index) => (
-                  <div key={question.id}>
-                    {index > 0 && <Separator className="mb-3" />}
-                    <SavedQuestion
-                      question={question}
-                      onEdit={() => {
-                        void editQuestion(question);
-                      }}
-                      onDelete={() => {
-                        void removeCustomQuestion(question.id).catch(() =>
-                          setError(t("custom.errors.storage")),
-                        );
-                        if (editingId === question.id) cancelEdit();
-                      }}
-                    />
-                  </div>
-                ))
+              <p className="text-muted-foreground text-sm">
+                {t("custom.empty")}
+              </p>
             )}
           </CardContent>
         </Card>
@@ -627,9 +719,19 @@ export function CustomQuestions() {
   );
 }
 
-function LanguageTabs({ lang, setLang }: { lang: Language; setLang: (lang: Language) => void }) {
+function LanguageTabs({
+  lang,
+  setLang,
+}: {
+  lang: Language;
+  setLang: (lang: Language) => void;
+}) {
   return (
-    <div className="flex flex-wrap gap-1" role="tablist" aria-label="Content language">
+    <div
+      className="flex flex-wrap gap-1"
+      role="tablist"
+      aria-label="Content language"
+    >
       {LANGUAGES.map((code) => (
         <Button
           key={code}
@@ -690,17 +792,20 @@ function SavedQuestion({
           </Button>
         </div>
       </div>
-      <p className="text-sm font-medium leading-snug">{text}</p>
+      <p className="text-sm leading-snug font-medium">{text}</p>
       {questionImageId !== undefined && (
         <MediaImage
           imageId={questionImageId}
           alt=""
-          className="max-h-28 rounded border border-border bg-muted/40 object-contain"
+          className="border-border bg-muted/40 max-h-28 rounded border object-contain"
         />
       )}
       <ul className="space-y-2">
         {answerKeysOf(question).map((key) => {
-          const answerImageId = imageIdOf(question, (content) => content.ans[key]);
+          const answerImageId = imageIdOf(
+            question,
+            (content) => content.ans[key]
+          );
           return (
             <li key={key} className="flex items-start gap-2 text-xs">
               <span
@@ -709,7 +814,11 @@ function SavedQuestion({
                 {key}.
               </span>
               <span>
-                {localizedText(question, language, (content) => content.ans[key]?.text ?? "")}
+                {localizedText(
+                  question,
+                  language,
+                  (content) => content.ans[key]?.text ?? ""
+                )}
                 {answerImageId !== undefined && (
                   <MediaImage
                     imageId={answerImageId}

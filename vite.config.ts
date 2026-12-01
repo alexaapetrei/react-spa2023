@@ -1,9 +1,10 @@
-import { defineConfig } from "vite-plus";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
-import { VitePWA } from "vite-plugin-pwa";
-import type { Plugin } from "vite-plus";
 import { fileURLToPath, URL } from "node:url";
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
+import { defineConfig } from "vite-plus";
+import type { Plugin } from "vite-plus";
 
 const disablePwaInDev: Plugin = {
   name: "disable-pwa-in-dev",
@@ -25,14 +26,11 @@ const disablePwaInDev: Plugin = {
 };
 
 export default defineConfig(({ command, mode }) => ({
-  fmt: {
-    ignorePatterns: ["tasks/**", "dist/**", "dev-dist/**"],
-  },
   lint: {
     options: { typeAware: true, typeCheck: true },
   },
   staged: {
-    "*": "vp check --fix",
+    "*": "ultracite fix",
   },
   server: {
     port: 3030,
@@ -52,7 +50,7 @@ export default defineConfig(({ command, mode }) => ({
     // Native tsconfig path resolution — replaces the vite-tsconfig-paths plugin
     tsconfigPaths: true,
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@": fileURLToPath(new URL("src", import.meta.url)),
     },
   },
   test: {
@@ -67,11 +65,17 @@ export default defineConfig(({ command, mode }) => ({
       ? [
           VitePWA({
             registerType: "autoUpdate",
-            includeAssets: ["favicon.ico", "apple-touch-icon.png", "mask-icon.svg"],
+            includeAssets: [
+              "favicon.ico",
+              "apple-touch-icon.png",
+              "mask-icon.svg",
+            ],
             workbox: {
               // Precache everything: app shell + all 576 question images.
               // Offline-first means the full dataset must be available at install time.
-              globPatterns: ["**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt}"],
+              globPatterns: [
+                "**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt}",
+              ],
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
               // SPA fallback for offline deep-links
               navigateFallback: "/index.html",

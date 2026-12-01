@@ -2,25 +2,21 @@ import type { MediaId } from "./db/types";
 
 export type QuizContent = string | LocalizedContent;
 
-export type LocalizedContent = {
+export interface LocalizedContent {
   text: Partial<Record<LangKeys, string>>;
   image?: Blob;
   imageId?: MediaId;
-};
+}
 
-export type Ans = {
-  [key: string]: QuizContent;
-};
+export type Ans = Record<string, QuizContent>;
 
-export type Category = {
+export interface Category {
   id: string;
   q: QuizContent;
   ans: Ans;
   v: string;
   i?: number;
-};
+}
 
 export type LangKeys = "ro" | "en" | "de" | "hu";
-export type Catego = {
-  [key: string]: Category[];
-};
+export type Catego = Record<string, Category[]>;

@@ -92,7 +92,9 @@ const release = (id: MediaId): void => {
   URL.revokeObjectURL(entry.url);
 };
 
-export function useMediaUrl(id: MediaId | null | undefined): string | undefined {
+export function useMediaUrl(
+  id: MediaId | null | undefined
+): string | undefined {
   const [url, setUrl] = useState<string>();
 
   useEffect(() => {
@@ -105,10 +107,7 @@ export function useMediaUrl(id: MediaId | null | undefined): string | undefined 
     let retained = false;
 
     const cached = touch(id);
-    if (cached !== undefined) {
-      retained = retain(id, cached.url);
-      setUrl(cached.url);
-    } else {
+    if (cached === undefined) {
       setUrl(undefined);
       void loadUrl(id).then((loaded) => {
         if (!active || loaded === undefined) {
@@ -117,6 +116,9 @@ export function useMediaUrl(id: MediaId | null | undefined): string | undefined 
         retained = retain(id, loaded);
         setUrl(loaded);
       });
+    } else {
+      retained = retain(id, cached.url);
+      setUrl(cached.url);
     }
 
     return () => {

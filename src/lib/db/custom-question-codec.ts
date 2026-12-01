@@ -4,51 +4,56 @@ import type { Category, LangKeys, LocalizedContent } from "../quiz-types.ts";
 import { normalizeSearchText } from "./corpus/search-text.ts";
 import { splitCustomContentRowId } from "./keys.ts";
 import { LANGUAGES, isLanguage } from "./types.ts";
-import type { CustomQuestionContent, CustomQuestionDraft, Language, MediaId } from "./types.ts";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+} from "./types.ts";
 
 export const MIN_ANSWERS = 2;
 
 export const MAX_ANSWERS = 20;
 
-export type StoredAnswerContent = {
+export interface StoredAnswerContent {
   text: string;
   imageId?: MediaId;
-};
+}
 
-export type StoredQuestionContent = {
+export interface StoredQuestionContent {
   q: StoredAnswerContent;
   ans: Record<string, StoredAnswerContent>;
-};
+}
 
-export type StoredCustomQuestion = {
+export interface StoredCustomQuestion {
   id: string;
   categoria: string;
   v: string;
   createdAt: number;
   updatedAt: number;
   content: Partial<Record<Language, StoredQuestionContent>>;
-};
+}
 
-export type StoredQuestionMeta = {
+export interface StoredQuestionMeta {
   categoria: string;
   v: string;
   createdAt: number;
   updatedAt: number;
-};
+}
 
-export type DraftToStoredOptions = {
+export interface DraftToStoredOptions {
   id: string;
   draft: CustomQuestionDraft;
   createdAt: number;
   updatedAt: number;
   mediaIds: ReadonlyMap<Blob, MediaId>;
-};
+}
 
-export type DecodedContentRow = {
+export interface DecodedContentRow {
   questionId: string;
   lang: Language;
   content: StoredQuestionContent;
-};
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,7 +65,11 @@ const isBlob = (value: unknown): value is Blob => {
   if (typeof Blob !== "undefined" && value instanceof Blob) {
     return true;
   }
-  const candidate = value as { arrayBuffer?: unknown; size?: unknown; type?: unknown };
+  const candidate = value as {
+    arrayBuffer?: unknown;
+    size?: unknown;
+    type?: unknown;
+  };
   return (
     typeof candidate.arrayBuffer === "function" &&
     typeof candidate.size === "number" &&
@@ -69,13 +78,18 @@ const isBlob = (value: unknown): value is Blob => {
 };
 
 const mediaIdOf = (value: unknown): MediaId | undefined =>
-  typeof value === "string" && value.length > 0 ? (value as MediaId) : undefined;
+  typeof value === "string" && value.length > 0
+    ? (value as MediaId)
+    : undefined;
 
-const contentHasLanguageText = (content: CustomQuestionContent, lang: Language): boolean =>
-  (content.text[lang] ?? "").trim().length > 0;
+const contentHasLanguageText = (
+  content: CustomQuestionContent,
+  lang: Language
+): boolean => (content.text[lang] ?? "").trim().length > 0;
 
 const contentHasAnyContent = (content: CustomQuestionContent): boolean =>
-  LANGUAGES.some((lang) => contentHasLanguageText(content, lang)) || content.image !== undefined;
+  LANGUAGES.some((lang) => contentHasLanguageText(content, lang)) ||
+  content.image !== undefined;
 
 const assertContent = (value: unknown, label: string): void => {
   if (!isRecord(value) || !isRecord(value.text)) {
@@ -86,7 +100,7 @@ const assertContent = (value: unknown, label: string): void => {
       throw new Error(`${label} uses the unsupported language "${lang}".`);
     }
     if (typeof text !== "string") {
-      throw new Error(`${label} text for ${lang} must be a string.`);
+      throw new TypeError(`${label} text for ${lang} must be a string.`);
     }
   }
   if (value.image !== undefined && !isBlob(value.image)) {
@@ -98,12 +112,17 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
   if (!isRecord(draft)) {
     throw new Error("A custom question must be an object.");
   }
-  if (typeof draft.categoria !== "string" || draft.categoria.trim().length === 0) {
+  if (
+    typeof draft.categoria !== "string" ||
+    draft.categoria.trim().length === 0
+  ) {
     throw new Error("A custom question requires a non-empty category.");
   }
   assertContent(draft.q, "The question");
   if (!contentHasAnyContent(draft.q)) {
-    throw new Error("The question needs text or an image in at least one language.");
+    throw new Error(
+      "The question needs text or an image in at least one language."
+    );
   }
   if (!isRecord(draft.ans)) {
     throw new Error("A custom question requires an answers record.");
@@ -111,7 +130,7 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
   const keys = Object.keys(draft.ans);
   if (keys.length < MIN_ANSWERS || keys.length > MAX_ANSWERS) {
     throw new Error(
-      `A custom question needs between ${MIN_ANSWERS} and ${MAX_ANSWERS} answers, received ${keys.length}.`,
+      `A custom question needs between ${MIN_ANSWERS} and ${MAX_ANSWERS} answers, received ${keys.length}.`
     );
   }
   for (const key of keys) {
@@ -124,7 +143,9 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
     const answer = draft.ans[key];
     assertContent(answer, `Answer "${key}"`);
     if (!contentHasAnyContent(answer)) {
-      throw new Error(`Answer "${key}" needs text or an image in at least one language.`);
+      throw new Error(
+        `Answer "${key}" needs text or an image in at least one language.`
+      );
     }
   }
   if (!Array.isArray(draft.correct) || draft.correct.length === 0) {
@@ -133,7 +154,9 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
   const seen = new Set<string>();
   for (const key of draft.correct) {
     if (typeof key !== "string" || !Object.hasOwn(draft.ans, key)) {
-      throw new Error(`The correct answer "${String(key)}" is not one of the answers.`);
+      throw new Error(
+        `The correct answer "${String(key)}" is not one of the answers.`
+      );
     }
     if (seen.has(key)) {
       throw new Error(`The correct answer "${key}" is listed more than once.`);
@@ -142,7 +165,9 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
   }
 };
 
-export const collectDraftImages = (drafts: readonly CustomQuestionDraft[]): Blob[] => {
+export const collectDraftImages = (
+  drafts: readonly CustomQuestionDraft[]
+): Blob[] => {
   const images = new Set<Blob>();
   for (const draft of drafts) {
     if (draft.q.image !== undefined) {
@@ -160,9 +185,10 @@ export const collectDraftImages = (drafts: readonly CustomQuestionDraft[]): Blob
 const storedContent = (
   content: CustomQuestionContent,
   lang: Language,
-  mediaIds: ReadonlyMap<Blob, MediaId>,
+  mediaIds: ReadonlyMap<Blob, MediaId>
 ): StoredAnswerContent => {
-  const imageId = content.image === undefined ? undefined : mediaIds.get(content.image);
+  const imageId =
+    content.image === undefined ? undefined : mediaIds.get(content.image);
   const stored: StoredAnswerContent = { text: content.text[lang] ?? "" };
   if (imageId !== undefined) {
     stored.imageId = imageId;
@@ -197,7 +223,10 @@ export const storedFromDraft = ({
 
 export const contentSearchText = (content: StoredQuestionContent): string =>
   normalizeSearchText(
-    [content.q.text, ...Object.values(content.ans).map((answer) => answer.text)].join(" "),
+    [
+      content.q.text,
+      ...Object.values(content.ans).map((answer) => answer.text),
+    ].join(" ")
   );
 
 export const questionRow = (question: StoredCustomQuestion): Row => ({
@@ -210,7 +239,7 @@ export const questionRow = (question: StoredCustomQuestion): Row => ({
 export const contentRow = (
   questionId: string,
   lang: Language,
-  content: StoredQuestionContent,
+  content: StoredQuestionContent
 ): Row => ({
   questionId,
   lang,
@@ -219,7 +248,7 @@ export const contentRow = (
     Object.entries(content.ans).map(([key, answer]) => [
       key,
       { text: answer.text, imageId: answer.imageId ?? null },
-    ]),
+    ])
   ),
   search: contentSearchText(content),
   imageId: content.q.imageId ?? null,
@@ -230,7 +259,8 @@ export const metaFromRow = (row: Row): StoredQuestionMeta | undefined => {
     return undefined;
   }
   const createdAt = typeof row.createdAt === "number" ? row.createdAt : 0;
-  const updatedAt = typeof row.updatedAt === "number" ? row.updatedAt : createdAt;
+  const updatedAt =
+    typeof row.updatedAt === "number" ? row.updatedAt : createdAt;
   return { categoria: row.categoria, v: row.correct, createdAt, updatedAt };
 };
 
@@ -244,20 +274,31 @@ const decodeAnswers = (value: unknown): Record<string, StoredAnswerContent> => {
       continue;
     }
     const imageId = mediaIdOf(entry.imageId);
-    answers[key] = imageId === undefined ? { text: entry.text } : { text: entry.text, imageId };
+    answers[key] =
+      imageId === undefined
+        ? { text: entry.text }
+        : { text: entry.text, imageId };
   }
   return answers;
 };
 
-export const contentFromRow = (rowId: string, row: Row): DecodedContentRow | undefined => {
+export const contentFromRow = (
+  rowId: string,
+  row: Row
+): DecodedContentRow | undefined => {
   if (typeof row.text !== "string") {
     return undefined;
   }
   const split = splitCustomContentRowId(rowId);
   const questionId =
-    split?.questionId ?? (typeof row.questionId === "string" ? row.questionId : undefined);
+    split?.questionId ??
+    (typeof row.questionId === "string" ? row.questionId : undefined);
   const lang = split?.lang ?? (isLanguage(row.lang) ? row.lang : undefined);
-  if (questionId === undefined || questionId.length === 0 || lang === undefined) {
+  if (
+    questionId === undefined ||
+    questionId.length === 0 ||
+    lang === undefined
+  ) {
     return undefined;
   }
   const q: StoredAnswerContent = { text: row.text };
@@ -284,7 +325,7 @@ const fallbackOrder = (lang: Language): Language[] => {
 const localizedContent = (
   content: Partial<Record<Language, StoredQuestionContent>>,
   key: string,
-  lang: Language,
+  lang: Language
 ): LocalizedContent => {
   let text = "";
   let imageId: MediaId | undefined;
@@ -313,7 +354,10 @@ const localizedContent = (
   return localized;
 };
 
-export const toQuizQuestion = (question: StoredCustomQuestion, lang: Language): Category => {
+export const toQuizQuestion = (
+  question: StoredCustomQuestion,
+  lang: Language
+): Category => {
   const answerKeys = new Set<string>();
   for (const language of LANGUAGES) {
     for (const key of Object.keys(question.content[language]?.ans ?? {})) {
@@ -321,7 +365,10 @@ export const toQuizQuestion = (question: StoredCustomQuestion, lang: Language): 
     }
   }
   const ans = Object.fromEntries(
-    [...answerKeys].map((key) => [key, localizedContent(question.content, key, lang)]),
+    [...answerKeys].map((key) => [
+      key,
+      localizedContent(question.content, key, lang),
+    ])
   );
   return {
     id: question.id,

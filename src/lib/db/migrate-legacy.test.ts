@@ -1,7 +1,18 @@
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
-import { LEGACY_MIGRATION_VERSION, migrateLegacy, readLegacySnapshot } from "./migrate-legacy.ts";
+import {
+  LEGACY_MIGRATION_VERSION,
+  migrateLegacy,
+  readLegacySnapshot,
+} from "./migrate-legacy.ts";
 import { userStore } from "./store.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 
@@ -44,7 +55,7 @@ const legacyQuestion = (
   categoria: string,
   v: unknown,
   q: unknown,
-  ans: Record<string, unknown>,
+  ans: Record<string, unknown>
 ): Record<string, unknown> => ({ id, categoria, v, q, ans });
 
 const removeLegacyDatabase = (): Promise<void> =>
@@ -67,7 +78,9 @@ const seedLegacyDatabase = (questions: unknown[]): Promise<void> =>
     request.onsuccess = () => {
       const database = request.result;
       const transaction = database.transaction(LEGACY_STORE_NAME, "readwrite");
-      transaction.objectStore(LEGACY_STORE_NAME).put(questions, LEGACY_QUESTIONS_KEY);
+      transaction
+        .objectStore(LEGACY_STORE_NAME)
+        .put(questions, LEGACY_QUESTIONS_KEY);
       transaction.oncomplete = () => {
         database.close();
         resolve();
@@ -91,7 +104,9 @@ const readLegacyDatabase = (): Promise<unknown> =>
         return;
       }
       const transaction = database.transaction(LEGACY_STORE_NAME, "readonly");
-      const get = transaction.objectStore(LEGACY_STORE_NAME).get(LEGACY_QUESTIONS_KEY);
+      const get = transaction
+        .objectStore(LEGACY_STORE_NAME)
+        .get(LEGACY_QUESTIONS_KEY);
       let value: unknown;
       get.onsuccess = () => {
         value = get.result;
@@ -108,7 +123,7 @@ const readLegacyDatabase = (): Promise<unknown> =>
   });
 
 const bytesOf = async (blob: Blob | undefined): Promise<number[]> =>
-  blob === undefined ? [] : Array.from(new Uint8Array(await blob.arrayBuffer()));
+  blob === undefined ? [] : [...new Uint8Array(await blob.arrayBuffer())];
 
 const draftsOf = (writer: {
   mock: { calls: [readonly CustomQuestionDraft[]][] };
@@ -126,7 +141,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("readLegacySnapshot", () => {
+describe(readLegacySnapshot, () => {
   it("returns empty collections when no legacy source exists", async () => {
     vi.stubGlobal("localStorage", memoryStorage());
 
@@ -140,15 +155,21 @@ describe("readLegacySnapshot", () => {
     vi.stubGlobal(
       "localStorage",
       memoryStorage({
-        state: JSON.stringify({ corecte: ["a-1", 7, null, ""], gresite: "nope" }),
+        state: JSON.stringify({
+          corecte: ["a-1", 7, null, ""],
+          gresite: "nope",
+        }),
         "custom-questions": JSON.stringify([
-          legacyQuestion("x-custom-1", "x", "a,c", "Intrebare", { a: "Da", c: "Nu" }),
+          legacyQuestion("x-custom-1", "x", "a,c", "Intrebare", {
+            a: "Da",
+            c: "Nu",
+          }),
           legacyQuestion("bad-v", "x", 4, "Intrebare", {}),
           legacyQuestion("bad-q", "x", "a", { text: { ro: 7 } }, {}),
           null,
           "not a question",
         ]),
-      }),
+      })
     );
 
     const snapshot = await readLegacySnapshot();
@@ -170,11 +191,13 @@ describe("readLegacySnapshot", () => {
       memoryStorage({
         "custom-questions": JSON.stringify([
           {
-            ...legacyQuestion("dan-custom-abc", "dan", "a", "Intrebare", { a: "Da" }),
+            ...legacyQuestion("dan-custom-abc", "dan", "a", "Intrebare", {
+              a: "Da",
+            }),
             createdAt: 1_700_000_000_000,
           },
         ]),
-      }),
+      })
     );
 
     const snapshot = await readLegacySnapshot();
@@ -194,11 +217,13 @@ describe("readLegacySnapshot", () => {
             createdAt: 1,
           },
           {
-            ...legacyQuestion("dup-custom-1", "dan", "a", "Second", { a: "Da" }),
+            ...legacyQuestion("dup-custom-1", "dan", "a", "Second", {
+              a: "Da",
+            }),
             createdAt: 2,
           },
         ]),
-      }),
+      })
     );
 
     const snapshot = await readLegacySnapshot();
@@ -217,7 +242,7 @@ describe("readLegacySnapshot", () => {
           { categoria: "x", v: "a", q: "First", ans: { a: "Da" } },
           { categoria: "x", v: "a", q: "Second", ans: { a: "Da" } },
         ]),
-      }),
+      })
     );
 
     const snapshot = await readLegacySnapshot();
@@ -230,10 +255,13 @@ describe("readLegacySnapshot", () => {
   });
 });
 
-describe("migrateLegacy", () => {
+describe(migrateLegacy, () => {
   it("migrates localStorage progress and both question content shapes", async () => {
     const stored = [
-      legacyQuestion("x-custom-1", "x", "a,c", "Intrebare veche", { a: "Da", c: "Nu" }),
+      legacyQuestion("x-custom-1", "x", "a,c", "Intrebare veche", {
+        a: "Da",
+        c: "Nu",
+      }),
       legacyQuestion(
         "y-custom-1",
         "y",
@@ -242,7 +270,7 @@ describe("migrateLegacy", () => {
           text: { ro: "Intrebare", en: "Question" },
           image: `data:image/png;base64,${PNG}`,
         },
-        { b: { text: { ro: "Raspuns" } } },
+        { b: { text: { ro: "Raspuns" } } }
       ),
     ];
     vi.stubGlobal(
@@ -250,14 +278,16 @@ describe("migrateLegacy", () => {
       memoryStorage({
         state: JSON.stringify({ corecte: ["a-1", "dan-42"], gresite: ["b-2"] }),
         "custom-questions": JSON.stringify(stored),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
 
     const result = await migrateLegacy(writer);
 
     expect(result).toEqual({ migrated: true, questions: 2, answers: 3 });
-    expect(writer).toHaveBeenCalledTimes(1);
+    expect(writer).toHaveBeenCalledOnce();
 
     const drafts = draftsOf(writer);
     expect(drafts).toHaveLength(2);
@@ -273,10 +303,12 @@ describe("migrateLegacy", () => {
     expect(drafts[1].correct).toEqual(["b"]);
     expect(drafts[1].q.text).toEqual({ ro: "Intrebare", en: "Question" });
     expect(drafts[1].q.image?.type).toBe("image/png");
-    expect((drafts[1].q.image?.size ?? 0) > 0).toBe(true);
+    expect(drafts[1].q.image?.size ?? 0).toBeGreaterThan(0);
 
     const store = userStore();
-    expect(store.getValue("legacyMigrationVersion")).toBe(LEGACY_MIGRATION_VERSION);
+    expect(store.getValue("legacyMigrationVersion")).toBe(
+      LEGACY_MIGRATION_VERSION
+    );
     expect(store.getRow("progress", "dan-42")).toEqual({
       questionId: "dan-42",
       categoria: "dan",
@@ -300,7 +332,7 @@ describe("migrateLegacy", () => {
         "z",
         "a",
         { text: { ro: "Din baza", de: "Aus der Datenbank" }, image },
-        { a: { text: { ro: "Da" } } },
+        { a: { text: { ro: "Da" } } }
       ),
     ]);
     vi.stubGlobal(
@@ -310,9 +342,11 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("y-custom-1", "y", "a", "Din storage", { a: "Da" }),
         ]),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
 
     const result = await migrateLegacy(writer);
 
@@ -320,9 +354,12 @@ describe("migrateLegacy", () => {
     const drafts = draftsOf(writer);
     expect(drafts).toHaveLength(1);
     expect(drafts[0].categoria).toBe("z");
-    expect(drafts[0].q.text).toEqual({ ro: "Din baza", de: "Aus der Datenbank" });
+    expect(drafts[0].q.text).toEqual({
+      ro: "Din baza",
+      de: "Aus der Datenbank",
+    });
     expect(drafts[0].q.image?.type).toBe("image/webp");
-    expect(await bytesOf(drafts[0].q.image)).toEqual([1, 2, 3, 4]);
+    await expect(bytesOf(drafts[0].q.image)).resolves.toEqual([1, 2, 3, 4]);
   });
 
   it("keeps booting when the state value is corrupt", async () => {
@@ -333,18 +370,22 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("x-custom-1", "x", "a", "Intrebare", { a: "Da" }),
         ]),
-      }),
+      })
     );
     const snapshot = await readLegacySnapshot();
     expect(snapshot.progress).toEqual({ corecte: [], gresite: [] });
     expect(snapshot.drafts).toHaveLength(1);
 
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
     const result = await migrateLegacy(writer);
 
     expect(result).toEqual({ migrated: true, questions: 1, answers: 0 });
     expect(userStore().getRowCount("progress")).toBe(0);
-    expect(userStore().getValue("legacyMigrationVersion")).toBe(LEGACY_MIGRATION_VERSION);
+    expect(userStore().getValue("legacyMigrationVersion")).toBe(
+      LEGACY_MIGRATION_VERSION
+    );
   });
 
   it("migrates localStorage when the legacy database is missing", async () => {
@@ -354,9 +395,11 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("x-custom-1", "x", "a", "Intrebare", { a: "Da" }),
         ]),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
 
     const result = await migrateLegacy(writer);
 
@@ -372,7 +415,11 @@ describe("migrateLegacy", () => {
         onsuccess: null,
         onupgradeneeded: null,
       } as unknown as IDBOpenDBRequest;
-      setTimeout(() => request.onblocked?.(new Event("blocked") as IDBVersionChangeEvent), 0);
+      setTimeout(
+        () =>
+          request.onblocked?.(new Event("blocked") as IDBVersionChangeEvent),
+        0
+      );
       return request;
     });
     vi.stubGlobal("indexedDB", { open } as unknown as IDBFactory);
@@ -382,9 +429,11 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("x-custom-1", "x", "a", "Intrebare", { a: "Da" }),
         ]),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
 
     const result = await migrateLegacy(writer);
 
@@ -401,22 +450,30 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("x-custom-1", "x", "a", "Intrebare", { a: "Da" }),
         ]),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
     await migrateLegacy(writer);
 
     const store = userStore();
     const progressWrites = vi.fn();
     const valueWrites = vi.fn();
-    const progressWriteListener = store.addTableListener("progress", progressWrites);
-    const valueWriteListener = store.addValueListener("legacyMigrationVersion", valueWrites);
+    const progressWriteListener = store.addTableListener(
+      "progress",
+      progressWrites
+    );
+    const valueWriteListener = store.addValueListener(
+      "legacyMigrationVersion",
+      valueWrites
+    );
     const before = store.getContent();
 
     const second = await migrateLegacy(writer);
 
     expect(second).toEqual({ migrated: false, questions: 0, answers: 0 });
-    expect(writer).toHaveBeenCalledTimes(1);
+    expect(writer).toHaveBeenCalledOnce();
     expect(progressWrites).not.toHaveBeenCalled();
     expect(valueWrites).not.toHaveBeenCalled();
     expect(store.getContent()).toEqual(before);
@@ -439,15 +496,20 @@ describe("migrateLegacy", () => {
       "localStorage",
       memoryStorage({
         state: JSON.stringify({ corecte: ["a-1", "a-2"], gresite: [] }),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {});
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {});
 
     const result = await migrateLegacy(writer);
 
     expect(result.answers).toBe(1);
     expect(store.getRow("progress", "a-1")).toEqual(existing);
-    expect(store.getRow("progress", "a-2")).toMatchObject({ verdict: "correct", attempts: 1 });
+    expect(store.getRow("progress", "a-2")).toMatchObject({
+      verdict: "correct",
+      attempts: 1,
+    });
   });
 
   it("leaves the legacy keys and the old database untouched", async () => {
@@ -464,12 +526,14 @@ describe("migrateLegacy", () => {
         "z",
         "a",
         { text: { ro: "Din IDB" }, image },
-        { a: { text: { ro: "Da" } } },
+        { a: { text: { ro: "Da" } } }
       ),
     ]);
 
     await migrateLegacy(
-      vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {}),
+      vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(
+        async () => {}
+      )
     );
 
     expect(storage.getItem("state")).toBe(state);
@@ -482,7 +546,7 @@ describe("migrateLegacy", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0].id).toBe("z-custom-1");
     expect(saved[0].q.image.type).toBe("image/png");
-    expect(await bytesOf(saved[0].q.image)).toEqual([9, 8, 7]);
+    await expect(bytesOf(saved[0].q.image)).resolves.toEqual([9, 8, 7]);
   });
 
   it("does not mark the migration complete when the writer fails", async () => {
@@ -493,9 +557,11 @@ describe("migrateLegacy", () => {
         "custom-questions": JSON.stringify([
           legacyQuestion("x-custom-1", "x", "a", "Intrebare", { a: "Da" }),
         ]),
-      }),
+      })
     );
-    const writer = vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(async () => {
+    const writer = vi.fn<
+      (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+    >(async () => {
       throw new Error("writer failed");
     });
 

@@ -8,16 +8,16 @@ export const SEED_CHUNK_SIZE = 500;
 
 export type SeedPhase = "idle" | "seeding" | "ready";
 
-export type SeedState = {
+export interface SeedState {
   phase: SeedPhase;
   rows: number;
-};
+}
 
-export type SeedResult = {
+export interface SeedResult {
   seeded: boolean;
   rows: number;
   durationMs: number;
-};
+}
 
 let phase: SeedPhase = "idle";
 let seededRows = 0;
@@ -53,11 +53,16 @@ const alreadySeeded = (): number | undefined => {
   return undefined;
 };
 
-const prepareRows = async (rows: readonly CorpusRow[] | undefined): Promise<CorpusRow[]> => {
-  const prepared = rows === undefined ? buildCorpusRows(await loadSources()) : [...rows];
+const prepareRows = async (
+  rows: readonly CorpusRow[] | undefined
+): Promise<CorpusRow[]> => {
+  const prepared =
+    rows === undefined ? buildCorpusRows(await loadSources()) : [...rows];
   for (const row of prepared) {
     if (!isCorpusRow(row)) {
-      throw new Error(`Invalid corpus row: ${String((row as { id?: unknown }).id)}`);
+      throw new Error(
+        `Invalid corpus row: ${String((row as { id?: unknown }).id)}`
+      );
     }
   }
   return prepared;
@@ -83,17 +88,23 @@ const writeRows = async (rows: readonly CorpusRow[]): Promise<void> => {
 
 const runSeed = async (
   rows: readonly CorpusRow[] | undefined,
-  startedAt: number,
+  startedAt: number
 ): Promise<SeedResult> => {
   const prepared = await prepareRows(rows);
   await writeRows(prepared);
   userStore().setValue("datasetVersion", DATASET_VERSION);
   phase = "ready";
   seededRows = prepared.length;
-  return { seeded: true, rows: prepared.length, durationMs: performance.now() - startedAt };
+  return {
+    seeded: true,
+    rows: prepared.length,
+    durationMs: performance.now() - startedAt,
+  };
 };
 
-export const seedCorpus = (rows?: readonly CorpusRow[]): Promise<SeedResult> => {
+export const seedCorpus = (
+  rows?: readonly CorpusRow[]
+): Promise<SeedResult> => {
   if (inFlight !== undefined) {
     return inFlight;
   }
@@ -119,7 +130,7 @@ export const seedCorpus = (rows?: readonly CorpusRow[]): Promise<SeedResult> => 
       inFlight = undefined;
       phase = "idle";
       throw error;
-    },
+    }
   );
   return inFlight;
 };

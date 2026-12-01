@@ -1,5 +1,17 @@
-import { createRouter, createRootRoute, createRoute, Outlet, Link } from "@tanstack/react-router";
+import {
+  createRouter,
+  createRootRoute,
+  createRoute,
+  Outlet,
+  Link,
+} from "@tanstack/react-router";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+import { AppShell } from "./components/app-shell";
+import { FinishedCard } from "./components/finished-card";
+import { SearchPanel } from "./components/search-panel";
+import { TestView } from "./components/test-view";
 import { Button } from "./components/ui/button";
 import {
   Card,
@@ -10,32 +22,35 @@ import {
   CardFooter,
 } from "./components/ui/card";
 import { Progress } from "./components/ui/progress";
-import { ArrowRight, RotateCcw } from "lucide-react";
-import type { Catego, LangKeys } from "./lib/quiz-types";
-import { AppShell } from "./components/app-shell";
-import { TestView } from "./components/test-view";
-import { FinishedCard } from "./components/finished-card";
-import { CustomQuestions } from "./pages/custom-questions";
-import { SearchPanel } from "./components/search-panel";
-import { categoryStats, useProgress } from "./lib/db/progress";
-import { toQuizQuestion, useCustomQuestions } from "./lib/db/custom-questions";
-import { loadCategoria } from "./lib/quiz-data";
 import ErrorPage from "./errorPage";
+import { toQuizQuestion, useCustomQuestions } from "./lib/db/custom-questions";
+import { categoryStats, useProgress } from "./lib/db/progress";
+import { loadCategoria } from "./lib/quiz-data";
+import type { Catego, LangKeys } from "./lib/quiz-types";
+import { CustomQuestions } from "./pages/custom-questions";
 
-const validLangs: LangKeys[] = ["ro", "en", "de", "hu"];
+const validLangs: LangKeys[] = new Set(["ro", "en", "de", "hu"]);
 
 /** Reads the language saved by i18n.ts — key must match what i18n.ts writes. */
 const getCurrentLanguage = (): LangKeys => {
-  if (typeof window === "undefined") return "ro";
+  if (typeof window === "undefined") {
+    return "ro";
+  }
   const stored = localStorage.getItem("i18nLanguage");
-  return validLangs.includes(stored as LangKeys) ? (stored as LangKeys) : "ro";
+  return validLangs.has(stored as LangKeys) ? (stored as LangKeys) : "ro";
 };
 
-type LoaderData = { questions: Catego; language: LangKeys };
+interface LoaderData {
+  questions: Catego;
+  language: LangKeys;
+}
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-const rootRoute = createRootRoute({ component: AppShell, errorComponent: ErrorPage });
+const rootRoute = createRootRoute({
+  component: AppShell,
+  errorComponent: ErrorPage,
+});
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -68,7 +83,9 @@ function Welcome() {
           <CardDescription>{t("home.intro")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm leading-relaxed text-muted-foreground">{t("common.encourage")}</p>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            {t("common.encourage")}
+          </p>
         </CardContent>
         <CardFooter>
           <Link to="/sets" preload={false}>
@@ -95,8 +112,10 @@ function Sets() {
           const { correct, wrong, answered } = categoryStats(progress, c);
           const maxQuestions =
             questions[c].length +
-            customQuestions.filter((question) => question.categoria === c).length;
-          const percentage = maxQuestions > 0 ? (answered / maxQuestions) * 100 : 0;
+            customQuestions.filter((question) => question.categoria === c)
+              .length;
+          const percentage =
+            maxQuestions > 0 ? (answered / maxQuestions) * 100 : 0;
 
           return (
             <Link
@@ -105,7 +124,7 @@ function Sets() {
               params={{ categoria: c, nr: String(answered) }}
               preload={false}
             >
-              <Card className="cursor-pointer transition-colors hover:bg-accent/50">
+              <Card className="hover:bg-accent/50 cursor-pointer transition-colors">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-center text-2xl font-black">
                     {c.toUpperCase()}
@@ -113,7 +132,7 @@ function Sets() {
                 </CardHeader>
                 <CardContent className="space-y-2">
                   <Progress value={percentage} />
-                  <div className="flex justify-between text-xs text-muted-foreground">
+                  <div className="text-muted-foreground flex justify-between text-xs">
                     <span className="text-green-600">{correct}</span>
                     <span className="text-red-600">{wrong}</span>
                   </div>
@@ -157,7 +176,8 @@ function Categoria() {
   // Params come from both parent + child routes
   const { categoria = "b", nr = "0" } = categoriaRoute.useParams();
   // Data is from the parent layout loader
-  const { questions, language } = categoriaLayoutRoute.useLoaderData() as LoaderData;
+  const { questions, language } =
+    categoriaLayoutRoute.useLoaderData() as LoaderData;
   const customQuestions = useCustomQuestions();
   const progress = useProgress();
   const numarul = Number(nr);
@@ -172,10 +192,15 @@ function Categoria() {
   const last = !chosenCategory || numarul >= chosenCategory.length;
   const next = last ? chosenCategory?.length || 0 : numarul + 1;
 
-  if (!chosen && !last) return <div>Loading…</div>;
+  if (!chosen && !last) {
+    return <div>Loading…</div>;
+  }
 
   if (last) {
-    const { correct, wrong, answered, accuracy } = categoryStats(progress, categoria);
+    const { correct, wrong, answered, accuracy } = categoryStats(
+      progress,
+      categoria
+    );
 
     if (wrong > 0) {
       return (
@@ -195,7 +220,7 @@ function Categoria() {
                 </span>
               </div>
               <Progress value={accuracy} className="h-2" />
-              <p className="text-center text-xs text-muted-foreground">
+              <p className="text-muted-foreground text-center text-xs">
                 {t("test.scoreOf", {
                   score: accuracy,
                   answered,
@@ -221,10 +246,19 @@ function Categoria() {
       );
     }
 
-    return <FinishedCard correct={correct} total={answered} categoria={categoria} />;
+    return (
+      <FinishedCard correct={correct} total={answered} categoria={categoria} />
+    );
   }
 
-  return <TestView chosen={chosen} categoria={categoria} next={next} isRetake={false} />;
+  return (
+    <TestView
+      chosen={chosen}
+      categoria={categoria}
+      next={next}
+      isRetake={false}
+    />
+  );
 }
 
 // ─── Retake ───────────────────────────────────────────────────────────────────
@@ -252,7 +286,8 @@ const retakeRoute = createRoute({
 function Retake() {
   const { t } = useTranslation();
   const { categoria = "b", nr = "0" } = retakeRoute.useParams();
-  const { questions, language } = retakeLayoutRoute.useLoaderData() as LoaderData;
+  const { questions, language } =
+    retakeLayoutRoute.useLoaderData() as LoaderData;
   const customQuestions = useCustomQuestions();
   const progress = useProgress();
   const numarul = Number(nr);
@@ -264,13 +299,17 @@ function Retake() {
       .map((question) => toQuizQuestion(question, language)),
   ];
   const wrongIds = new Set(progress.gresite);
-  const wrongQuestions = chosenCategory?.filter((q) => wrongIds.has(q.id)) || [];
+  const wrongQuestions =
+    chosenCategory?.filter((q) => wrongIds.has(q.id)) || [];
 
   const chosen = wrongQuestions[numarul];
   const next = numarul + 1;
 
   // Stats for the completion screens
-  const { correct, wrong, answered, accuracy } = categoryStats(progress, categoria);
+  const { correct, wrong, answered, accuracy } = categoryStats(
+    progress,
+    categoria
+  );
 
   // Finished this retake pass — check current state to decide which screen
   if (!chosen) {
@@ -293,7 +332,7 @@ function Retake() {
                 </span>
               </div>
               <Progress value={accuracy} className="h-2" />
-              <p className="text-center text-xs text-muted-foreground">
+              <p className="text-muted-foreground text-center text-xs">
                 {t("test.scoreOf", {
                   score: accuracy,
                   answered,
@@ -320,10 +359,19 @@ function Retake() {
     }
 
     // All wrong answers cleared → confetti!
-    return <FinishedCard correct={correct} total={answered} categoria={categoria} />;
+    return (
+      <FinishedCard correct={correct} total={answered} categoria={categoria} />
+    );
   }
 
-  return <TestView chosen={chosen} categoria={categoria} next={next} isRetake={true} />;
+  return (
+    <TestView
+      chosen={chosen}
+      categoria={categoria}
+      next={next}
+      isRetake={true}
+    />
+  );
 }
 
 // ─── Custom questions ─────────────────────────────────────────────────────────

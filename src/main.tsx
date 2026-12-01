@@ -1,14 +1,16 @@
+import { RouterProvider } from "@tanstack/react-router";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
-import i18n, { i18nReady } from "./i18n";
-import { RouterProvider } from "@tanstack/react-router";
-import { router } from "./router";
+
 import { ThemeProvider } from "./components/ui/theme-provider";
-import { addCustomQuestions } from "./lib/db/custom-questions";
+import i18n, { i18nReady } from "./i18n";
 import { validateDraft } from "./lib/db/custom-question-codec";
+import { addCustomQuestions } from "./lib/db/custom-questions";
 import { migrateLegacy } from "./lib/db/migrate-legacy";
 import { ready } from "./lib/db/runtime";
+import { router } from "./router";
+
 import "./index.css";
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
@@ -16,31 +18,40 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 } else if ("serviceWorker" in navigator && import.meta.env.DEV) {
-  void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
-    const developmentWorkerUrl = new URL("/sw.js", window.location.href).href;
-    const appRegistrations = registrations.filter((registration) =>
-      [registration.active, registration.waiting, registration.installing].some(
-        (worker) => worker?.scriptURL === developmentWorkerUrl,
-      ),
-    );
-    if (appRegistrations.length === 0) return;
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then(async (registrations) => {
+      const developmentWorkerUrl = new URL("/sw.js", window.location.href).href;
+      const appRegistrations = registrations.filter((registration) =>
+        [
+          registration.active,
+          registration.waiting,
+          registration.installing,
+        ].some((worker) => worker?.scriptURL === developmentWorkerUrl)
+      );
+      if (appRegistrations.length === 0) {
+        return;
+      }
 
-    await Promise.all(appRegistrations.map((registration) => registration.unregister()));
+      await Promise.all(
+        appRegistrations.map((registration) => registration.unregister())
+      );
 
-    const reloadKey = "dev-service-worker-removed";
-    if (
-      navigator.serviceWorker.controller?.scriptURL === developmentWorkerUrl &&
-      !sessionStorage.getItem(reloadKey)
-    ) {
-      sessionStorage.setItem(reloadKey, "true");
-      window.location.reload();
-    }
-  });
+      const reloadKey = "dev-service-worker-removed";
+      if (
+        navigator.serviceWorker.controller?.scriptURL ===
+          developmentWorkerUrl &&
+        !sessionStorage.getItem(reloadKey)
+      ) {
+        sessionStorage.setItem(reloadKey, "true");
+        window.location.reload();
+      }
+    });
 }
 
 const boot = async (): Promise<void> => {
-  await i18nReady.catch(() => undefined);
-  await ready().catch(() => undefined);
+  await i18nReady.catch(() => {});
+  await ready().catch(() => {});
   await migrateLegacy(async (drafts) => {
     const valid = drafts.filter((draft) => {
       try {
@@ -53,9 +64,9 @@ const boot = async (): Promise<void> => {
     if (valid.length > 0) {
       await addCustomQuestions(valid);
     }
-  }).catch(() => undefined);
+  }).catch(() => {});
 
-  ReactDOM.createRoot(document.getElementById("root")!).render(
+  ReactDOM.createRoot(document.querySelector("#root")!).render(
     <React.StrictMode>
       <I18nextProvider i18n={i18n}>
         <ThemeProvider
@@ -67,7 +78,7 @@ const boot = async (): Promise<void> => {
           <RouterProvider router={router} />
         </ThemeProvider>
       </I18nextProvider>
-    </React.StrictMode>,
+    </React.StrictMode>
   );
 };
 

@@ -1,9 +1,29 @@
-import { useState } from "react";
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, ChevronDown, Globe2, Home, Moon, Share2, SquarePen, Sun, X } from "lucide-react";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  BookOpen,
+  ChevronDown,
+  Globe2,
+  Home,
+  Moon,
+  Share2,
+  SquarePen,
+  Sun,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import { langs } from "../i18n";
+import { HomeActions } from "./home-actions";
+import { Social } from "./social";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -18,16 +38,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "./ui/sidebar";
-import { Social } from "./social";
-import { HomeActions } from "./home-actions";
 import { useTheme } from "./ui/use-theme";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
 
 /**
  * Left rail: where you can go.
@@ -41,7 +52,9 @@ import {
 export function AppSidebarLeft() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   const { setOpenMobile, state: sidebarState } = useSidebar();
   const { resolvedTheme, setTheme } = useTheme();
   const [shareOpen, setShareOpen] = useState(false);
@@ -50,7 +63,9 @@ export function AppSidebarLeft() {
   const dismissIfOverlay = () => setOpenMobile(false);
 
   const handleLanguageChange = (language: string) => {
-    if (language === i18n.language) return;
+    if (language === i18n.language) {
+      return;
+    }
     i18n.changeLanguage(language);
     router.invalidate();
   };
@@ -69,7 +84,7 @@ export function AppSidebarLeft() {
                     </div>
                     <div className="grid flex-1 text-left text-sm leading-tight">
                       <span className="truncate font-semibold">UrsSur</span>
-                      <span className="truncate text-xs text-sidebar-foreground/70">
+                      <span className="text-sidebar-foreground/70 truncate text-xs">
                         {t("nav.tagline")}
                       </span>
                     </div>
@@ -85,7 +100,11 @@ export function AppSidebarLeft() {
                       <ChevronDown className="ml-auto" />
                     </SidebarMenuButton>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" side="bottom" className="min-w-40">
+                  <DropdownMenuContent
+                    align="start"
+                    side="bottom"
+                    className="min-w-40"
+                  >
                     <DropdownMenuRadioGroup
                       value={i18n.language}
                       onValueChange={handleLanguageChange}
@@ -103,7 +122,7 @@ export function AppSidebarLeft() {
                 <div
                   role="group"
                   aria-label={t("nav.theme")}
-                  className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/70 p-1 group-data-[collapsible=icon]:grid-cols-1 group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0"
+                  className="bg-muted/70 grid grid-cols-2 gap-1 rounded-xl border p-1 group-data-[collapsible=icon]:grid-cols-1 group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0"
                 >
                   <button
                     type="button"
@@ -147,7 +166,11 @@ export function AppSidebarLeft() {
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={pathname === "/"} tooltip={t("common.home")}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === "/"}
+                    tooltip={t("common.home")}
+                  >
                     <Link to="/" onClick={dismissIfOverlay}>
                       <Home />
                       <span>{t("common.home")}</span>
@@ -220,12 +243,14 @@ export function AppSidebarLeft() {
 
       <Dialog.Root open={shareOpen} onOpenChange={setShareOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-background p-5 shadow-lg">
+          <Dialog.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50" />
+          <Dialog.Content className="bg-background fixed top-1/2 left-1/2 z-50 w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-lg">
             <Dialog.Title className="sr-only">{t("common.share")}</Dialog.Title>
-            <Dialog.Description className="sr-only">{t("common.disourage")}</Dialog.Description>
+            <Dialog.Description className="sr-only">
+              {t("common.disourage")}
+            </Dialog.Description>
             <Dialog.Close
-              className="absolute right-3 top-3 rounded-md p-2 opacity-70 transition-opacity hover:bg-accent hover:opacity-100"
+              className="hover:bg-accent absolute top-3 right-3 rounded-md p-2 opacity-70 transition-opacity hover:opacity-100"
               aria-label={t("common.cancel")}
             >
               <X className="size-4" />

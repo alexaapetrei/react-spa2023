@@ -1,15 +1,28 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { Link, useNavigate } from "@tanstack/react-router";
+import confetti from "canvas-confetti";
+import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "@tanstack/react-router";
-import * as Dialog from "@radix-ui/react-dialog";
-import confetti from "canvas-confetti";
-import { Button } from "./ui/button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "./ui/card";
-import { Progress } from "./ui/progress";
-import { RotateCcw } from "lucide-react";
+
 import { clearCategory } from "@/lib/db/progress";
 
-type FinishedCardProps = { correct?: number; total?: number; categoria?: string };
+import { Button } from "./ui/button";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "./ui/card";
+import { Progress } from "./ui/progress";
+
+interface FinishedCardProps {
+  correct?: number;
+  total?: number;
+  categoria?: string;
+}
 
 export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
   const { t } = useTranslation();
@@ -20,7 +33,9 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
   const score = showStats ? Math.round((correct / total) * 100) : 100;
 
   useEffect(() => {
-    if (firedRef.current) return;
+    if (firedRef.current) {
+      return;
+    }
     firedRef.current = true;
 
     const end = Date.now() + 2000;
@@ -40,14 +55,18 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
         origin: { x: 1 },
         colors: ["#22c55e", "#3b82f6", "#eab308", "#ef4444", "#a855f7"],
       });
-      if (Date.now() < end) requestAnimationFrame(frame);
+      if (Date.now() < end) {
+        requestAnimationFrame(frame);
+      }
     };
 
     frame();
   }, []);
 
   const handleResetCategory = () => {
-    if (!categoria) return;
+    if (!categoria) {
+      return;
+    }
     clearCategory(categoria);
     navigate({
       to: "/categoria/$categoria/$nr",
@@ -58,7 +77,7 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
 
   return (
     <div className="animate-in fade-in zoom-in duration-500">
-      <Card className="max-w-md mx-auto">
+      <Card className="mx-auto max-w-md">
         <CardHeader>
           <CardTitle>{t("test.finished")}</CardTitle>
           <CardDescription>{t("test.congrats")}</CardDescription>
@@ -69,10 +88,12 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
               <span className="text-green-600">
                 ✓ {correct} {t("common.right")}
               </span>
-              <span className="text-muted-foreground">✗ 0 {t("common.wrong")}</span>
+              <span className="text-muted-foreground">
+                ✗ 0 {t("common.wrong")}
+              </span>
             </div>
             <Progress value={score} className="h-2" />
-            <p className="text-xs text-muted-foreground text-center">
+            <p className="text-muted-foreground text-center text-xs">
               {t("test.scoreOf", { score, answered: total, total })}
             </p>
           </CardContent>
@@ -84,20 +105,24 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
           {categoria && (
             <Dialog.Root open={resetOpen} onOpenChange={setResetOpen}>
               <Dialog.Trigger asChild>
-                <Button variant="ghost" size="sm" className="text-muted-foreground">
-                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                >
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                   {t("common.resetCategory")}
                 </Button>
               </Dialog.Trigger>
               <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150" />
-                <Dialog.Content className="fixed inset-0 z-50 flex items-center justify-center p-4 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:duration-150">
+                <Dialog.Overlay className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 fixed inset-0 z-50 bg-black/50 data-[state=closed]:duration-150 data-[state=open]:duration-200" />
+                <Dialog.Content className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 fixed inset-0 z-50 flex items-center justify-center p-4 data-[state=closed]:duration-150 data-[state=open]:duration-200">
                   <Card className="w-full max-w-sm">
                     <CardHeader>
-                      <Dialog.Title className="font-semibold text-lg">
+                      <Dialog.Title className="text-lg font-semibold">
                         {t("common.resetCategoryConfirmTitle")}
                       </Dialog.Title>
-                      <Dialog.Description className="text-sm text-muted-foreground">
+                      <Dialog.Description className="text-muted-foreground text-sm">
                         {t("common.resetCategoryConfirmText")}
                       </Dialog.Description>
                     </CardHeader>
@@ -105,8 +130,11 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
                       <Dialog.Close asChild>
                         <Button variant="outline">{t("common.cancel")}</Button>
                       </Dialog.Close>
-                      <Button variant="destructive" onClick={handleResetCategory}>
-                        <RotateCcw className="h-4 w-4 mr-2" />
+                      <Button
+                        variant="destructive"
+                        onClick={handleResetCategory}
+                      >
+                        <RotateCcw className="mr-2 h-4 w-4" />
                         {t("common.resetCategory")}
                       </Button>
                     </CardFooter>

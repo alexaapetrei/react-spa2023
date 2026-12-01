@@ -20,12 +20,14 @@
 /* The moving page casts the dark-mode glow onto the sidebar beneath it. */
 .dark [data-slot="sidebar-inset"][data-glow-edge="left"] {
   --sidebar-overlay-shadow:
-    -5px 0 14px rgb(34 211 238 / 52%), -18px 0 30px rgb(34 211 238 / 28%), 0 0 2rem rgb(0 0 0 / 32%);
+    -5px 0 14px rgb(34 211 238 / 52%), -18px 0 30px rgb(34 211 238 / 28%),
+    0 0 2rem rgb(0 0 0 / 32%);
 }
 
 .dark [data-slot="sidebar-inset"][data-glow-edge="right"] {
   --sidebar-overlay-shadow:
-    5px 0 14px rgb(34 211 238 / 52%), 18px 0 30px rgb(34 211 238 / 28%), 0 0 2rem rgb(0 0 0 / 32%);
+    5px 0 14px rgb(34 211 238 / 52%), 18px 0 30px rgb(34 211 238 / 28%),
+    0 0 2rem rgb(0 0 0 / 32%);
 }
 
 /* ── View Transitions ─────────────────────────────────────────────────────── */
@@ -93,11 +95,11 @@ html::view-transition-new(action-bar) {
 
 /* Custom styles */
 .category-card {
-  @apply p-5 rounded-lg bg-gradient-to-br from-card to-muted hover:from-accent hover:to-accent/50 transition-all duration-300 cursor-pointer border-2 border-transparent hover:border-primary shadow-md hover:shadow-lg;
+  @apply from-card to-muted hover:from-accent hover:to-accent/50 hover:border-primary cursor-pointer rounded-lg border-2 border-transparent bg-gradient-to-br p-5 shadow-md transition-all duration-300 hover:shadow-lg;
 }
 
 .test-answer {
-  @apply p-4 rounded-lg border-2 mb-3 cursor-pointer transition-all duration-200 flex items-center gap-4;
+  @apply mb-3 flex cursor-pointer items-center gap-4 rounded-lg border-2 p-4 transition-all duration-200;
 }
 
 .test-answer:hover {
@@ -117,11 +119,11 @@ html::view-transition-new(action-bar) {
 }
 
 .progress-bar {
-  @apply h-2 rounded-full bg-secondary overflow-hidden;
+  @apply bg-secondary h-2 overflow-hidden rounded-full;
 }
 
 .progress-bar-fill {
-  @apply h-full bg-primary transition-all duration-500;
+  @apply bg-primary h-full transition-all duration-500;
 }
 
 /* Mobile menu */

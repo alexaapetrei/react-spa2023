@@ -10,7 +10,10 @@ export interface StorePersistence {
 
 const ignoreError = (): undefined => undefined;
 
-export const createStorePersistence = (store: Store, dbName: string): StorePersistence => {
+export const createStorePersistence = (
+  store: Store,
+  dbName: string
+): StorePersistence => {
   const persister = createIndexedDbPersister(store, dbName);
   const initialContent = store.getContent();
   const ready = (async () => {

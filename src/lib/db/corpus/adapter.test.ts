@@ -9,8 +9,9 @@ const question = (
   q: string,
   ans: Record<string, string>,
   v: string,
-  i?: number,
-): Catego[string][number] => (i === undefined ? { id, q, ans, v } : { id, q, ans, v, i });
+  i?: number
+): Catego[string][number] =>
+  i === undefined ? { id, q, ans, v } : { id, q, ans, v, i };
 
 const sources: CorpusSources = {
   ro: {
@@ -44,7 +45,7 @@ const sources: CorpusSources = {
   },
 };
 
-describe("buildCorpusRows", () => {
+describe(buildCorpusRows, () => {
   it("merges the same question id across four languages", () => {
     const rows = buildCorpusRows(sources);
     const row = rows.find((candidate) => candidate.id === "a-1");
@@ -78,7 +79,9 @@ describe("buildCorpusRows", () => {
   });
 
   it("falls back to the canonical language when a translation is missing", () => {
-    const row = buildCorpusRows(sources).find((candidate) => candidate.id === "a-3");
+    const row = buildCorpusRows(sources).find(
+      (candidate) => candidate.id === "a-3"
+    );
 
     expect(row?.ro).toEqual({ q: "Doar română", ans: { a: "unu" } });
     expect(row?.en).toEqual({ q: "Doar română", ans: { a: "unu" } });
@@ -109,7 +112,7 @@ describe("buildCorpusRows", () => {
   });
 });
 
-describe("isCorpusRow", () => {
+describe(isCorpusRow, () => {
   it("rejects cells that the schema would silently drop", () => {
     const [row] = buildCorpusRows(sources);
 

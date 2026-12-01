@@ -1,7 +1,14 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { mediaStore } from "../lib/db/media.ts";
 import type { MediaId } from "../lib/db/types.ts";
@@ -24,7 +31,8 @@ const decode = (value: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
-const pngBlob = (value: string): Blob => new Blob([decode(value)], { type: "image/png" });
+const pngBlob = (value: string): Blob =>
+  new Blob([decode(value)], { type: "image/png" });
 
 const createObjectURL = vi.fn();
 const revokeObjectURL = vi.fn();
@@ -88,7 +96,7 @@ const mount = (id: MediaId | null) => {
     });
     container.remove();
     const index = mounted.findIndex((entry) => entry.root === root);
-    if (index >= 0) {
+    if (index !== -1) {
       mounted.splice(index, 1);
     }
   };
@@ -105,7 +113,10 @@ const settle = async (): Promise<void> => {
 
 const readUrl = (container: HTMLElement): string => container.textContent ?? "";
 
-const waitForUrl = async (container: HTMLElement, previous?: string): Promise<string> => {
+const waitForUrl = async (
+  container: HTMLElement,
+  previous?: string
+): Promise<string> => {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const current = readUrl(container);
     if (current.length > 0 && current !== previous) {
@@ -133,12 +144,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("useMediaUrl", () => {
+describe(useMediaUrl, () => {
   it("returns undefined for a null id", async () => {
     const view = mount(null);
     await settle();
 
-    expect({ url: readUrl(view.container), created: createObjectURL.mock.calls.length }).toEqual({
+    expect({
+      url: readUrl(view.container),
+      created: createObjectURL.mock.calls.length,
+    }).toEqual({
       url: "",
       created: 0,
     });
@@ -175,7 +189,7 @@ describe("useMediaUrl", () => {
 
     first.unmount();
 
-    expect(revokeObjectURL.mock.calls.length).toBe(0);
+    expect(revokeObjectURL).toHaveBeenCalledTimes(0);
 
     second.unmount();
 
@@ -193,7 +207,10 @@ describe("useMediaUrl", () => {
     });
     const secondUrl = await waitForUrl(view.container, firstUrl);
 
-    expect({ changed: secondUrl !== firstUrl, revoked: revokeObjectURL.mock.calls }).toEqual({
+    expect({
+      changed: secondUrl !== firstUrl,
+      revoked: revokeObjectURL.mock.calls,
+    }).toEqual({
       changed: true,
       revoked: [[firstUrl]],
     });

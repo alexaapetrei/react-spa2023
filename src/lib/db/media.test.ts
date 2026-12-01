@@ -1,5 +1,12 @@
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { MEDIA_DB_NAME, mediaStore } from "./media.ts";
 import { userStore } from "./store.ts";
@@ -37,7 +44,7 @@ const asBytes = async (blob: Blob | undefined): Promise<number[]> => {
   if (blob === undefined) {
     return [];
   }
-  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  return [...new Uint8Array(await blob.arrayBuffer())];
 };
 
 const openMediaDb = (): Promise<IDBDatabase> =>
@@ -58,7 +65,10 @@ const blobCount = async (): Promise<number> => {
       return 0;
     }
     return await new Promise<number>((resolve, reject) => {
-      const request = db.transaction("blobs", "readonly").objectStore("blobs").count();
+      const request = db
+        .transaction("blobs", "readonly")
+        .objectStore("blobs")
+        .count();
       request.onsuccess = () => {
         resolve(request.result);
       };
@@ -72,7 +82,11 @@ const blobCount = async (): Promise<number> => {
 };
 
 const setStorage = (value: unknown): void => {
-  Object.defineProperty(navigator, "storage", { value, configurable: true, writable: true });
+  Object.defineProperty(navigator, "storage", {
+    value,
+    configurable: true,
+    writable: true,
+  });
 };
 
 beforeEach(async () => {
@@ -197,17 +211,20 @@ describe("media store", () => {
       },
     } as unknown as Iterable<MediaId>;
 
-    expect(await mediaStore.sweep(hostile)).toBe(0);
+    await expect(mediaStore.sweep(hostile)).resolves.toBe(0);
   });
 
   it("returns null from quota when the storage API is missing", async () => {
-    expect(await mediaStore.quota()).toBeNull();
+    await expect(mediaStore.quota()).resolves.toBeNull();
   });
 
   it("maps the storage estimate to usage and quota", async () => {
     setStorage({ estimate: async () => ({ usage: 123, quota: 4096 }) });
 
-    expect(await mediaStore.quota()).toEqual({ usage: 123, quota: 4096 });
+    await expect(mediaStore.quota()).resolves.toEqual({
+      usage: 123,
+      quota: 4096,
+    });
   });
 
   it("never throws from quota", async () => {
@@ -217,13 +234,13 @@ describe("media store", () => {
       },
     });
 
-    expect(await mediaStore.quota()).toBeNull();
+    await expect(mediaStore.quota()).resolves.toBeNull();
   });
 
   it("hashes bytes with SHA-256 when crypto.subtle is available", async () => {
     vi.stubGlobal("crypto", nodeCrypto.webcrypto);
 
-    expect(await mediaStore.put(pngBlob(PNG_A))).toBe(sha256(PNG_A));
+    await expect(mediaStore.put(pngBlob(PNG_A))).resolves.toBe(sha256(PNG_A));
   });
 
   it("falls back to a deterministic hash without crypto.subtle", async () => {
@@ -245,12 +262,19 @@ describe("media store", () => {
     const id = await mediaStore.put(pngBlob(PNG_A));
     const record = await mediaStore.getRecord(id);
 
-    expect({ width: record?.width, height: record?.height }).toEqual({ width: 0, height: 0 });
+    expect({ width: record?.width, height: record?.height }).toEqual({
+      width: 0,
+      height: 0,
+    });
   });
 
   it("records decoded dimensions and closes the bitmap", async () => {
     const close = vi.fn();
-    vi.stubGlobal("createImageBitmap", async () => ({ width: 640, height: 480, close }));
+    vi.stubGlobal("createImageBitmap", async () => ({
+      width: 640,
+      height: 480,
+      close,
+    }));
 
     const id = await mediaStore.put(pngBlob(PNG_A));
     const record = await mediaStore.getRecord(id);
@@ -271,6 +295,6 @@ describe("media store", () => {
     await fresh.mediaStore.put(pngBlob(PNG_A));
     await fresh.mediaStore.put(pngBlob(PNG_B));
 
-    expect(persist.mock.calls.length).toBe(1);
+    expect(persist).toHaveBeenCalledOnce();
   });
 });

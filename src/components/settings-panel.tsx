@@ -1,11 +1,18 @@
+import { Download, HardDrive, Loader2, Moon, Share, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "./ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./ui/sheet";
-import { Separator } from "./ui/separator";
+
 import { HomeActions } from "./home-actions";
+import { Button } from "./ui/button";
+import { Separator } from "./ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "./ui/sheet";
 import { useTheme } from "./ui/use-theme";
-import { Download, HardDrive, Loader2, Moon, Share, Sun } from "lucide-react";
 
 type InstallPromptEvent = Event & {
   prompt(): Promise<void>;
@@ -24,7 +31,9 @@ export function SettingsPanel({
   const { theme, setTheme } = useTheme();
 
   const [offlineReady, setOfflineReady] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(
+    null
+  );
   const [installed, setInstalled] = useState(false);
 
   // iOS has no beforeinstallprompt — fall back to a manual hint.
@@ -33,10 +42,14 @@ export function SettingsPanel({
 
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      navigator.serviceWorker.ready.then(() => setOfflineReady(true)).catch(() => {});
+      navigator.serviceWorker.ready
+        .then(() => setOfflineReady(true))
+        .catch(() => {});
     }
 
-    if (!import.meta.env.PROD) return;
+    if (!import.meta.env.PROD) {
+      return;
+    }
 
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
@@ -52,10 +65,14 @@ export function SettingsPanel({
   }, []);
 
   const handleInstall = async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) {
+      return;
+    }
     await installPrompt.prompt();
     const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstalled(true);
+    if (outcome === "accepted") {
+      setInstalled(true);
+    }
     setInstallPrompt(null);
   };
 
@@ -69,11 +86,15 @@ export function SettingsPanel({
       >
         <SheetHeader className="p-0">
           <SheetTitle>{t("nav.settings")}</SheetTitle>
-          <SheetDescription className="sr-only">{t("nav.settingsDescription")}</SheetDescription>
+          <SheetDescription className="sr-only">
+            {t("nav.settingsDescription")}
+          </SheetDescription>
         </SheetHeader>
 
         <section className="space-y-2">
-          <h3 className="text-xs font-medium text-muted-foreground">{t("nav.theme")}</h3>
+          <h3 className="text-muted-foreground text-xs font-medium">
+            {t("nav.theme")}
+          </h3>
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant={theme === "light" ? "default" : "outline"}
@@ -107,10 +128,11 @@ export function SettingsPanel({
                 disabled={!canInstall}
                 className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all ${
                   offlineReady
-                    ? "border-green-500/30 bg-green-500/10 " +
-                      (canInstall
-                        ? "cursor-pointer hover:border-green-500/60 hover:bg-green-500/20 active:scale-[0.98]"
-                        : "cursor-default")
+                    ? `border-green-500/30 bg-green-500/10 ${
+                        canInstall
+                          ? "cursor-pointer hover:border-green-500/60 hover:bg-green-500/20 active:scale-[0.98]"
+                          : "cursor-default"
+                      }`
                     : "border-border/50 bg-muted/30 cursor-default"
                 }`}
               >
@@ -118,22 +140,24 @@ export function SettingsPanel({
                   {offlineReady ? (
                     <>
                       <HardDrive className="h-5 w-5 text-green-500" />
-                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-background" />
+                      <span className="ring-background absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2" />
                     </>
                   ) : (
                     <>
-                      <HardDrive className="h-5 w-5 text-muted-foreground" />
-                      <Loader2 className="absolute -top-1 -right-1 h-3 w-3 animate-spin text-primary" />
+                      <HardDrive className="text-muted-foreground h-5 w-5" />
+                      <Loader2 className="text-primary absolute -top-1 -right-1 h-3 w-3 animate-spin" />
                     </>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p
-                    className={`text-sm font-medium leading-tight ${offlineReady ? "text-green-600 dark:text-green-400" : ""}`}
+                    className={`text-sm leading-tight font-medium ${offlineReady ? "text-green-600 dark:text-green-400" : ""}`}
                   >
-                    {offlineReady ? t("root.offlineReady") : t("root.offlineCaching")}
+                    {offlineReady
+                      ? t("root.offlineReady")
+                      : t("root.offlineCaching")}
                   </p>
-                  <p className="mt-0.5 text-xs leading-tight text-muted-foreground">
+                  <p className="text-muted-foreground mt-0.5 text-xs leading-tight">
                     {isIos && offlineReady
                       ? t("root.iosInstallHint")
                       : offlineReady
@@ -142,8 +166,12 @@ export function SettingsPanel({
                   </p>
                 </div>
                 {offlineReady && canInstall && (
-                  <span className="shrink-0 text-muted-foreground">
-                    {isIos ? <Share className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+                  <span className="text-muted-foreground shrink-0">
+                    {isIos ? (
+                      <Share className="h-4 w-4" />
+                    ) : (
+                      <Download className="h-4 w-4" />
+                    )}
                   </span>
                 )}
               </button>

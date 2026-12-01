@@ -1,14 +1,18 @@
 import { categoryOf } from "./progress.ts";
 import { userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
-import type { CustomQuestionContent, CustomQuestionDraft, Language } from "./types.ts";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+} from "./types.ts";
 
 export const LEGACY_MIGRATION_VERSION = 1;
 
-export type LegacySnapshot = {
+export interface LegacySnapshot {
   progress: { corecte: string[]; gresite: string[] };
   drafts: CustomQuestionDraft[];
-};
+}
 
 type LegacyProgress = LegacySnapshot["progress"];
 
@@ -24,7 +28,9 @@ const emptyProgress = (): LegacyProgress => ({ corecte: [], gresite: [] });
 
 const toIds = (value: unknown): string[] =>
   Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string" && item.length > 0)
+    ? value.filter(
+        (item): item is string => typeof item === "string" && item.length > 0
+      )
     : [];
 
 const readStorage = (key: string): string | null => {
@@ -84,17 +90,24 @@ const openLegacyDatabase = (): Promise<IDBDatabase> =>
 const readLegacyRecord = (database: IDBDatabase): Promise<unknown> =>
   new Promise((resolve, reject) => {
     const transaction = database.transaction(LEGACY_STORE_NAME, "readonly");
-    const request = transaction.objectStore(LEGACY_STORE_NAME).get(LEGACY_QUESTIONS_KEY);
+    const request = transaction
+      .objectStore(LEGACY_STORE_NAME)
+      .get(LEGACY_QUESTIONS_KEY);
     let value: unknown;
     request.onsuccess = () => {
       value = request.result;
     };
-    request.onerror = () => reject(request.error ?? new Error("Could not read legacy questions."));
+    request.onerror = () =>
+      reject(request.error ?? new Error("Could not read legacy questions."));
     transaction.oncomplete = () => resolve(value);
     transaction.onerror = () =>
-      reject(transaction.error ?? new Error("Could not read legacy questions."));
+      reject(
+        transaction.error ?? new Error("Could not read legacy questions.")
+      );
     transaction.onabort = () =>
-      reject(transaction.error ?? new Error("Reading legacy questions was aborted."));
+      reject(
+        transaction.error ?? new Error("Reading legacy questions was aborted.")
+      );
   });
 
 const readLegacyDatabase = async (): Promise<unknown[] | undefined> => {
@@ -125,13 +138,15 @@ const readLegacyQuestions = async (): Promise<unknown[]> => {
 };
 
 const isContentRecord = (
-  value: unknown,
+  value: unknown
 ): value is { text: Record<string, unknown>; image?: unknown } =>
   isRecord(value) &&
   isRecord(value.text) &&
   Object.values(value.text).every((text) => typeof text === "string");
 
-const localizedText = (text: Record<string, unknown>): Partial<Record<Language, string>> => {
+const localizedText = (
+  text: Record<string, unknown>
+): Partial<Record<Language, string>> => {
   const localized: Partial<Record<Language, string>> = {};
   for (const language of LANGUAGES) {
     const value = text[language];
@@ -164,7 +179,9 @@ const blobFromImage = async (image: unknown): Promise<Blob | undefined> => {
   }
 };
 
-const normalizeContent = async (value: unknown): Promise<CustomQuestionContent | undefined> => {
+const normalizeContent = async (
+  value: unknown
+): Promise<CustomQuestionContent | undefined> => {
   if (typeof value === "string") {
     return { text: { ro: value } };
   }
@@ -179,7 +196,9 @@ const normalizeContent = async (value: unknown): Promise<CustomQuestionContent |
 const correctAnswerKeys = (value: string): string[] =>
   value.replaceAll(",", "").split("").filter(Boolean);
 
-const normalizeDraft = async (value: unknown): Promise<CustomQuestionDraft | undefined> => {
+const normalizeDraft = async (
+  value: unknown
+): Promise<CustomQuestionDraft | undefined> => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -219,11 +238,13 @@ const normalizeDraft = async (value: unknown): Promise<CustomQuestionDraft | und
   return draft;
 };
 
-const normalizeDrafts = async (values: readonly unknown[]): Promise<CustomQuestionDraft[]> => {
+const normalizeDrafts = async (
+  values: readonly unknown[]
+): Promise<CustomQuestionDraft[]> => {
   const drafts: CustomQuestionDraft[] = [];
   const collectedIds = new Set<string>();
   for (const value of values) {
-    const draft = await normalizeDraft(value).catch(() => undefined);
+    const draft = await normalizeDraft(value).catch(() => {});
     if (draft === undefined) {
       continue;
     }
@@ -250,7 +271,7 @@ export const readLegacySnapshot = async (): Promise<LegacySnapshot> => {
 };
 
 export const migrateLegacy = async (
-  writer: (drafts: readonly CustomQuestionDraft[]) => Promise<void>,
+  writer: (drafts: readonly CustomQuestionDraft[]) => Promise<void>
 ): Promise<{ migrated: boolean; questions: number; answers: number }> => {
   const store = userStore();
   const version = store.getValue("legacyMigrationVersion");

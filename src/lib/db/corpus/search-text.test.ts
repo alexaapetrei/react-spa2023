@@ -2,15 +2,19 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { normalizeSearchText } from "./search-text.ts";
 
-describe("normalizeSearchText", () => {
+describe(normalizeSearchText, () => {
   it("folds Romanian diacritics in lower and upper case", () => {
-    expect(normalizeSearchText("Șoseaua Țării întâlnire")).toBe("soseaua tarii intalnire");
+    expect(normalizeSearchText("Șoseaua Țării întâlnire")).toBe(
+      "soseaua tarii intalnire"
+    );
     expect(normalizeSearchText("ÎNTÂLNIRE ȘI ȚARĂ")).toBe("intalnire si tara");
     expect(normalizeSearchText("ĂÂÎȘȚ ăâîșț")).toBe("aaist aaist");
   });
 
   it("strips other common Latin marks and letters", () => {
-    expect(normalizeSearchText("Élan Über naïve café")).toBe("elan uber naive cafe");
+    expect(normalizeSearchText("Élan Über naïve café")).toBe(
+      "elan uber naive cafe"
+    );
     expect(normalizeSearchText("São Paulo déjà-vu")).toBe("sao paulo deja-vu");
     expect(normalizeSearchText("Hauptstraße")).toBe("hauptstrasse");
   });

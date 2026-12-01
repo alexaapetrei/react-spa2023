@@ -1,7 +1,11 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vite-plus/test";
 
-import { customContentRowId, mediaIdFromHash, splitCustomContentRowId } from "./keys.ts";
+import {
+  customContentRowId,
+  mediaIdFromHash,
+  splitCustomContentRowId,
+} from "./keys.ts";
 import { createStorePersistence } from "./persist.ts";
 import { createCorpusStore, createUserStore } from "./store.ts";
 
@@ -78,9 +82,17 @@ describe("db schemas", () => {
   it("accepts valid user rows and rejects out-of-schema values", () => {
     const store = createUserStore();
     store.setRow("progress", "a-1", progressRow);
-    store.setRow("progress", "a-2", { ...progressRow, questionId: "a-2", verdict: "maybe" });
+    store.setRow("progress", "a-2", {
+      ...progressRow,
+      questionId: "a-2",
+      verdict: "maybe",
+    });
     store.setRow("customContent", customContentRowId("a-1", "ro"), contentRow);
-    store.setRow("customContent", "a-2|fr", { ...contentRow, questionId: "a-2", lang: "fr" });
+    store.setRow("customContent", "a-2|fr", {
+      ...contentRow,
+      questionId: "a-2",
+      lang: "fr",
+    });
     store.setRow("customQuestions", "a-1", {
       categoria: "a",
       correct: "1",
@@ -88,7 +100,10 @@ describe("db schemas", () => {
       updatedAt: 2,
     });
     store.setRow("media", mediaIdFromHash("ab"), mediaRow);
-    store.setRow("media", mediaIdFromHash("cd"), { ...mediaRow, bytes: "2048" });
+    store.setRow("media", mediaIdFromHash("cd"), {
+      ...mediaRow,
+      bytes: "2048",
+    });
     store.setValue("lang", "de");
     store.setValue("schemaVersion", "2");
     store.setValue("lastCategoria", "a");
@@ -154,7 +169,9 @@ describe("db id builders", () => {
 
   it("normalizes media ids from content hashes", () => {
     expect(mediaIdFromHash(" ABCD ")).toBe("abcd");
-    expect(() => mediaIdFromHash("  ")).toThrow("A media id requires a content hash.");
+    expect(() => mediaIdFromHash("  ")).toThrow(
+      "A media id requires a content hash."
+    );
   });
 });
 
@@ -223,13 +240,19 @@ describe("db persistence", () => {
 
   it("keeps stores isolated by database name", async () => {
     const store = createCorpusStore();
-    const persistence = createStorePersistence(store, "urssur-corpus-test-isolated");
+    const persistence = createStorePersistence(
+      store,
+      "urssur-corpus-test-isolated"
+    );
     await persistence.ready;
     store.setRow("questions", "a-1", corpusRow);
     await persistence.destroy();
 
     const other = createCorpusStore();
-    const otherPersistence = createStorePersistence(other, "urssur-corpus-test-other");
+    const otherPersistence = createStorePersistence(
+      other,
+      "urssur-corpus-test-other"
+    );
     await otherPersistence.ready;
 
     expect(other.getRowCount("questions")).toBe(0);

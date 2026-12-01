@@ -21,8 +21,8 @@ const LATIN_FOLD_PATTERN = /[ßæœøđðþłħıŋ]/g;
 export const normalizeSearchText = (value: string): string =>
   value
     .normalize("NFD")
-    .replace(COMBINING_MARKS, "")
+    .replaceAll(COMBINING_MARKS, "")
     .toLowerCase()
-    .replace(LATIN_FOLD_PATTERN, (letter) => LATIN_FOLDS[letter] ?? letter)
-    .replace(WHITESPACE, " ")
+    .replaceAll(LATIN_FOLD_PATTERN, (letter) => LATIN_FOLDS[letter] ?? letter)
+    .replaceAll(WHITESPACE, " ")
     .trim();

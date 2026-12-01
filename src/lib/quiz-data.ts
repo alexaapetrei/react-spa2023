@@ -1,30 +1,35 @@
-import type { Category, Catego, LangKeys } from "@/lib/quiz-types";
-import type { SearchResult } from "@/lib/db/types";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { seedCorpus } from "@/lib/db/corpus/seed";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { corpusStore } from "@/lib/db/store";
+import type { SearchResult } from "@/lib/db/types";
+import type { Category, Catego, LangKeys } from "@/lib/quiz-types";
 
 let seeding: Promise<void> | undefined;
 
 const ensureCorpus = (): Promise<void> => {
   seeding ??= seedCorpus().then(
-    () => undefined,
+    () => {},
     (error: unknown) => {
       seeding = undefined;
       throw error;
-    },
+    }
   );
   return seeding;
 };
 
-type CorpusContent = { q?: unknown; ans?: unknown };
+interface CorpusContent {
+  q?: unknown;
+  ans?: unknown;
+}
 
 const readContent = (
   row: Record<string, unknown>,
-  language: LangKeys,
+  language: LangKeys
 ): CorpusContent | undefined => {
   const content = row[language];
-  if (typeof content !== "object" || content === null) return undefined;
+  if (typeof content !== "object" || content === null) {
+    return undefined;
+  }
   return content as CorpusContent;
 };
 
@@ -34,11 +39,19 @@ export const loadCategoria = async (language: LangKeys): Promise<Catego> => {
   const result: Catego = {};
   for (const [id, row] of Object.entries(corpusStore().getTable("questions"))) {
     const content = readContent(row, language);
-    if (content === undefined) continue;
-    if (typeof content.q !== "string") continue;
-    if (typeof content.ans !== "object" || content.ans === null) continue;
-    const categoria = row.categoria;
-    if (typeof categoria !== "string" || categoria.length === 0) continue;
+    if (content === undefined) {
+      continue;
+    }
+    if (typeof content.q !== "string") {
+      continue;
+    }
+    if (typeof content.ans !== "object" || content.ans === null) {
+      continue;
+    }
+    const { categoria } = row;
+    if (typeof categoria !== "string" || categoria.length === 0) {
+      continue;
+    }
 
     const category: Category = {
       id: typeof row.id === "string" ? row.id : id,
@@ -46,7 +59,9 @@ export const loadCategoria = async (language: LangKeys): Promise<Catego> => {
       ans: content.ans as Record<string, string>,
       v: typeof row.correct === "string" ? row.correct : "",
     };
-    if (typeof row.i === "number") category.i = row.i;
+    if (typeof row.i === "number") {
+      category.i = row.i;
+    }
 
     (result[categoria] ??= []).push(category);
   }
@@ -64,7 +79,9 @@ let corpusTotals: Map<string, number> | undefined;
 const buildCorpusNumbers = (): void => {
   const numbers = new Map<string, number>();
   const totals = new Map<string, number>();
-  for (const [rowId, row] of Object.entries(corpusStore().getTable("questions"))) {
+  for (const [rowId, row] of Object.entries(
+    corpusStore().getTable("questions")
+  )) {
     const categoria = typeof row.categoria === "string" ? row.categoria : "";
     const id = typeof row.id === "string" ? row.id : rowId;
     const seen = totals.get(categoria) ?? 0;
@@ -76,11 +93,16 @@ const buildCorpusNumbers = (): void => {
 };
 
 export const questionNumber = (result: SearchResult): number => {
-  if (corpusNumbers === undefined || corpusTotals === undefined) buildCorpusNumbers();
-  if (result.source === "corpus") return corpusNumbers?.get(result.id) ?? 0;
+  if (corpusNumbers === undefined || corpusTotals === undefined) {
+    buildCorpusNumbers();
+  }
+  if (result.source === "corpus") {
+    return corpusNumbers?.get(result.id) ?? 0;
+  }
   const offset = corpusTotals?.get(result.categoria) ?? 0;
   const position = customQuestionsSnapshot().findIndex(
-    (question) => question.categoria === result.categoria && question.id === result.id,
+    (question) =>
+      question.categoria === result.categoria && question.id === result.id
   );
   return offset + Math.max(0, position);
 };
