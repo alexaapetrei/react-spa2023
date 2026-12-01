@@ -1,0 +1,302 @@
+import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
+import { Locator, Story, TestHost } from "@effect/ui/testing";
+import { assert, it } from "@effect/vitest";
+import { Effect, Layer, Stream } from "effect";
+import type { Store } from "tinybase";
+import { beforeEach, describe } from "vite-plus/test";
+
+import { I18n, createI18n } from "@/app/services/i18n.ts";
+import { UserData } from "@/app/services/user-data.ts";
+import type { UserDataShape } from "@/app/services/user-data.ts";
+import { hasMedia } from "@/lib/db/media";
+import { createUserStore } from "@/lib/db/store";
+
+import { QuestionForm, QuestionFormMessage } from "./QuestionForm.ts";
+
+const formLayer = (store: Store) =>
+  Layer.mergeAll(I18n.layerFor(createI18n()), UserData.layerFor(store)).pipe(
+    Layer.provideMerge(TestHost.layer())
+  );
+
+const failingUserData: UserDataShape = {
+  progress: Stream.empty,
+  customQuestions: Stream.empty,
+  mediaUrl: () => Stream.empty,
+  recordAnswer: () => Effect.void,
+  resetProgress: () => Effect.void,
+  saveCustomQuestion: () => Effect.die(new Error("Quota exceeded.")),
+  deleteCustomQuestion: () => Effect.void,
+  importSet: () => Effect.succeed(0),
+  exportSet: () => Effect.succeed(new Blob()),
+};
+
+const failingLayer = () =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    Layer.succeed(UserData, failingUserData)
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+
+const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
+
+const answerField = (letter: string) =>
+  HtmlLocator.placeholder(`Varianta ${letter}`);
+
+const answerGroup = (letter: string) =>
+  HtmlLocator.role("group", { name: `Varianta ${letter}` });
+
+const correctButton = (letter: string) =>
+  Locator.inside(
+    answerGroup(letter),
+    HtmlLocator.role("button", { name: "Marchează ca răspuns corect" })
+  );
+
+const saveButton = () =>
+  HtmlLocator.role("button", { name: "Salvează întrebarea" });
+
+const updateButton = () =>
+  HtmlLocator.role("button", { name: "Actualizează întrebarea" });
+
+const alert = () => Locator.attr("role", "alert");
+
+const questionsOf = (userData: UserDataShape) =>
+  userData.customQuestions.pipe(Stream.take(1), Stream.runCollect);
+
+describe("Question form", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it.effect("creates a question through the service", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* createsQuestion() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+
+      yield* play.click(correctButton("A"));
+      yield* play
+        .expect(correctButton("A"))
+        .toHaveAttribute("aria-pressed", "true");
+
+      yield* play.click(saveButton());
+
+      const userData = yield* UserData;
+      const [questions = []] = yield* questionsOf(userData);
+
+      assert.strictEqual(questions.length, 1);
+
+      const [question] = questions;
+
+      assert.isDefined(question);
+
+      if (question === undefined) {
+        return;
+      }
+
+      assert.strictEqual(question.categoria, "a");
+      assert.strictEqual(question.v, "a");
+      assert.strictEqual(question.content.ro?.q.text, "Capitala Franței?");
+      assert.strictEqual(question.content.ro?.ans.a?.text, "Paris");
+      assert.strictEqual(question.content.ro?.ans.b?.text, "Lyon");
+      assert.deepStrictEqual(play.root.emitted.at(-1), {
+        _tag: "Saved",
+        id: question.id,
+      });
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("pre-fills the fields from a stored question", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* preFillsQuestion() {
+      const userData = yield* UserData;
+      const stored = yield* userData.saveCustomQuestion({
+        categoria: "b",
+        correct: ["b"],
+        q: { text: { ro: "Întrebare salvată" } },
+        ans: {
+          a: { text: { ro: "Greșit" } },
+          b: { text: { ro: "Corect" } },
+        },
+      });
+
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        questionId: stored.id,
+      });
+
+      yield* play.expect(questionField()).toHaveValue("Întrebare salvată");
+      yield* play.expect(answerField("A")).toHaveValue("Greșit");
+      yield* play.expect(answerField("B")).toHaveValue("Corect");
+      yield* play
+        .expect(correctButton("A"))
+        .toHaveAttribute("aria-pressed", "false");
+      yield* play
+        .expect(correctButton("B"))
+        .toHaveAttribute("aria-pressed", "true");
+      yield* play.expect(updateButton()).toExist();
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("uploads an answer image through the media helpers", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* uploadsImage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+      const file = new File(
+        [Uint8Array.from([137, 80, 78, 71])],
+        "answer.png",
+        {
+          type: "image/png",
+        }
+      );
+
+      yield* play.fire(
+        Locator.inside(answerGroup("A"), HtmlLocator.label("Adaugă imagine")),
+        "change",
+        { files: [file] }
+      );
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.click(correctButton("A"));
+
+      const imageId = play.root.model()?.answers[0]?.imageId;
+
+      assert.isDefined(imageId);
+
+      if (imageId === null || imageId === undefined) {
+        return;
+      }
+
+      assert.isTrue(yield* Effect.promise(() => hasMedia(imageId)));
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("keeps correct answer keys aligned when answers change", () =>
+    Effect.gen(function* alignsAnswerKeys() {
+      const story = yield* Story.make(QuestionForm, {});
+
+      story.send(QuestionFormMessage.PressedAddAnswer());
+
+      assert.strictEqual(story.model.answers.length, 3);
+
+      story.send(QuestionFormMessage.ToggledCorrectAnswer({ key: "b" }));
+
+      assert.deepStrictEqual(story.model.correct, ["b"]);
+
+      story.send(QuestionFormMessage.PressedRemoveAnswer({ index: 0 }));
+
+      assert.strictEqual(story.model.answers.length, 2);
+      assert.deepStrictEqual(story.model.correct, ["a"]);
+
+      story.send(QuestionFormMessage.PressedAddAnswer());
+      story.send(QuestionFormMessage.ToggledCorrectAnswer({ key: "c" }));
+      story.send(QuestionFormMessage.ToggledCorrectAnswer({ key: "a" }));
+      story.send(QuestionFormMessage.PressedRemoveAnswer({ index: 1 }));
+
+      assert.deepStrictEqual(story.model.correct, ["b"]);
+    })
+  );
+
+  it.effect("reports a missing question text", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* needsQuestionText() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      yield* play.expect(alert()).toHaveText("Enunțul este obligatoriu.");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("reports fewer than two answers", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* needsTwoAnswers() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Completează cel puțin două variante.");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("reports a question without a correct answer", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* needsCorrectAnswer() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Alege cel puțin un răspuns corect.");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("keeps each language's text when the tab changes", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* switchesLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+      const tabs = HtmlLocator.role("tablist", {
+        name: "Question content language",
+      });
+      const german = Locator.inside(
+        tabs,
+        HtmlLocator.role("tab", { name: "Deutsch" })
+      );
+      const romanian = Locator.inside(
+        tabs,
+        HtmlLocator.role("tab", { name: "Română" })
+      );
+
+      yield* play.type(questionField(), "Română");
+      yield* play.click(german);
+
+      yield* play.expect(questionField()).toHaveValue("");
+
+      yield* play.type(questionField(), "Frage");
+      yield* play.click(romanian);
+
+      yield* play.expect(questionField()).toHaveValue("Română");
+
+      yield* play.click(german);
+
+      yield* play.expect(questionField()).toHaveValue("Frage");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("surfaces an error when the save fails", () =>
+    Effect.gen(function* failsSave() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText(
+          "Nu s-a putut salva în spațiul browserului. Verifică spațiul disponibil și încearcă din nou."
+        );
+      yield* play.expect(questionField()).toHaveValue("Capitala Franței?");
+    }).pipe(Effect.scoped, Effect.provide(failingLayer()))
+  );
+});
