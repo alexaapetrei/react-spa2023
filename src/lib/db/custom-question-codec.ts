@@ -3,6 +3,7 @@ import type { Row } from "tinybase";
 import type { Category, LangKeys, LocalizedContent } from "../quiz-types.ts";
 import { normalizeSearchText } from "./corpus/search-text.ts";
 import { splitCustomContentRowId } from "./keys.ts";
+import { getMedia } from "./media.ts";
 import { LANGUAGES, isLanguage, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
@@ -375,5 +376,67 @@ export const toQuizQuestion = (
     q: localizedContent(question.content, "q", lang),
     ans,
     v: question.v.replaceAll(",", ""),
+  };
+};
+
+const storedImage = async (imageId: MediaId): Promise<Blob | undefined> => {
+  try {
+    return await getMedia(imageId);
+  } catch {
+    return undefined;
+  }
+};
+
+export const answerKeysOf = (question: StoredCustomQuestion): string[] => {
+  const keys = new Set<string>();
+  for (const language of LANGUAGES) {
+    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
+      keys.add(key);
+    }
+  }
+  return [...keys];
+};
+
+export const correctKeys = (value: string): string[] =>
+  value.replaceAll(",", "").split("").filter(Boolean);
+
+const contentToDraft = async (
+  question: StoredCustomQuestion,
+  pick: (content: StoredQuestionContent) => StoredAnswerContent | undefined
+): Promise<CustomQuestionContent> => {
+  const text: Partial<Record<Language, string>> = {};
+  let imageId: MediaId | undefined;
+  for (const language of LANGUAGES) {
+    const content = question.content[language];
+    if (content === undefined) {
+      continue;
+    }
+    const item = pick(content);
+    if (item === undefined) {
+      continue;
+    }
+    text[language] = item.text;
+    imageId ??= item.imageId;
+  }
+  const image = imageId === undefined ? undefined : await storedImage(imageId);
+  return image === undefined ? { text } : { text, image };
+};
+
+export const draftFromStored = async (
+  question: StoredCustomQuestion
+): Promise<CustomQuestionDraft> => {
+  const keys = answerKeysOf(question);
+  const contents = await Promise.all(
+    keys.map((key) => contentToDraft(question, (content) => content.ans[key]))
+  );
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const [index, key] of keys.entries()) {
+    ans[key] = contents[index] as CustomQuestionContent;
+  }
+  return {
+    categoria: question.categoria,
+    correct: correctKeys(question.v),
+    q: await contentToDraft(question, (content) => content.q),
+    ans,
   };
 };

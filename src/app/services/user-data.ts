@@ -3,10 +3,7 @@ import type { Scope } from "effect";
 import type * as Cause from "effect/Cause";
 import type { Store } from "tinybase";
 
-import type {
-  StoredAnswerContent,
-  StoredQuestionContent,
-} from "@/lib/db/custom-question-codec";
+import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
   addCustomQuestions,
@@ -23,13 +20,7 @@ import {
 } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
 import { userStore } from "@/lib/db/store";
-import { LANGUAGES } from "@/lib/db/types";
-import type {
-  CustomQuestionContent,
-  CustomQuestionDraft,
-  Language,
-  MediaId,
-} from "@/lib/db/types";
+import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
 
 export interface AnswerInput {
@@ -109,70 +100,6 @@ const storeStream = <A>(
     );
 
   return Stream.callback(connect);
-};
-
-const answerKeys = (question: StoredCustomQuestion): string[] => {
-  const keys = new Set<string>();
-  for (const language of LANGUAGES) {
-    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
-      keys.add(key);
-    }
-  }
-  return [...keys];
-};
-
-const correctKeys = (value: string): string[] =>
-  value.replaceAll(",", "").split("").filter(Boolean);
-
-const storedImage = async (imageId: MediaId): Promise<Blob | undefined> => {
-  try {
-    return await getMedia(imageId);
-  } catch {
-    return undefined;
-  }
-};
-
-const contentFromStored = async (
-  question: StoredCustomQuestion,
-  pick: (content: StoredQuestionContent) => StoredAnswerContent | undefined
-): Promise<CustomQuestionContent> => {
-  const text: Partial<Record<Language, string>> = {};
-  let imageId: MediaId | undefined;
-  for (const language of LANGUAGES) {
-    const content = question.content[language];
-    if (content === undefined) {
-      continue;
-    }
-    const item = pick(content);
-    if (item === undefined) {
-      continue;
-    }
-    text[language] = item.text;
-    imageId ??= item.imageId;
-  }
-  const image = imageId === undefined ? undefined : await storedImage(imageId);
-  return image === undefined ? { text } : { text, image };
-};
-
-const draftFromStored = async (
-  question: StoredCustomQuestion
-): Promise<CustomQuestionDraft> => {
-  const keys = answerKeys(question);
-  const contents = await Promise.all(
-    keys.map((key) =>
-      contentFromStored(question, (content) => content.ans[key])
-    )
-  );
-  const ans: Record<string, CustomQuestionContent> = {};
-  for (const [index, key] of keys.entries()) {
-    ans[key] = contents[index];
-  }
-  return {
-    categoria: question.categoria,
-    correct: correctKeys(question.v),
-    q: await contentFromStored(question, (content) => content.q),
-    ans,
-  };
 };
 
 const createMediaUrl = (id: MediaId): Stream.Stream<string | undefined> =>
