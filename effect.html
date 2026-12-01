@@ -4,6 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>UrsSur · Effect UI</title>
+    <script>
+      (() => {
+        let stored = "system";
+        try {
+          stored = localStorage.getItem("theme") ?? "system";
+        } catch {
+          stored = "system";
+        }
+        const theme = ["light", "dark", "system"].includes(stored)
+          ? stored
+          : "system";
+        const resolved =
+          theme === "system"
+            ? window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"
+            : theme;
+        const root = document.documentElement;
+        root.classList.remove("light", "dark");
+        root.classList.add(resolved);
+        root.style.colorScheme = resolved;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
