@@ -15,8 +15,10 @@ installed snapshots. Read with `tasks/effect-ui-migration.md`.
 | The typed SVG wrapper renders real SVG | same Play test asserts `viewBox`, `stroke` and a `path d` |
 | Snapshot packages build with the React app | `vp build` still emits both entries |
 
-Not proved here, verified in M1/M2: URL decoding of defaulted params through `Router.memory`,
-`Query` cache survival across navigation, and the DevTools MCP server.
+M1 closed the routing side: parameter defaults are print-side only, invalid categories and numbers
+reach the page as typed cases, history and titles stay in sync, and a deep link renders on reload
+once the app owns the entry. Still open: `Query` cache survival across navigation (M2) and the
+DevTools MCP server.
 
 ## M2: the `UserData` service
 
@@ -53,14 +55,19 @@ Rules:
 
 Component side, unchanged pattern:
 
-```text
-subscriptions: ({ model }) => [
-  UserData.subscription("progress", (progress) => Message.ProgressChanged({ progress }))
+```ts
+subscriptions: () => [
+  Subscription.make(
+    "progress",
+    UserData.progress.pipe(
+      Stream.map((progress) => Message.ProgressChanged({ progress }))
+    )
+  )
 ]
 ```
 
-Each component maps the shared stream into its own message. Two components reading progress both
-subscribe; the service shares the underlying TinyBase listener.
+`UserData.subscription(...)` is not part of the API; map the stream yourself. Two components reading
+progress both subscribe; the service shares the underlying TinyBase listener.
 
 ## Corpus projection
 
@@ -79,11 +86,15 @@ LoadCategoria
   counting the Query's fetches.
 - **Invalidate on corpus change**, not on mount. Language is a Query argument, so switching language
   reads a different key instead of clearing the cache.
-- **Infinite stale time is not the guarantee.** `staleTime` is typed as `Duration.Input`; confirm it
-  accepts `Duration.infinity`, and confirm cache survival by measurement either way. If infinite is
-  rejected, use a very large duration and invalidate explicitly.
+- **Infinite stale time is not the guarantee.** It is accepted (`Duration.infinity`), and M2 proved
+  a second consumer reuses the entry. But the Query cache also drops un-watched entries after a
+  5-minute idle TTL, so a tab left open overnight re-projects once. Accepted for now; pass
+  `Query.layer({ idleTimeToLive: Duration.infinity })` at the root if that ever shows up in a
+  profile.
 - The projection never enters a page's Model. Pages read `h.queries.categoria` and map the
   `AsyncResult`.
+- Provide `Layer.merge(LoadCategoria.layer, Query.layer())` once at the root. Do not bake
+  `Query.layer()` into `LoadCategoria.layer`: two separately built caches would never share.
 
 ## Routing
 
@@ -92,9 +103,12 @@ LoadCategoria
 - URLs are unchanged: `/`, `/sets`, `/categoria/:categoria/:nr`, `/retake/:categoria/:nr`,
   `/intrebari`, `/search`. Bookmarks keep working.
 - Both params default to `b` and `0` through `Schema.withDecodingDefaultKey`, so a link built
-  without them still resolves (`/categoria/b/0`).
+  without them prints `/categoria/b/0`. **The defaults are print-side only** (M1 verified): they do
+  not make a path segment optional, so `/categoria` and `/categoria/a` hit the catch-all and render
+  NotFound. That matches the React app, whose `$nr` segment is required.
 - Params stay strings on the route. `parseQuestionLocation` normalizes at the boundary and returns
-  one of three cases, each rendered differently:
+  one of three cases. The page owns how each is rendered, so the current behaviour survives instead
+  of every bad URL becoming a 404:
   - `Question` — a valid category and a non-negative integer; the number is decoded with
     `Schema.Int` after `Schema.NumberFromString`.
   - `InvalidCategory` — unknown category key.

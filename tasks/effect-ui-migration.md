@@ -16,7 +16,8 @@ is an overview, not the API reference.
   Without the second one, mounting components fails to type-check. **M0 turned it on globally**;
   it cost three edits, so no second tsconfig project is needed.
 - Views are builder functions (`h.div.class(...)`), not JSX. All ported files become `.ts`.
-- Routing is `Route.union` + `BrowserRouter.layer` + `Router.subscription`. TanStack Router goes.
+- Routing is `Route.union` + `BrowserRouter.layer` + `Router.subscription`. TanStack Router is removed
+  at cutover, with no adapter and no compatibility layer.
 - `next-themes`, `react-i18next`, `radix-ui`, `lucide-react` are all React-bound and get replaced.
 - `@effect/ui-kit` covers Dialog, Drawer, Menu, Select, Tooltip, Collapsible, ScrollArea,
   Progress, Separator, Input, Field, Switch, Tabs, Toast, NavigationLinks and more.
@@ -105,17 +106,17 @@ the corpus Query, route normalization, the icon wrapper, file ownership and the 
 | M9a | Custom questions list | `src/app/pages/custom-questions/QuestionList.ts` | Lists, filters and deletes; shares validation with M9b |
 | M9b | Custom question form | `src/app/pages/custom-questions/QuestionForm.ts` | Create, edit, per-language content, image upload, draft persistence |
 | M9c | Compose the page | `src/app/pages/custom-questions/CustomQuestionsPage.ts` | Owned by whichever of M9a/M9b lands second |
-| M10 | Import/export | `src/app/pages/custom-questions/ZipPanel.ts` | Round-trip with `src/lib/db/zip.ts` unchanged, including images |
+| M10 | Import/export | `src/app/pages/custom-questions/ZipPanel.ts`, `src/lib/db/custom-question-codec.ts` | Round-trip with `src/lib/db/zip.ts`, including images; move `draftFromStored`/`contentFromStored` out of the React page and the service copy into the codec so one implementation remains |
 | M11 | Search | `src/app/pages/search/SearchPage.ts` | Debounced query, grouped results, deep links, empty states |
 
 ### Wave 3 — cutover and proof
 
 | ID | Task | Files | Done when |
 | --- | --- | --- | --- |
-| M12 | Cutover | `index.html`, `src/main.ts`, delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**` | App boots from `src/main.ts`, `effect.html` gone, no React in the bundle |
+| M12 | Cutover | `index.html`, `src/main.ts`, `src/app/main.ts`, delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**` | App boots from `src/main.ts`, `effect.html` gone, the temporary `servedFromEffectEntry` base predicate removed, no React in the bundle |
 | M13 | Dependency and lint cleanup | `package.json`, `oxlint.config.ts`, `oxfmt.config.ts`, `vite.config.ts` | React, TanStack, Radix, next-themes, react-i18next and lucide-react removed; icons use a non-React source; tailwind and PWA plugins intact |
 | M14 | Test port | `src/lib/db/progress.test.ts`, `src/lib/db/custom-questions.test.ts`, `src/app/**/*.test.ts` | React render helpers replaced by Story/Scene/Play; suite is at least as large as today's 147 |
-| M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors |
+| M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors; router: param defaults, invalid URLs, back/forward history, hard-reload on deep links |
 
 ## Order and ownership
 

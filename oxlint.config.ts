@@ -16,4 +16,10 @@ export default defineConfig({
     "tasks/**",
   ],
   options: { typeAware: false },
+  overrides: [
+    {
+      files: ["src/app/**/[A-Z]*.ts"],
+      rules: { "unicorn/filename-case": "off" },
+    },
+  ],
 });

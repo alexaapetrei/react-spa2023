@@ -27,14 +27,16 @@ export const AppRoute = Route.union({
 
 export type AppRoute = typeof AppRoute.Type;
 
-export type QuestionLocation =
-  | {
-      readonly _tag: "Question";
-      readonly categoria: string;
-      readonly nr: number;
-    }
-  | { readonly _tag: "InvalidCategory"; readonly categoria: string }
-  | { readonly _tag: "InvalidNumber"; readonly nr: string };
+export const QuestionLocation = Schema.Union([
+  Schema.TaggedStruct("Question", {
+    categoria: Schema.String,
+    nr: Schema.Int,
+  }),
+  Schema.TaggedStruct("InvalidCategory", { categoria: Schema.String }),
+  Schema.TaggedStruct("InvalidNumber", { nr: Schema.String }),
+]);
+
+export type QuestionLocation = typeof QuestionLocation.Type;
 
 export interface QuestionParams {
   readonly categoria: string;
