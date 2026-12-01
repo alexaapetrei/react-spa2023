@@ -122,6 +122,15 @@ inventing a second one.
 | M14 | Test port | `src/lib/db/progress.test.ts`, `src/lib/db/custom-questions.test.ts`, `src/app/**/*.test.ts` | React render helpers replaced by Story/Scene/Play; suite is at least as large as today's 147 |
 | M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors; router: param defaults, invalid URLs, back/forward history, hard-reload on deep links |
 
+## React left in the import graph
+
+`src/lib/db/progress.ts` and `src/lib/db/custom-questions.ts` still import React, for
+`useProgress` and `useCustomQuestions`. Every page reaches them through the service, so the app
+pulls React transitively even though `src/app` imports none directly.
+
+That is expected until cutover: deleting those two hooks, plus `src/hooks/**`, is what removes React
+from the graph. M12 verifies it by checking the built bundle rather than grepping imports.
+
 ## Verification policy
 
 | What | Tool |
@@ -150,6 +159,17 @@ to change, M1 or the coordinator changes it.
 
 `routes.ts` and `ui/icon.ts` already exist from the contracts pass. M1 extends the first; M4 owns
 the second from then on.
+
+## Cutover checklist (M12)
+
+1. `index.html` points at `src/main.ts`; delete `effect.html` and the `servedFromEffectEntry` base predicate.
+2. Delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**`.
+3. Delete `useProgress` and `useCustomQuestions` from `src/lib/db`, which is what removes React from the import graph.
+4. Restore `beforeinstallprompt` capture so the install prompt still works.
+5. Confirm the bundle has no React: inspect the built output, not a grep.
+6. Confirm the service worker precaches the new entry and that offline still works from a cold start.
+
+React imports left in `src/lib` are expected until step 3, not a bug.
 
 ## Open risks
 
