@@ -65,12 +65,12 @@ describe("db schemas", () => {
     store.setRow("unknown", "a-1", corpusRow);
 
     expect({
-      valid: store.getRow("questions", "a-1"),
+      valid: { ...store.getRow("questions", "a-1") },
       invalidNumber: store.getCell("questions", "a-2", "i"),
       invalidString: store.getCell("questions", "a-3", "search"),
       optionalNumber: store.hasRow("questions", "a-4"),
       unknownTable: store.hasTable("unknown"),
-    }).toEqual({
+    }).toStrictEqual({
       valid: corpusRow,
       invalidNumber: undefined,
       invalidString: undefined,
@@ -110,12 +110,12 @@ describe("db schemas", () => {
     store.setValue("unknown", 1);
 
     expect({
-      progress: store.getRow("progress", "a-1"),
+      progress: { ...store.getRow("progress", "a-1") },
       invalidVerdict: store.getCell("progress", "a-2", "verdict"),
-      content: store.getRow("customContent", "a-1|ro"),
+      content: { ...store.getRow("customContent", "a-1|ro") },
       invalidLang: store.getCell("customContent", "a-2|fr", "lang"),
-      customQuestion: store.getRow("customQuestions", "a-1"),
-      media: store.getRow("media", "ab"),
+      customQuestion: { ...store.getRow("customQuestions", "a-1") },
+      media: { ...store.getRow("media", "ab") },
       invalidMedia: store.getCell("media", "cd", "bytes"),
       values: {
         schemaVersion: store.getValue("schemaVersion"),
@@ -125,7 +125,7 @@ describe("db schemas", () => {
         lastCategoria: store.getValue("lastCategoria"),
         unknown: store.getValue("unknown"),
       },
-    }).toEqual({
+    }).toStrictEqual({
       progress: progressRow,
       invalidVerdict: undefined,
       content: contentRow,
@@ -191,9 +191,9 @@ describe("db persistence", () => {
 
     expect({
       rowCount: reopened.getRowCount("questions"),
-      row: reopened.getRow("questions", "a-1"),
+      row: { ...reopened.getRow("questions", "a-1") },
       dbName: second.persister.getDbName(),
-    }).toEqual({
+    }).toStrictEqual({
       rowCount: 1,
       row: corpusRow,
       dbName,
@@ -220,13 +220,13 @@ describe("db persistence", () => {
     await second.ready;
 
     expect({
-      progress: reopened.getRow("progress", "a-1"),
-      content: reopened.getRow("customContent", "a-1|ro"),
-      media: reopened.getRow("media", "ab"),
+      progress: { ...reopened.getRow("progress", "a-1") },
+      content: { ...reopened.getRow("customContent", "a-1|ro") },
+      media: { ...reopened.getRow("media", "ab") },
       lang: reopened.getValue("lang"),
       lastCategoria: reopened.getValue("lastCategoria"),
       schemaVersion: reopened.getValue("schemaVersion"),
-    }).toEqual({
+    }).toStrictEqual({
       progress: progressRow,
       content: contentRow,
       media: mediaRow,

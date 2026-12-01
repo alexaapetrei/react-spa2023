@@ -16,10 +16,14 @@ const nodeBuffer = (await vi.importActual("node:buffer")) as {
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
 };
 
+const nodeEvents = (await vi.importActual("node:events")) as {
+  once: (target: EventTarget, eventName: string) => Promise<unknown[]>;
+};
+
 const nodeCrypto = (await vi.importActual("node:crypto")) as {
   webcrypto: Crypto;
   createHash: (algorithm: string) => {
-    update(value: Uint8Array): { digest(encoding: "hex"): string };
+    update: (value: Uint8Array) => { digest: (encoding: "hex") => string };
   };
 };
 
@@ -30,7 +34,7 @@ const PNG_B =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const decode = (value: string): Uint8Array =>
-  Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  Uint8Array.from(atob(value), (character) => character.codePointAt(0) ?? 0);
 
 const pngBlob = (value: string): Blob =>
   new nodeBuffer.Blob([decode(value)], { type: "image/png" });
@@ -47,35 +51,28 @@ const asBytes = async (blob: Blob | undefined): Promise<number[]> => {
   return [...new Uint8Array(await blob.arrayBuffer())];
 };
 
-const openMediaDb = (): Promise<IDBDatabase> =>
-  new Promise((resolve, reject) => {
-    const request = indexedDB.open(MEDIA_DB_NAME);
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
+const openMediaDb = async (): Promise<IDBDatabase> => {
+  const request = indexedDB.open(MEDIA_DB_NAME);
+  await nodeEvents.once(request, "success");
+  return request.result;
+};
+
+const countBlobs = async (db: IDBDatabase): Promise<number> => {
+  if (!db.objectStoreNames.contains("blobs")) {
+    return 0;
+  }
+  const request = db
+    .transaction("blobs", "readonly")
+    .objectStore("blobs")
+    .count();
+  await nodeEvents.once(request, "success");
+  return request.result;
+};
 
 const blobCount = async (): Promise<number> => {
   const db = await openMediaDb();
   try {
-    if (!db.objectStoreNames.contains("blobs")) {
-      return 0;
-    }
-    return await new Promise<number>((resolve, reject) => {
-      const request = db
-        .transaction("blobs", "readonly")
-        .objectStore("blobs")
-        .count();
-      request.onsuccess = () => {
-        resolve(request.result);
-      };
-      request.onerror = () => {
-        reject(request.error);
-      };
-    });
+    return await countBlobs(db);
   } finally {
     db.close();
   }
@@ -89,17 +86,17 @@ const setStorage = (value: unknown): void => {
   });
 };
 
-beforeEach(async () => {
-  await mediaStore.sweep([]);
-});
-
-afterEach(() => {
-  Reflect.deleteProperty(navigator, "storage");
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
 describe("media store", () => {
+  beforeEach(async () => {
+    await mediaStore.sweep([]);
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "storage");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("round-trips a blob and its metadata", async () => {
     vi.stubGlobal("crypto", nodeCrypto.webcrypto);
     const source = pngBlob(PNG_A);
@@ -112,7 +109,7 @@ describe("media store", () => {
       bytes: await asBytes(stored),
       record,
       has: await mediaStore.has(id),
-    }).toEqual({
+    }).toStrictEqual({
       id: true,
       bytes: await asBytes(source),
       record: {
@@ -135,7 +132,7 @@ describe("media store", () => {
       sameId: second,
       rows: mediaRows(),
       blobs: await blobCount(),
-    }).toEqual({
+    }).toStrictEqual({
       sameId: first,
       rows: [first],
       blobs: 1,
@@ -152,7 +149,7 @@ describe("media store", () => {
       sameId: second === first,
       rows: mediaRows(),
       blobs: await blobCount(),
-    }).toEqual({
+    }).toStrictEqual({
       sameId: true,
       rows: [first],
       blobs: 1,
@@ -170,7 +167,7 @@ describe("media store", () => {
       has: await mediaStore.has(id),
       rows: mediaRows(),
       blobs: await blobCount(),
-    }).toEqual({
+    }).toStrictEqual({
       blob: undefined,
       record: undefined,
       has: false,
@@ -193,7 +190,7 @@ describe("media store", () => {
       rows: mediaRows(),
       blobs: await blobCount(),
       rerun: await mediaStore.sweep([kept]),
-    }).toEqual({
+    }).toStrictEqual({
       removed: 1,
       kept: true,
       orphan: undefined,
@@ -205,11 +202,11 @@ describe("media store", () => {
   });
 
   it("never throws from sweep", async () => {
-    const hostile = {
+    const hostile: Iterable<MediaId> = {
       [Symbol.iterator]: () => {
         throw new Error("boom");
       },
-    } as unknown as Iterable<MediaId>;
+    };
 
     await expect(mediaStore.sweep(hostile)).resolves.toBe(0);
   });
@@ -219,9 +216,9 @@ describe("media store", () => {
   });
 
   it("maps the storage estimate to usage and quota", async () => {
-    setStorage({ estimate: async () => ({ usage: 123, quota: 4096 }) });
+    setStorage({ estimate: () => ({ usage: 123, quota: 4096 }) });
 
-    await expect(mediaStore.quota()).resolves.toEqual({
+    await expect(mediaStore.quota()).resolves.toStrictEqual({
       usage: 123,
       quota: 4096,
     });
@@ -229,7 +226,7 @@ describe("media store", () => {
 
   it("never throws from quota", async () => {
     setStorage({
-      estimate: async () => {
+      estimate: () => {
         throw new Error("estimate failed");
       },
     });
@@ -250,10 +247,10 @@ describe("media store", () => {
     const other = await mediaStore.put(pngBlob(PNG_B));
 
     expect({
-      first: /^[0-9a-f]{64}$/.test(first),
+      first: /^[0-9a-f]{64}$/u.test(first),
       repeated: repeated === first,
       distinct: other !== first,
-    }).toEqual({ first: true, repeated: true, distinct: true });
+    }).toStrictEqual({ first: true, repeated: true, distinct: true });
   });
 
   it("records zero dimensions when createImageBitmap is unavailable", async () => {
@@ -262,15 +259,15 @@ describe("media store", () => {
     const id = await mediaStore.put(pngBlob(PNG_A));
     const record = await mediaStore.getRecord(id);
 
-    expect({ width: record?.width, height: record?.height }).toEqual({
+    expect({ width: record?.width, height: record?.height }).toStrictEqual({
       width: 0,
       height: 0,
     });
   });
 
   it("records decoded dimensions and closes the bitmap", async () => {
-    const close = vi.fn();
-    vi.stubGlobal("createImageBitmap", async () => ({
+    const close = vi.fn<() => void>();
+    vi.stubGlobal("createImageBitmap", () => ({
       width: 640,
       height: 480,
       close,
@@ -283,13 +280,13 @@ describe("media store", () => {
       width: record?.width,
       height: record?.height,
       closed: close.mock.calls.length,
-    }).toEqual({ width: 640, height: 480, closed: 1 });
+    }).toStrictEqual({ width: 640, height: 480, closed: 1 });
   });
 
   it("requests persistent storage once per session", async () => {
     vi.resetModules();
     const fresh = await import("./media.ts");
-    const persist = vi.fn(async () => true);
+    const persist = vi.fn<() => Promise<boolean>>(() => Promise.resolve(true));
     setStorage({ persist });
 
     await fresh.mediaStore.put(pngBlob(PNG_A));

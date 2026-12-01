@@ -34,11 +34,11 @@ const resetStores = (): void => {
   userStore().setValue("datasetVersion", 0);
 };
 
-beforeEach(resetStores);
-
 describe(seedCorpus, () => {
+  beforeEach(resetStores);
+
   it("starts idle", () => {
-    expect(seedState()).toEqual({ phase: "idle", rows: 0 });
+    expect(seedState()).toStrictEqual({ phase: "idle", rows: 0 });
   });
 
   it("writes every row and sets the dataset version", async () => {
@@ -46,15 +46,24 @@ describe(seedCorpus, () => {
     const result = await seedCorpus(rows);
 
     expect(result).toMatchObject({ seeded: true, rows: 3 });
-    expect(result.durationMs).toBeGreaterThanOrEqual(0);
-    expect(corpusStore().getRowCount("questions")).toBe(3);
-    expect(userStore().getValue("datasetVersion")).toBe(DATASET_VERSION);
-    expect(corpusStore().getCell("questions", "q-0", "en")).toEqual({
-      q: "en question q-0",
-      ans: { a: "en yes", b: "en no" },
+    expect({
+      durationMs: result.durationMs >= 0,
+      rowCount: corpusStore().getRowCount("questions"),
+      datasetVersion: userStore().getValue("datasetVersion"),
+      english: corpusStore().getCell("questions", "q-0", "en"),
+      imageIndex: corpusStore().getCell("questions", "q-0", "i"),
+      state: seedState(),
+    }).toStrictEqual({
+      durationMs: true,
+      rowCount: 3,
+      datasetVersion: DATASET_VERSION,
+      english: {
+        q: "en question q-0",
+        ans: { a: "en yes", b: "en no" },
+      },
+      imageIndex: 0,
+      state: { phase: "ready", rows: 3 },
     });
-    expect(corpusStore().getCell("questions", "q-0", "i")).toBe(0);
-    expect(seedState()).toEqual({ phase: "ready", rows: 3 });
   });
 
   it("skips the second call while the dataset version matches", async () => {
@@ -62,24 +71,33 @@ describe(seedCorpus, () => {
     const replacement = buildCorpusRows(makeSources(5, "other"));
     const second = await seedCorpus(replacement);
 
-    expect(second.seeded).toBe(false);
+    expect(second.seeded).toBeFalsy();
     expect(second.rows).toBe(3);
     expect(corpusStore().getRowCount("questions")).toBe(3);
-    expect(corpusStore().hasRow("questions", "other-0")).toBe(false);
+    expect(corpusStore().hasRow("questions", "other-0")).toBeFalsy();
   });
 
   it("sets the dataset version only after the last chunk commits", async () => {
     const rows = buildCorpusRows(makeSources(SEED_CHUNK_SIZE + 1));
     const running = seedCorpus(rows);
 
-    expect(seedState().phase).toBe("seeding");
-    expect(userStore().getValue("datasetVersion")).toBe(0);
-    expect(corpusStore().getRowCount("questions")).toBe(0);
+    expect({
+      phase: seedState().phase,
+      datasetVersion: userStore().getValue("datasetVersion"),
+      rowCount: corpusStore().getRowCount("questions"),
+    }).toStrictEqual({ phase: "seeding", datasetVersion: 0, rowCount: 0 });
 
     await running;
-    expect(userStore().getValue("datasetVersion")).toBe(DATASET_VERSION);
-    expect(corpusStore().getRowCount("questions")).toBe(SEED_CHUNK_SIZE + 1);
-    expect(seedState()).toEqual({ phase: "ready", rows: SEED_CHUNK_SIZE + 1 });
+
+    expect({
+      datasetVersion: userStore().getValue("datasetVersion"),
+      rowCount: corpusStore().getRowCount("questions"),
+      state: seedState(),
+    }).toStrictEqual({
+      datasetVersion: DATASET_VERSION,
+      rowCount: SEED_CHUNK_SIZE + 1,
+      state: { phase: "ready", rows: SEED_CHUNK_SIZE + 1 },
+    });
   });
 
   it("writes a large fixture in more than one transaction", async () => {
@@ -109,7 +127,8 @@ describe(seedCorpus, () => {
 
   it("rejects malformed rows before writing anything", async () => {
     const rows = buildCorpusRows(makeSources(1));
-    const broken = [{ ...rows[0], search: 7 }] as unknown as CorpusRow[];
+    const broken: CorpusRow[] = [{ ...rows[0] }];
+    Object.assign(broken[0], { search: 7 });
 
     await expect(seedCorpus(broken)).rejects.toThrow("Invalid corpus row");
     expect(corpusStore().getRowCount("questions")).toBe(0);
@@ -123,7 +142,7 @@ describe(seedCorpus, () => {
     const result = await seedCorpus(buildCorpusRows(makeSources(4, "next")));
 
     expect(result).toMatchObject({ seeded: true, rows: 4 });
-    expect(corpusStore().hasRow("questions", "q-0")).toBe(false);
+    expect(corpusStore().hasRow("questions", "q-0")).toBeFalsy();
     expect(corpusStore().getRowCount("questions")).toBe(4);
   });
 });

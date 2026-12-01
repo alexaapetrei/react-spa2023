@@ -50,7 +50,7 @@ describe(buildCorpusRows, () => {
     const rows = buildCorpusRows(sources);
     const row = rows.find((candidate) => candidate.id === "a-1");
 
-    expect(row).toEqual({
+    expect(row).toStrictEqual({
       id: "a-1",
       categoria: "a",
       correct: "ac",
@@ -61,17 +61,30 @@ describe(buildCorpusRows, () => {
       hu: { q: "Főút", ans: { a: "Igen", b: "Nem" } },
       search: row?.search,
     });
-    expect(row?.search).toContain("soseaua principala");
-    expect(row?.search).toContain("main road");
-    expect(row?.search).toContain("hauptstrasse");
-    expect(row?.search).toContain("fout");
-    expect(row?.search).toContain("a");
+    expect({
+      soseauaPrincipala: row?.search?.includes("soseaua principala") ?? false,
+      mainRoad: row?.search?.includes("main road") ?? false,
+      hauptstrasse: row?.search?.includes("hauptstrasse") ?? false,
+      fout: row?.search?.includes("fout") ?? false,
+      categoria: row?.search?.includes("a") ?? false,
+    }).toStrictEqual({
+      soseauaPrincipala: true,
+      mainRoad: true,
+      hauptstrasse: true,
+      fout: true,
+      categoria: true,
+    });
   });
 
   it("keeps question order, category and optional image index", () => {
     const rows = buildCorpusRows(sources);
 
-    expect(rows.map((row) => row.id)).toEqual(["a-1", "a-2", "a-3", "b-1"]);
+    expect(rows.map((row) => row.id)).toStrictEqual([
+      "a-1",
+      "a-2",
+      "a-3",
+      "b-1",
+    ]);
     expect(rows.find((row) => row.id === "a-2")?.i).toBeUndefined();
     expect(rows.find((row) => row.id === "b-1")?.i).toBe(0);
     expect(rows.find((row) => row.id === "a-3")?.categoria).toBe("a");
@@ -83,10 +96,10 @@ describe(buildCorpusRows, () => {
       (candidate) => candidate.id === "a-3"
     );
 
-    expect(row?.ro).toEqual({ q: "Doar română", ans: { a: "unu" } });
-    expect(row?.en).toEqual({ q: "Doar română", ans: { a: "unu" } });
-    expect(row?.de).toEqual({ q: "Doar română", ans: { a: "unu" } });
-    expect(row?.hu).toEqual({ q: "Doar română", ans: { a: "unu" } });
+    expect(row?.ro).toStrictEqual({ q: "Doar română", ans: { a: "unu" } });
+    expect(row?.en).toStrictEqual({ q: "Doar română", ans: { a: "unu" } });
+    expect(row?.de).toStrictEqual({ q: "Doar română", ans: { a: "unu" } });
+    expect(row?.hu).toStrictEqual({ q: "Doar română", ans: { a: "unu" } });
   });
 
   it("includes ids that only exist outside the canonical language", () => {
@@ -107,8 +120,8 @@ describe(buildCorpusRows, () => {
     const withoutImage = rows.find((row) => row.id === "a-2");
 
     expect(withImage && toRowCells(withImage).i).toBe(12);
-    expect(withoutImage && "i" in toRowCells(withoutImage)).toBe(false);
-    expect(rows.every(isCorpusRow)).toBe(true);
+    expect("i" in toRowCells(withoutImage!)).toBeFalsy();
+    expect(rows.every(isCorpusRow)).toBeTruthy();
   });
 });
 
@@ -116,10 +129,10 @@ describe(isCorpusRow, () => {
   it("rejects cells that the schema would silently drop", () => {
     const [row] = buildCorpusRows(sources);
 
-    expect(isCorpusRow(row)).toBe(true);
-    expect(isCorpusRow({ ...row, search: 7 })).toBe(false);
-    expect(isCorpusRow({ ...row, i: "12" })).toBe(false);
-    expect(isCorpusRow({ ...row, ro: { q: 1, ans: {} } })).toBe(false);
-    expect(isCorpusRow({ ...row, en: { q: "Ok", ans: { a: 1 } } })).toBe(false);
+    expect(isCorpusRow(row)).toBeTruthy();
+    expect(isCorpusRow({ ...row, search: 7 })).toBeFalsy();
+    expect(isCorpusRow({ ...row, i: "12" })).toBeFalsy();
+    expect(isCorpusRow({ ...row, ro: { q: 1, ans: {} } })).toBeFalsy();
+    expect(isCorpusRow({ ...row, en: { q: "Ok", ans: { a: 1 } } })).toBeFalsy();
   });
 });

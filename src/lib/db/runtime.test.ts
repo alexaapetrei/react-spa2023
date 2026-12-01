@@ -41,7 +41,9 @@ describe("db runtime", () => {
     const persistence = createStorePersistence(reopened, "urssur-user-v1");
     await persistence.ready;
 
-    expect(reopened.getRow("progress", "runtime-1")).toEqual(progressRow);
+    expect({ ...reopened.getRow("progress", "runtime-1") }).toStrictEqual(
+      progressRow
+    );
     expect(reopened.getValue("lang")).toBe("ro");
 
     await persistence.destroy();

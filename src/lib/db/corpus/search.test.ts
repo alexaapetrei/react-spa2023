@@ -73,13 +73,13 @@ const loadFixture = (): void => {
   userStore().setValue("lang", "ro");
 };
 
-beforeEach(loadFixture);
-
 describe(searchCorpus, () => {
+  beforeEach(loadFixture);
+
   it("ranks matches by position in the active language", () => {
     const results = searchCorpus("frana", "ro");
 
-    expect(results.slice(0, 2).map((result) => result.id)).toEqual([
+    expect(results.slice(0, 2).map((result) => result.id)).toStrictEqual([
       "road-1",
       "road-2",
     ]);
@@ -96,8 +96,11 @@ describe(searchCorpus, () => {
   it("ranks active-language matches ahead of matches in other languages", () => {
     const results = searchCorpus("ampel", "ro");
 
-    expect(results.map((result) => result.id)).toEqual(["long-1", "light-1"]);
-    expect(results[0]?.text.startsWith("umplutura")).toBe(true);
+    expect(results.map((result) => result.id)).toStrictEqual([
+      "long-1",
+      "light-1",
+    ]);
+    expect(results[0]!.text.startsWith("umplutura")).toBeTruthy();
     expect(results[1]?.text).toBe("Semaforul roșu");
   });
 
@@ -141,21 +144,21 @@ describe(searchCorpus, () => {
 
   it("caps the result list at the limit", () => {
     expect(searchCorpus("frana", "ro", 1)).toHaveLength(1);
-    expect(searchCorpus("frana", "ro", 0)).toEqual([]);
-    expect(searchCorpus("frana", "ro", -3)).toEqual([]);
+    expect(searchCorpus("frana", "ro", 0)).toStrictEqual([]);
+    expect(searchCorpus("frana", "ro", -3)).toStrictEqual([]);
   });
 
   it("returns nothing for an empty or whitespace-only query", () => {
-    expect(searchCorpus("", "ro")).toEqual([]);
-    expect(searchCorpus("   \n\t ", "ro")).toEqual([]);
+    expect(searchCorpus("", "ro")).toStrictEqual([]);
+    expect(searchCorpus("   \n\t ", "ro")).toStrictEqual([]);
   });
 
   it("returns nothing when no cell contains the query", () => {
-    expect(searchCorpus("zzzzzz", "ro")).toEqual([]);
+    expect(searchCorpus("zzzzzz", "ro")).toStrictEqual([]);
   });
 
   it("requires every term to appear", () => {
     expect(searchCorpus("frana mana", "ro")[0]?.id).toBe("road-1");
-    expect(searchCorpus("frana semafor", "ro")).toEqual([]);
+    expect(searchCorpus("frana semafor", "ro")).toStrictEqual([]);
   });
 });
