@@ -1,5 +1,5 @@
-import { createStore } from "tinybase";
-import type { Store } from "tinybase";
+import { createMergeableStore, createStore } from "tinybase";
+import type { MergeableStore, Store } from "tinybase";
 
 import {
   USER_SCHEMA_VERSION,
@@ -16,8 +16,8 @@ export const createCorpusStore = (): Store => {
   return store;
 };
 
-export const createUserStore = (): Store => {
-  const store = createStore();
+export const createUserStore = (): MergeableStore => {
+  const store = createMergeableStore();
   store.setTablesSchema(userTablesSchema);
   store.setValuesSchema(userValuesSchema);
   store.setValue("schemaVersion", USER_SCHEMA_VERSION);
@@ -26,8 +26,8 @@ export const createUserStore = (): Store => {
 };
 
 let corpus: Store | undefined;
-let user: Store | undefined;
+let user: MergeableStore | undefined;
 
 export const corpusStore = (): Store => (corpus ??= createCorpusStore());
 
-export const userStore = (): Store => (user ??= createUserStore());
+export const userStore = (): MergeableStore => (user ??= createUserStore());

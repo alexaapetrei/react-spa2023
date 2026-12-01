@@ -1,8 +1,9 @@
-import type { Store } from "tinybase";
+import type { MergeableStore, Store } from "tinybase";
 import { createIndexedDbPersister } from "tinybase/persisters/persister-indexed-db";
 import type { IndexedDbPersister } from "tinybase/persisters/persister-indexed-db";
 
 export interface StorePersistence {
+  readonly store: Store | MergeableStore;
   readonly persister: IndexedDbPersister;
   readonly ready: Promise<void>;
   readonly destroy: () => Promise<void>;
@@ -11,7 +12,7 @@ export interface StorePersistence {
 const ignoreError = (): undefined => undefined;
 
 export const createStorePersistence = (
-  store: Store,
+  store: Store | MergeableStore,
   dbName: string
 ): StorePersistence => {
   const persister = createIndexedDbPersister(store, dbName);
@@ -22,6 +23,7 @@ export const createStorePersistence = (
   })();
   let destroyed = false;
   return {
+    store,
     persister,
     ready,
     destroy: async () => {

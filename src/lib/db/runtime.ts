@@ -1,3 +1,5 @@
+import { startCrossTabSync } from "./cross-tab.ts";
+import type { CrossTabSync } from "./cross-tab.ts";
 import { createStorePersistence } from "./persist.ts";
 import type { StorePersistence } from "./persist.ts";
 import { corpusStore, userStore } from "./store.ts";
@@ -17,17 +19,21 @@ let current: StoreRuntime | undefined;
 
 const startRuntime = (): StoreRuntime => {
   const persistences: StorePersistence[] = [];
+  let crossTab: CrossTabSync | undefined;
   let disposePromise: Promise<void> | undefined;
 
   const ready = (async (): Promise<void> => {
     if (typeof window === "undefined") {
       return;
     }
-    persistences.push(
-      createStorePersistence(corpusStore(), CORPUS_DB_NAME),
-      createStorePersistence(userStore(), USER_DB_NAME)
+    const corpusPersistence = createStorePersistence(
+      corpusStore(),
+      CORPUS_DB_NAME
     );
+    const userPersistence = createStorePersistence(userStore(), USER_DB_NAME);
+    persistences.push(corpusPersistence, userPersistence);
     await Promise.all(persistences.map((persistence) => persistence.ready));
+    crossTab = startCrossTabSync(userPersistence);
   })();
   void ready.catch(ignoreError);
 
@@ -36,6 +42,8 @@ const startRuntime = (): StoreRuntime => {
     dispose: async () => {
       disposePromise ??= (async () => {
         await ready.catch(ignoreError);
+        crossTab?.stop();
+        crossTab = undefined;
         await Promise.all(
           persistences.map((persistence) => persistence.destroy())
         );
