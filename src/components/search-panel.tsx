@@ -20,7 +20,7 @@ const queryTerms = (query: string): string[] =>
     .filter((term) => term.length > 0);
 
 const buildSnippet = (text: string, terms: readonly string[]): string => {
-  const collapsed = text.replaceAll(/\s+/g, " ").trim();
+  const collapsed = text.replaceAll(/\s+/gu, " ").trim();
   if (collapsed.length <= SNIPPET_LENGTH || terms.length === 0) {
     return collapsed;
   }
@@ -43,19 +43,19 @@ const buildSnippet = (text: string, terms: readonly string[]): string => {
   return `${prefix}${collapsed.slice(start, end).trim()}${suffix}`;
 };
 
-function HighlightedText({
+const HighlightedText = ({
   text,
   terms,
 }: {
   text: string;
   terms: readonly string[];
-}) {
+}) => {
   if (terms.length === 0) {
-    return <>{text}</>;
+    return text;
   }
   return (
     <>
-      {text.split(/(\s+)/).map((part, index) => {
+      {text.split(/(?<separator>\s+)/u).map((part, index) => {
         if (part.trim().length === 0) {
           return <span key={index}>{part}</span>;
         }
@@ -74,9 +74,9 @@ function HighlightedText({
       })}
     </>
   );
-}
+};
 
-export function SearchPanel() {
+export const SearchPanel = () => {
   const { t, i18n } = useTranslation();
   const inputId = useId();
   const [query, setQuery] = useState("");
@@ -87,6 +87,13 @@ export function SearchPanel() {
   const terms = queryTerms(query);
   const groups = groupByCategoria(results);
   const showNoResults = hasQuery && !isPending && results.length === 0;
+
+  let statusText = "";
+  if (hasQuery) {
+    statusText = isPending
+      ? t("search.pending")
+      : t("search.results", { count: results.length });
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -117,21 +124,16 @@ export function SearchPanel() {
             className="h-11 min-h-11 pl-9 text-base"
           />
         </div>
-        <p
-          role="status"
+        <output
           aria-live="polite"
           aria-atomic="true"
           className={cn(
-            "text-muted-foreground text-sm",
+            "text-muted-foreground block text-sm",
             !hasQuery && "sr-only"
           )}
         >
-          {hasQuery
-            ? isPending
-              ? t("search.pending")
-              : t("search.results", { count: results.length })
-            : ""}
-        </p>
+          {statusText}
+        </output>
       </div>
 
       {hasQuery ? null : (
@@ -193,4 +195,4 @@ export function SearchPanel() {
       ) : null}
     </div>
   );
-}
+};

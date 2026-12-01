@@ -24,7 +24,11 @@ interface FinishedCardProps {
   categoria?: string;
 }
 
-export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
+export const FinishedCard = ({
+  correct,
+  total,
+  categoria,
+}: FinishedCardProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const firedRef = useRef(false);
@@ -147,4 +151,4 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
       </Card>
     </div>
   );
-}
+};

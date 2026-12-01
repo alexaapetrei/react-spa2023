@@ -19,7 +19,52 @@ interface TestViewProps {
   isRetake: boolean;
 }
 
-export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
+interface ContentParts {
+  text: string;
+  imageId?: MediaId;
+}
+
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: "instant" });
+
+const contentParts = (content: QuizContent): ContentParts => {
+  if (typeof content === "string") {
+    return { text: content };
+  }
+  return {
+    text: Object.values(content.text)[0] ?? "",
+    imageId: content.imageId,
+  };
+};
+
+const answerStateClass = (
+  checked: boolean,
+  isCorrect: boolean,
+  isSelected: boolean
+): string => {
+  if (checked) {
+    if (isCorrect && isSelected) {
+      return "border-green-500 bg-green-50 dark:border-green-400 dark:bg-green-900/30";
+    }
+    if (isCorrect) {
+      return "border-green-500 opacity-75 dark:border-green-400";
+    }
+    if (isSelected) {
+      return "border-red-500 bg-red-50 dark:border-red-400 dark:bg-red-900/30";
+    }
+    return "border-input opacity-40";
+  }
+  if (isSelected) {
+    return "border-primary bg-primary/10 dark:border-sky-400 dark:bg-sky-400/10 dark:ring-1 dark:ring-sky-400/50";
+  }
+  return "border-input hover:border-primary/50 hover:bg-accent/30 dark:hover:border-neutral-500";
+};
+
+export const TestView = ({
+  chosen,
+  categoria,
+  next,
+  isRetake,
+}: TestViewProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [active, setActive] = useState<string[]>([]);
@@ -45,20 +90,11 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
   const handleNext = () => {
     setChecked(false);
     setActive([]);
-    const scrollToTop = () => window.scrollTo({ top: 0, behavior: "instant" });
-    if (isRetake) {
-      navigate({
-        to: "/retake/$categoria/$nr",
-        params: { categoria, nr: String(next) },
-        viewTransition: true,
-      }).then(scrollToTop);
-    } else {
-      navigate({
-        to: "/categoria/$categoria/$nr",
-        params: { categoria, nr: String(next) },
-        viewTransition: true,
-      }).then(scrollToTop);
-    }
+    void navigate({
+      to: isRetake ? "/retake/$categoria/$nr" : "/categoria/$categoria/$nr",
+      params: { categoria, nr: String(next) },
+      viewTransition: true,
+    }).then(scrollToTop);
   };
 
   const Answers = (
@@ -73,21 +109,12 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
         // missed = correct + not selected → green border, no fill
         // wrong  = incorrect + selected  → red filled
         // irrelevant = incorrect + not selected → dimmed
-        const stateClass = checked
-          ? isCorrect && isSelected
-            ? "border-green-500 bg-green-50 dark:border-green-400 dark:bg-green-900/30"
-            : isCorrect && !isSelected
-              ? "border-green-500 opacity-75 dark:border-green-400"
-              : isSelected
-                ? "border-red-500 bg-red-50 dark:border-red-400 dark:bg-red-900/30"
-                : "border-input opacity-40"
-          : isSelected
-            ? "border-primary bg-primary/10 dark:border-sky-400 dark:bg-sky-400/10 dark:ring-1 dark:ring-sky-400/50"
-            : "border-input hover:border-primary/50 hover:bg-accent/30 dark:hover:border-neutral-500";
+        const stateClass = answerStateClass(checked, isCorrect, isSelected);
 
         return (
           <button
             key={answer}
+            type="button"
             onClick={() =>
               !checked &&
               setActive((prev) =>
@@ -223,17 +250,4 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
       </div>
     </div>
   );
-}
-
-function contentParts(content: QuizContent): {
-  text: string;
-  imageId?: MediaId;
-} {
-  if (typeof content === "string") {
-    return { text: content };
-  }
-  return {
-    text: Object.values(content.text)[0] ?? "",
-    imageId: content.imageId,
-  };
-}
+};

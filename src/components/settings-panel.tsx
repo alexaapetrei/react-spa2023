@@ -15,18 +15,18 @@ import {
 import { useTheme } from "./ui/use-theme";
 
 type InstallPromptEvent = Event & {
-  prompt(): Promise<void>;
+  prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
 };
 
 /** Appearance, offline status, and reset controls. */
-export function SettingsPanel({
+export const SettingsPanel = ({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+}) => {
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
 
@@ -37,14 +37,14 @@ export function SettingsPanel({
   const [installed, setInstalled] = useState(false);
 
   // iOS has no beforeinstallprompt — fall back to a manual hint.
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isIos = /iphone|ipad|ipod/iu.test(navigator.userAgent);
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
 
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       navigator.serviceWorker.ready
         .then(() => setOfflineReady(true))
-        .catch(() => {});
+        .catch(() => setOfflineReady(false));
     }
 
     if (!import.meta.env.PROD) {
@@ -77,6 +77,11 @@ export function SettingsPanel({
   };
 
   const canInstall = !!installPrompt || isIos;
+
+  let offlineHint = t("root.offlinePreparing");
+  if (offlineReady) {
+    offlineHint = isIos ? t("root.iosInstallHint") : t("root.offlineCached");
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -124,6 +129,7 @@ export function SettingsPanel({
             <Separator />
             {!installed && !isStandalone && (
               <button
+                type="button"
                 onClick={handleInstall}
                 disabled={!canInstall}
                 className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all ${
@@ -158,11 +164,7 @@ export function SettingsPanel({
                       : t("root.offlineCaching")}
                   </p>
                   <p className="text-muted-foreground mt-0.5 text-xs leading-tight">
-                    {isIos && offlineReady
-                      ? t("root.iosInstallHint")
-                      : offlineReady
-                        ? t("root.offlineCached")
-                        : t("root.offlinePreparing")}
+                    {offlineHint}
                   </p>
                 </div>
                 {offlineReady && canInstall && (
@@ -181,4 +183,4 @@ export function SettingsPanel({
       </SheetContent>
     </Sheet>
   );
-}
+};

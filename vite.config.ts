@@ -21,7 +21,7 @@ const disablePwaInDev: Plugin = {
     });
   },
   transformIndexHtml(html) {
-    return html.replace(/\s*<link\b[^>]*\brel=["']manifest["'][^>]*>\s*/i, "");
+    return html.replace(/\s*<link\b[^>]*\brel=["']manifest["'][^>]*>\s*/iu, "");
   },
 };
 
@@ -79,7 +79,7 @@ export default defineConfig(({ command, mode }) => ({
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
               // SPA fallback for offline deep-links
               navigateFallback: "/index.html",
-              navigateFallbackDenylist: [/^\/__/],
+              navigateFallbackDenylist: [/^\/__/u],
             },
             manifest: {
               name: "UrsSur",

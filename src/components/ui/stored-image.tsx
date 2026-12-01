@@ -7,10 +7,14 @@ type MediaImageProps = Omit<ComponentProps<"img">, "src"> & {
   imageId: MediaId | null | undefined;
 };
 
-export function MediaImage({ imageId, ...props }: MediaImageProps) {
+export const MediaImage = ({
+  imageId,
+  alt = "",
+  ...props
+}: MediaImageProps) => {
   const source = useMediaUrl(imageId);
   if (source === undefined) {
     return null;
   }
-  return <img src={source} {...props} />;
-}
+  return <img src={source} alt={alt} {...props} />;
+};

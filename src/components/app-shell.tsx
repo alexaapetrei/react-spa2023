@@ -1,7 +1,7 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { PanelRightIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent, ReactNode } from "react";
+import type { PointerEvent, ReactNode, TransitionEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -33,8 +33,111 @@ interface MobileSwipe {
   settling: boolean;
 }
 
+interface SwipeStart {
+  pointerId: number;
+  x: number;
+  y: number;
+  side: "left" | "right" | null;
+  closing: boolean;
+  moved: boolean;
+}
+
+const MOBILE_PANEL_REM = 18;
+const SWIPE_THRESHOLD = 12;
+const SETTLE_DELAY = 200;
+const CONTENT_TRANSITION =
+  "transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease, box-shadow 200ms ease";
+const DRAGGING_TRANSITION =
+  "transform 0ms, filter 200ms ease, box-shadow 200ms ease";
+
+const rootFontSizePixels = (): number => {
+  const { fontSize } = getComputedStyle(document.documentElement);
+  return Number(fontSize.replace("px", ""));
+};
+
+const mobilePanelWidth = (): number => rootFontSizePixels() * MOBILE_PANEL_REM;
+
+const mobileSideOf = (
+  leftOpen: boolean,
+  rightOpen: boolean
+): "left" | "right" | undefined => {
+  if (leftOpen) {
+    return "left";
+  }
+  if (rightOpen) {
+    return "right";
+  }
+  return undefined;
+};
+
+const swipeTravel = (
+  dx: number,
+  side: "left" | "right",
+  closing: boolean
+): number => {
+  const base = side === "left" ? dx : -dx;
+  return closing ? -base : base;
+};
+
+const settleProgress = (
+  closing: boolean,
+  crossedMidpoint: boolean,
+  panelWidth: number
+): number => (closing === crossedMidpoint ? 0 : panelWidth);
+
+const contentTransform = (
+  swipe: MobileSwipe | null,
+  leftOpen: boolean,
+  rightOpen: boolean
+): string | undefined => {
+  if (swipe) {
+    return `translateX(${swipe.side === "left" ? "" : "-"}${swipe.progress}px)`;
+  }
+  if (leftOpen) {
+    return `translateX(${MOBILE_PANEL_REM}rem)`;
+  }
+  if (rightOpen) {
+    return `translateX(-${MOBILE_PANEL_REM}rem)`;
+  }
+  return undefined;
+};
+
+const contentTransition = (swipe: MobileSwipe | null): string =>
+  swipe && !swipe.settling ? DRAGGING_TRANSITION : CONTENT_TRANSITION;
+
+const beginSwipe = ({
+  start,
+  dx,
+  activeSide,
+  canSwipeRight,
+  onOpen,
+}: {
+  start: SwipeStart;
+  dx: number;
+  activeSide: "left" | "right" | null;
+  canSwipeRight: boolean;
+  onOpen: (side: "left" | "right") => void;
+}): void => {
+  if (activeSide) {
+    const closing =
+      (activeSide === "left" && dx < 0) || (activeSide === "right" && dx > 0);
+    if (!closing) {
+      return;
+    }
+    start.side = activeSide;
+    start.closing = true;
+    return;
+  }
+  const side = dx > 0 ? "left" : "right";
+  if (side === "right" && !canSwipeRight) {
+    return;
+  }
+  start.side = side;
+  onOpen(side);
+};
+
 /** Allows horizontal swipes across mobile app content to reveal its available rails. */
-function SwipeableAppContent({
+const SwipeableAppContent = ({
   children,
   className,
   enabled,
@@ -54,16 +157,9 @@ function SwipeableAppContent({
   onPreview: (preview: MobileSwipe | null) => void;
   onCancel: (side: "left" | "right") => void;
   onEndpointHaptic: (endpoint: "open" | "closed") => void;
-}) {
+}) => {
   const { isMobile } = useSidebar();
-  const swipeStart = useRef<{
-    pointerId: number;
-    x: number;
-    y: number;
-    side: "left" | "right" | null;
-    closing: boolean;
-    moved: boolean;
-  } | null>(null);
+  const swipeStart = useRef<SwipeStart | null>(null);
   const capturedPointer = useRef<number | null>(null);
   const settleTimer = useRef<number | null>(null);
 
@@ -90,56 +186,34 @@ function SwipeableAppContent({
 
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.hypot(dx, dy) > 12) {
+    if (Math.hypot(dx, dy) > SWIPE_THRESHOLD) {
       start.moved = true;
     }
     if (
       capturedPointer.current === null &&
-      Math.abs(dx) > 12 &&
+      Math.abs(dx) > SWIPE_THRESHOLD &&
       Math.abs(dx) > Math.abs(dy)
     ) {
       event.currentTarget.setPointerCapture(event.pointerId);
       capturedPointer.current = event.pointerId;
-      if (activeSide) {
-        const closing =
-          (activeSide === "left" && dx < 0) ||
-          (activeSide === "right" && dx > 0);
-        if (!closing) {
-          return;
-        }
-        start.side = activeSide;
-        start.closing = true;
-      } else {
-        start.side = dx > 0 ? "left" : "right";
-        if (start.side === "right" && !canSwipeRight) {
-          start.side = null;
-          return;
-        }
-        onOpen(start.side);
-      }
+      beginSwipe({ start, dx, activeSide, canSwipeRight, onOpen });
     }
-    if (capturedPointer.current === event.pointerId && start.side) {
-      const panelWidth =
-        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
-        18;
-      const travel = start.closing
-        ? start.side === "left"
-          ? -dx
-          : dx
-        : start.side === "left"
-          ? dx
-          : -dx;
-      const progress = start.closing
-        ? Math.max(0, Math.min(panelWidth - travel, panelWidth))
-        : Math.max(0, Math.min(travel, panelWidth));
-      onPreview({
-        side: start.side,
-        progress,
-        settling: false,
-      });
-      if (!start.closing && progress >= panelWidth) {
-        onEndpointHaptic("open");
-      }
+    const { side } = start;
+    if (capturedPointer.current !== event.pointerId || !side) {
+      return;
+    }
+    const panelWidth = mobilePanelWidth();
+    const travel = swipeTravel(dx, side, start.closing);
+    const progress = start.closing
+      ? Math.max(0, Math.min(panelWidth - travel, panelWidth))
+      : Math.max(0, Math.min(travel, panelWidth));
+    onPreview({
+      side,
+      progress,
+      settling: false,
+    });
+    if (!start.closing && progress >= panelWidth) {
+      onEndpointHaptic("open");
     }
   };
 
@@ -150,11 +224,15 @@ function SwipeableAppContent({
     if (!start || start.pointerId !== event.pointerId) {
       return;
     }
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) {
+    if (
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+      SWIPE_THRESHOLD
+    ) {
       start.moved = true;
     }
 
-    if (!start.side) {
+    const { side } = start;
+    if (!side) {
       if (activeSide && !start.moved) {
         if (settleTimer.current !== null) {
           window.clearTimeout(settleTimer.current);
@@ -165,22 +243,14 @@ function SwipeableAppContent({
           onPreview(null);
           onEndpointHaptic("closed");
           settleTimer.current = null;
-        }, 200);
+        }, SETTLE_DELAY);
       }
       return;
     }
 
     const dx = event.clientX - start.x;
-    const travel = start.closing
-      ? start.side === "left"
-        ? -dx
-        : dx
-      : start.side === "left"
-        ? dx
-        : -dx;
-    const panelWidth =
-      Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
-      18;
+    const travel = swipeTravel(dx, side, start.closing);
+    const panelWidth = mobilePanelWidth();
     const crossedMidpoint = travel > panelWidth / 2;
     const alreadyFullyExtended = !start.closing && travel >= panelWidth;
 
@@ -188,69 +258,60 @@ function SwipeableAppContent({
       window.clearTimeout(settleTimer.current);
     }
     onPreview({
-      side: start.side,
-      progress: start.closing
-        ? crossedMidpoint
-          ? 0
-          : panelWidth
-        : crossedMidpoint
-          ? panelWidth
-          : 0,
+      side,
+      progress: settleProgress(start.closing, crossedMidpoint, panelWidth),
       settling: !alreadyFullyExtended,
     });
     settleTimer.current = window.setTimeout(() => {
       if (crossedMidpoint && !start.closing) {
-        onPreview({ side: start.side!, progress: panelWidth, settling: false });
+        onPreview({ side, progress: panelWidth, settling: false });
         onEndpointHaptic("open");
       } else if (crossedMidpoint) {
-        onCancel(start.side!);
+        onCancel(side);
         onPreview(null);
         onEndpointHaptic("closed");
+      } else if (start.closing) {
+        onPreview({
+          side,
+          progress: panelWidth,
+          settling: false,
+        });
       } else {
-        if (start.closing) {
-          onPreview({
-            side: start.side!,
-            progress: panelWidth,
-            settling: false,
-          });
-        } else {
-          onCancel(start.side!);
-          onPreview(null);
-          onEndpointHaptic("closed");
-        }
+        onCancel(side);
+        onPreview(null);
+        onEndpointHaptic("closed");
       }
       settleTimer.current = null;
-    }, 200);
+    }, SETTLE_DELAY);
   };
 
   const cancelSwipe = (event: PointerEvent<HTMLDivElement>) => {
     const start = swipeStart.current;
-    if (start?.pointerId === event.pointerId && start.side) {
-      if (settleTimer.current !== null) {
-        window.clearTimeout(settleTimer.current);
-      }
-      const panelWidth =
-        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) *
-        18;
-      onPreview({
-        side: start.side,
-        progress: start.closing ? panelWidth : 0,
-        settling: true,
-      });
-      settleTimer.current = window.setTimeout(() => {
-        if (start.closing) {
-          onPreview({
-            side: start.side!,
-            progress: panelWidth,
-            settling: false,
-          });
-        } else {
-          onCancel(start.side!);
-          settleTimer.current = window.setTimeout(() => onPreview(null), 50);
-        }
-      }, 200);
-    }
     if (start?.pointerId === event.pointerId) {
+      const { side } = start;
+      if (side) {
+        if (settleTimer.current !== null) {
+          window.clearTimeout(settleTimer.current);
+        }
+        const panelWidth = mobilePanelWidth();
+        onPreview({
+          side,
+          progress: start.closing ? panelWidth : 0,
+          settling: true,
+        });
+        settleTimer.current = window.setTimeout(() => {
+          if (start.closing) {
+            onPreview({
+              side,
+              progress: panelWidth,
+              settling: false,
+            });
+          } else {
+            onCancel(side);
+            settleTimer.current = window.setTimeout(() => onPreview(null), 50);
+          }
+        }, SETTLE_DELAY);
+      }
       swipeStart.current = null;
     }
     if (capturedPointer.current === event.pointerId) {
@@ -270,7 +331,7 @@ function SwipeableAppContent({
       {children}
     </div>
   );
-}
+};
 
 /**
  * The shell: left rail for navigation, content in the middle, right rail for
@@ -281,7 +342,7 @@ function SwipeableAppContent({
  * provider. The right rail's provider is controlled from here so the header
  * button can reach it without being inside its tree.
  */
-export function AppShell() {
+export const AppShell = () => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [rightOpen, setRightOpen] = useState(true);
@@ -299,8 +360,7 @@ export function AppShell() {
     }
   };
   const mobileSidebarOpen = leftMobileOpen || rightMobileOpen;
-  const mobileSidebarWidth =
-    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 18;
+  const mobileSidebarWidth = mobilePanelWidth();
   const mobileSidebarFullyExtended =
     mobileSidebarOpen &&
     (!mobileSwipe ||
@@ -341,17 +401,56 @@ export function AppShell() {
     setLeftMobileOpen(open);
     if (open) {
       setRightMobileOpen(false);
-    } else {
-      setMobileSwipe(null);
+      return;
     }
+    setMobileSwipe(null);
   };
   const handleRightMobileChange = (open: boolean) => {
     setRightMobileOpen(open);
     if (open) {
       setLeftMobileOpen(false);
-    } else {
-      setMobileSwipe(null);
+      return;
     }
+    setMobileSwipe(null);
+  };
+
+  const handleContentTransitionEnd = (
+    event: TransitionEvent<HTMLDivElement>
+  ) => {
+    if (event.propertyName !== "transform") {
+      return;
+    }
+    if (mobileSidebarOpen && !mobileSwipe) {
+      vibrateAtEndpoint("open");
+      return;
+    }
+    if (!mobileSidebarOpen) {
+      vibrateAtEndpoint("closed");
+    }
+  };
+
+  const handleToggleRight = () => {
+    if (isMobile) {
+      handleRightMobileChange(!rightMobileOpen);
+      return;
+    }
+    setRightOpen((open) => !open);
+  };
+
+  const handleOpenSide = (side: "left" | "right") => {
+    if (side === "left") {
+      handleLeftMobileChange(true);
+      return;
+    }
+    handleRightMobileChange(true);
+  };
+
+  const handleCancelSide = (side: "left" | "right") => {
+    if (side === "left") {
+      setLeftMobileOpen(false);
+      return;
+    }
+    setRightMobileOpen(false);
   };
 
   const inQuestionContext = useRouterState({
@@ -384,6 +483,14 @@ export function AppShell() {
     },
   });
 
+  const glowEdge =
+    mobileSwipe?.side ?? mobileSideOf(leftMobileOpen, rightMobileOpen);
+  const activeMobileSide =
+    mobileSideOf(leftMobileOpen, rightMobileOpen) ?? null;
+  const contentClassName = inQuestionContext
+    ? "min-w-0 flex-1 md:px-4 md:pt-4"
+    : "min-w-0 flex-1 px-4 py-6";
+
   return (
     <TooltipProvider>
       <SidebarProvider
@@ -394,20 +501,8 @@ export function AppShell() {
         <AppSidebarLeft />
 
         <SidebarInset
-          data-glow-edge={
-            mobileSwipe?.side ??
-            (leftMobileOpen ? "left" : rightMobileOpen ? "right" : undefined)
-          }
-          onTransitionEnd={(event) => {
-            if (event.propertyName !== "transform") {
-              return;
-            }
-            if (mobileSidebarOpen && !mobileSwipe) {
-              vibrateAtEndpoint("open");
-            } else if (!mobileSidebarOpen) {
-              vibrateAtEndpoint("closed");
-            }
-          }}
+          data-glow-edge={glowEdge}
+          onTransitionEnd={handleContentTransitionEnd}
           style={{
             paddingInline:
               "env(safe-area-inset-left) env(safe-area-inset-right)",
@@ -415,18 +510,12 @@ export function AppShell() {
             boxShadow: mobileSidebarMoving
               ? "var(--sidebar-overlay-shadow, 0 0 2rem rgb(0 0 0 / 32%))"
               : "none",
-            transform: mobileSwipe
-              ? `translateX(${mobileSwipe.side === "left" ? "" : "-"}${mobileSwipe.progress}px)`
-              : leftMobileOpen
-                ? "translateX(18rem)"
-                : rightMobileOpen
-                  ? "translateX(-18rem)"
-                  : undefined,
-            transition: mobileSwipe
-              ? mobileSwipe.settling
-                ? "transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease, box-shadow 200ms ease"
-                : "transform 0ms, filter 200ms ease, box-shadow 200ms ease"
-              : "transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease, box-shadow 200ms ease",
+            transform: contentTransform(
+              mobileSwipe,
+              leftMobileOpen,
+              rightMobileOpen
+            ),
+            transition: contentTransition(mobileSwipe),
           }}
         >
           <header className="bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur">
@@ -440,13 +529,7 @@ export function AppShell() {
                 className="ml-auto"
                 aria-label={t("nav.toggleProgress")}
                 title={t("nav.toggleProgress")}
-                onClick={() => {
-                  if (isMobile) {
-                    handleRightMobileChange(!rightMobileOpen);
-                  } else {
-                    setRightOpen((open) => !open);
-                  }
-                }}
+                onClick={handleToggleRight}
               >
                 <PanelRightIcon />
               </Button>
@@ -454,30 +537,14 @@ export function AppShell() {
           </header>
 
           <SwipeableAppContent
-            className={
-              inQuestionContext
-                ? "min-w-0 flex-1 md:px-4 md:pt-4"
-                : "min-w-0 flex-1 px-4 py-6"
-            }
+            className={contentClassName}
             enabled
             canSwipeRight={inQuestionContext}
-            activeSide={
-              leftMobileOpen ? "left" : rightMobileOpen ? "right" : null
-            }
-            onOpen={(side) =>
-              side === "left"
-                ? handleLeftMobileChange(true)
-                : handleRightMobileChange(true)
-            }
+            activeSide={activeMobileSide}
+            onOpen={handleOpenSide}
             onPreview={setMobileSwipe}
             onEndpointHaptic={vibrateAtEndpoint}
-            onCancel={(side) => {
-              if (side === "left") {
-                setLeftMobileOpen(false);
-              } else {
-                setRightMobileOpen(false);
-              }
-            }}
+            onCancel={handleCancelSide}
           >
             <Outlet />
           </SwipeableAppContent>
@@ -497,4 +564,4 @@ export function AppShell() {
       </SidebarProvider>
     </TooltipProvider>
   );
-}
+};

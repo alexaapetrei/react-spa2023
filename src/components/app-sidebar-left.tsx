@@ -49,7 +49,7 @@ import { useTheme } from "./ui/use-theme";
  * link dismisses it as part of the same tap. Otherwise it stays on top of the
  * page you just navigated to.
  */
-export function AppSidebarLeft() {
+export const AppSidebarLeft = () => {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const pathname = useRouterState({
@@ -119,10 +119,9 @@ export function AppSidebarLeft() {
                 </DropdownMenu>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <div
-                  role="group"
+                <fieldset
                   aria-label={t("nav.theme")}
-                  className="bg-muted/70 grid grid-cols-2 gap-1 rounded-xl border p-1 group-data-[collapsible=icon]:grid-cols-1 group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0"
+                  className="bg-muted/70 grid min-w-0 grid-cols-2 gap-1 rounded-xl border p-1 group-data-[collapsible=icon]:grid-cols-1 group-data-[collapsible=icon]:gap-0.5 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0"
                 >
                   <button
                     type="button"
@@ -158,7 +157,7 @@ export function AppSidebarLeft() {
                       {t("nav.dark")}
                     </span>
                   </button>
-                </div>
+                </fieldset>
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarHeader>
@@ -261,4 +260,4 @@ export function AppSidebarLeft() {
       </Dialog.Root>
     </>
   );
-}
+};

@@ -9,7 +9,42 @@ import { clearAllProgress } from "@/lib/db/progress";
 import { Button } from "./ui/button";
 import { Card, CardHeader, CardFooter } from "./ui/card";
 
-export function HomeActions({
+const updateApplication = async () => {
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update()));
+
+      for (const reg of regs) {
+        if (reg.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" }, []);
+        }
+      }
+
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage(
+          {
+            type: "SKIP_WAITING",
+          },
+          []
+        );
+      }
+    }
+
+    if ("caches" in window) {
+      await Promise.all(
+        ["pages-cache", "static-resources", "sqljs-cache"].map((name) =>
+          caches.delete(name)
+        )
+      );
+    }
+  } catch (error) {
+    console.warn("update error:", error);
+  }
+  window.location.reload();
+};
+
+export const HomeActions = ({
   onReset,
   compact = false,
   showUpdate = true,
@@ -17,7 +52,7 @@ export function HomeActions({
   onReset: () => void;
   compact?: boolean;
   showUpdate?: boolean;
-}) {
+}) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -29,39 +64,6 @@ export function HomeActions({
     void navigate({ to: "/" });
   };
 
-  const handleUpdate = async () => {
-    try {
-      if ("serviceWorker" in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.update()));
-
-        regs.forEach((r) => {
-          if (r.waiting) {
-            r.waiting.postMessage({ type: "SKIP_WAITING" });
-          }
-        });
-
-        if (navigator.serviceWorker.controller) {
-          navigator.serviceWorker.controller.postMessage({
-            type: "SKIP_WAITING",
-          });
-        }
-      }
-
-      if ("caches" in window) {
-        await Promise.all(
-          ["pages-cache", "static-resources", "sqljs-cache"].map((name) =>
-            caches.delete(name)
-          )
-        );
-      }
-    } catch (error) {
-      console.warn("update error:", error);
-    } finally {
-      window.location.reload();
-    }
-  };
-
   return (
     <div
       className={`grid gap-2 ${import.meta.env.PROD && showUpdate ? "grid-cols-2" : "grid-cols-1"}`}
@@ -71,7 +73,7 @@ export function HomeActions({
           variant="outline"
           size="sm"
           className="w-full"
-          onClick={handleUpdate}
+          onClick={updateApplication}
         >
           <RotateCcw className="mr-2 h-4 w-4" />
           {t("test.update")}
@@ -127,4 +129,4 @@ export function HomeActions({
       </Dialog.Root>
     </div>
   );
-}
+};

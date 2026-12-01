@@ -44,7 +44,7 @@ const useLeafParams = (): RouteParams =>
  * `staticData.questionContext`, which the shell reads), so "contextual" is
  * structural rather than a conditional inside a shared component.
  */
-export function AppSidebarRight() {
+export const AppSidebarRight = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const progress = useProgress();
@@ -74,7 +74,7 @@ export function AppSidebarRight() {
   });
 
   const stats = categoryStats(progress, categoria, total);
-  const remaining = total == null ? null : Math.max(0, total - stats.answered);
+  const remaining = total === null ? null : Math.max(0, total - stats.answered);
 
   return (
     <Sidebar side="right" collapsible="offcanvas">
@@ -126,7 +126,7 @@ export function AppSidebarRight() {
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">
                   {stats.answered}
-                  {total != null && ` / ${total}`} {t("test.answered")}
+                  {total !== null && ` / ${total}`} {t("test.answered")}
                 </span>
                 <span className="font-semibold tabular-nums">
                   {stats.coverage ?? 0}%
@@ -157,7 +157,7 @@ export function AppSidebarRight() {
             size="sm"
             className="w-full"
             onClick={() => {
-              if (total == null || stats.answered < total) {
+              if (total === null || stats.answered < total) {
                 setRetakeInfoOpen(true);
                 return;
               }
@@ -199,4 +199,4 @@ export function AppSidebarRight() {
       </Dialog.Root>
     </Sidebar>
   );
-}
+};

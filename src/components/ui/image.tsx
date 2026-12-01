@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 
@@ -9,33 +9,25 @@ interface ImageProps {
   containerClassName?: string;
 }
 
-function useBlobSource(blob: Blob | undefined): string | undefined {
-  const [source, setSource] = useState<string>();
+const Image = ({ src, alt, className, containerClassName }: ImageProps) => {
+  const [loaded, setLoaded] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    if (blob === undefined) {
-      setSource(undefined);
+    const element = imageRef.current;
+    if (element === null) {
       return;
     }
-    const url = URL.createObjectURL(blob);
-    setSource(url);
+    if (typeof src === "string") {
+      element.src = src;
+      return;
+    }
+    const url = URL.createObjectURL(src);
+    element.src = url;
     return () => {
       URL.revokeObjectURL(url);
     };
-  }, [blob]);
-
-  return source;
-}
-
-export default function Image({
-  src,
-  alt,
-  className,
-  containerClassName,
-}: ImageProps) {
-  const [loaded, setLoaded] = useState(false);
-  const blobSource = useBlobSource(typeof src === "string" ? undefined : src);
-  const resolvedSource = typeof src === "string" ? src : blobSource;
+  }, [src]);
 
   return (
     <div className={cn("relative", containerClassName)}>
@@ -43,7 +35,7 @@ export default function Image({
         <div className="bg-muted absolute inset-0 animate-pulse rounded-lg" />
       )}
       <img
-        src={resolvedSource}
+        ref={imageRef}
         alt={alt}
         className={cn(
           "max-w-full rounded-lg shadow-md transition-opacity duration-300",
@@ -54,4 +46,6 @@ export default function Image({
       />
     </div>
   );
-}
+};
+
+export default Image;
