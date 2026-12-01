@@ -168,13 +168,20 @@ Every store module gets a test that runs against fake IndexedDB. Tests import fr
 `vite-plus/test`, and the `test` block lives in `vite.config.ts`. No Playwright during iteration
 (per repo policy).
 
+### 11. Cross-tab consistency
+
+Each tab owns an in-memory store, but the persister writes whole content. A `MergeableStore` plus
+`setMergeableContent` turns the write into a merge, and `cross-tab.ts` makes the other tab reload
+when this one saves. Switch the user store only; the corpus never changes after seeding.
+
 ## Frozen contract notes
 
 The store spine landed in `src/lib/db/` and is the only surface later tasks import:
 
-- Plain `Store`, not `MergeableStore`. The IndexedDB persister snapshots whole content and
-  a mergeable store merges nothing without a synchronizer; two tabs would still be last-write-wins.
-  Multi-tab handling is an explicit integration task (locks or reload), not a false sense of merging.
+- Corpus is a plain `Store` (write-once). The user store is a `MergeableStore`: the IndexedDB
+  persister detects it and merges content by HLC, so two tabs converge instead of overwriting.
+  Tabs announce saves over `BroadcastChannel` and reload on message, visibility and `pageshow`.
+  Remote merges are guarded so they never rebroadcast.
 - `ready` is a **function** that returns a promise, so it can restart after `dispose()`.
   Boot gate must `await ready()`.
 - TinyBase **drops invalid cells instead of rejecting rows** (`setRow` never throws). Every writer
