@@ -13,9 +13,10 @@ import {
 } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
+import { normalizeSearchText } from "./corpus/search-text.ts";
 import { userStore } from "./store.ts";
-import { LANGUAGES } from "./types.ts";
-import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
+import { LANGUAGES, isLanguage } from "./types.ts";
+import type { CustomQuestionDraft, Language, MediaId, SearchResult, Verdict } from "./types.ts";
 
 export { toQuizQuestion } from "./custom-question-codec.ts";
 export type { StoredCustomQuestion } from "./custom-question-codec.ts";
@@ -29,6 +30,29 @@ const newQuestionId = (categoria: string, createdAt: number, index: number): str
 
 const rekeyedQuestionId = (categoria: string, at: number): string =>
   `${categoria}-custom-${at.toString(36)}-${randomSuffix()}`;
+
+const explicitId = (draft: CustomQuestionDraft): string | undefined =>
+  typeof draft.id === "string" && draft.id.length > 0 ? draft.id : undefined;
+
+const explicitCreatedAt = (value: number | undefined): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const assertNoIdConflicts = (drafts: readonly CustomQuestionDraft[], store: Store): void => {
+  const claimed = new Set<string>();
+  for (const draft of drafts) {
+    const id = explicitId(draft);
+    if (id === undefined) {
+      continue;
+    }
+    if (claimed.has(id)) {
+      throw new Error(`The question id "${id}" is used more than once in this batch.`);
+    }
+    if (store.hasRow("customQuestions", id)) {
+      throw new Error(`A question with the id "${id}" already exists.`);
+    }
+    claimed.add(id);
+  }
+};
 
 const resolveMedia = async (
   drafts: readonly CustomQuestionDraft[],
@@ -137,6 +161,82 @@ export const useCustomQuestions = (store: Store = userStore()): readonly StoredC
   return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
 };
 
+const resolveSearchLanguage = (lang?: Language): Language => {
+  if (lang !== undefined) {
+    return lang;
+  }
+  const stored = userStore().getValue("lang");
+  return isLanguage(stored) ? stored : "ro";
+};
+
+const matchPosition = (text: string, query: string, terms: readonly string[]): number => {
+  const direct = text.indexOf(query);
+  if (direct >= 0) {
+    return direct;
+  }
+  let first = -1;
+  for (const term of terms) {
+    const index = text.indexOf(term);
+    if (index < 0) {
+      return -1;
+    }
+    if (first < 0 || index < first) {
+      first = index;
+    }
+  }
+  return first;
+};
+
+export const searchCustom = (query: string, lang?: Language, limit = 50): SearchResult[] => {
+  const normalizedQuery = normalizeSearchText(query);
+  if (normalizedQuery.length === 0) {
+    return [];
+  }
+  const cap = Number.isFinite(limit) ? Math.floor(limit) : 0;
+  if (cap <= 0) {
+    return [];
+  }
+  const activeLang = resolveSearchLanguage(lang);
+  const terms = normalizedQuery.split(" ");
+  const store = userStore();
+  const ranked: SearchResult[] = [];
+
+  for (const rowId of store.getRowIds("customContent")) {
+    const decoded = contentFromRow(rowId, store.getRow("customContent", rowId));
+    if (decoded === undefined || decoded.lang !== activeLang) {
+      continue;
+    }
+    const search = store.getCell("customContent", rowId, "search");
+    if (typeof search !== "string") {
+      continue;
+    }
+    const position = matchPosition(search, normalizedQuery, terms);
+    if (position < 0) {
+      continue;
+    }
+    const categoria = store.getCell("customQuestions", decoded.questionId, "categoria");
+    if (typeof categoria !== "string") {
+      continue;
+    }
+    ranked.push({
+      id: decoded.questionId,
+      categoria,
+      text: decoded.content.q.text,
+      lang: activeLang,
+      source: "custom",
+      position,
+    });
+  }
+
+  return ranked
+    .sort((left, right) =>
+      left.position !== right.position
+        ? left.position - right.position
+        : left.id.localeCompare(right.id),
+    )
+    .slice(0, cap);
+};
+
 const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
   store.setRow("customQuestions", question.id, questionRow(question));
   for (const lang of LANGUAGES) {
@@ -195,17 +295,19 @@ export const addCustomQuestions = async (
   for (const draft of drafts) {
     validateDraft(draft);
   }
+  assertNoIdConflicts(drafts, store);
   const mediaIds = await resolveMedia(drafts);
-  const createdAt = Date.now();
-  const questions = drafts.map((draft, index) =>
-    storedFromDraft({
-      id: newQuestionId(draft.categoria, createdAt, index),
+  const now = Date.now();
+  const questions = drafts.map((draft, index) => {
+    const createdAt = explicitCreatedAt(draft.createdAt) ?? now;
+    return storedFromDraft({
+      id: explicitId(draft) ?? newQuestionId(draft.categoria, createdAt, index),
       draft,
       createdAt,
       updatedAt: createdAt,
       mediaIds,
-    }),
-  );
+    });
+  });
   if (questions.length === 0) {
     return questions;
   }

@@ -8,15 +8,17 @@ import {
   addCustomQuestions,
   customQuestionsSnapshot,
   removeCustomQuestion,
+  searchCustom,
   updateCustomQuestion,
   useCustomQuestions,
 } from "./custom-questions.ts";
 import type { StoredCustomQuestion } from "./custom-questions.ts";
+import { normalizeSearchText } from "./corpus/search-text.ts";
 import { customContentRowId } from "./keys.ts";
 import { hasMedia, mediaStore } from "./media.ts";
 import { createStorePersistence } from "./persist.ts";
 import { recordAnswer } from "./progress.ts";
-import { createUserStore } from "./store.ts";
+import { createUserStore, userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 
@@ -47,6 +49,9 @@ const quizText = (question: StoredCustomQuestion, lang: "ro" | "en" | "de" | "hu
 
 beforeEach(async () => {
   await mediaStore.sweep([]);
+  const global = userStore();
+  global.delTable("customQuestions");
+  global.delTable("customContent");
 });
 
 afterEach(() => {
@@ -128,6 +133,102 @@ describe("custom questions", () => {
     expect(new Set(created.map((question) => question.id)).size).toBe(3);
     expect(created.map((question) => question.categoria)).toEqual(["a", "a", "b"]);
     expect(customQuestionsSnapshot(store)).toHaveLength(3);
+  });
+
+  it("persists an explicit id and createdAt", async () => {
+    const store = createUserStore();
+    const created = await addCustomQuestion(
+      baseDraft({ id: "a-custom-pinned", createdAt: 1_700_000_000_000 }),
+      store,
+    );
+
+    expect(created).toMatchObject({
+      id: "a-custom-pinned",
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+    });
+    expect(store.getRow("customQuestions", "a-custom-pinned")).toMatchObject({
+      categoria: "a",
+      correct: "a",
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+    });
+    for (const lang of LANGUAGES) {
+      expect(store.hasRow("customContent", customContentRowId("a-custom-pinned", lang))).toBe(true);
+    }
+    expect(customQuestionsSnapshot(store)[0]).toEqual(created);
+  });
+
+  it("keeps an explicit id across a store reopen", async () => {
+    const dbName = `urssur-custom-questions-pinned-${Math.random().toString(36).slice(2)}`;
+    const store = createUserStore();
+    const persistence = createStorePersistence(store, dbName);
+    await persistence.ready;
+
+    await addCustomQuestion(
+      baseDraft({ id: "a-custom-kept", createdAt: 1_650_000_000_000 }),
+      store,
+    );
+    await persistence.destroy();
+
+    const reopened = createUserStore();
+    const second = createStorePersistence(reopened, dbName);
+    await second.ready;
+
+    expect(customQuestionsSnapshot(reopened)[0]).toMatchObject({
+      id: "a-custom-kept",
+      categoria: "a",
+      createdAt: 1_650_000_000_000,
+    });
+    expect(reopened.hasRow("customContent", customContentRowId("a-custom-kept", "ro"))).toBe(true);
+
+    await second.destroy();
+  });
+
+  it("rejects a batch whose explicit id already exists", async () => {
+    const store = createUserStore();
+    const existing = await addCustomQuestion(baseDraft(), store);
+    const before = customQuestionsSnapshot(store);
+    const beforeContent = store.getTable("customContent");
+
+    await expect(
+      addCustomQuestions(
+        [
+          baseDraft({ categoria: "b", id: "b-custom-new" }),
+          baseDraft({ categoria: "c", id: existing.id }),
+        ],
+        store,
+      ),
+    ).rejects.toThrow(/already exists/);
+
+    expect(customQuestionsSnapshot(store)).toEqual(before);
+    expect(store.getRowCount("customContent")).toBe(LANGUAGES.length);
+    expect(store.getTable("customContent")).toEqual(beforeContent);
+    expect(store.hasRow("customQuestions", "b-custom-new")).toBe(false);
+
+    await expect(
+      addCustomQuestions(
+        [baseDraft({ id: "a-custom-duplicate" }), baseDraft({ id: "a-custom-duplicate" })],
+        store,
+      ),
+    ).rejects.toThrow(/more than once/);
+    expect(customQuestionsSnapshot(store)).toEqual(before);
+  });
+
+  it("generates ids when drafts omit or blank their id", async () => {
+    const store = createUserStore();
+    const created = await addCustomQuestion(baseDraft(), store);
+    const blank = await addCustomQuestion(baseDraft({ id: "" }), store);
+    const stamped = await addCustomQuestion(
+      baseDraft({ id: "", createdAt: 1_600_000_000_000 }),
+      store,
+    );
+
+    expect(created.id).toMatch(/^a-custom-[0-9a-z]+-0-[0-9a-z]+$/);
+    expect(blank.id).toMatch(/^a-custom-[0-9a-z]+-0-[0-9a-z]+$/);
+    expect(blank.id).not.toBe("a-custom-");
+    expect(stamped.createdAt).toBe(1_600_000_000_000);
+    expect(stamped.id).toMatch(/^a-custom-[0-9a-z]+-0-[0-9a-z]+$/);
   });
 
   it("re-keys the id and progress rows when an edit changes the category", async () => {
@@ -323,5 +424,97 @@ describe("useCustomQuestions", () => {
     expect(updated).toHaveLength(2);
 
     act(() => root.unmount());
+  });
+});
+
+describe("searchCustom", () => {
+  const seedTranslated = async (): Promise<StoredCustomQuestion> => {
+    userStore().setValue("lang", "ro");
+    return addCustomQuestion(
+      {
+        categoria: "a",
+        correct: ["a"],
+        q: { text: { ro: "Întrebare despre animale", en: "Question about animals" } },
+        ans: {
+          a: { text: { ro: "Răspuns", en: "Answer" } },
+          b: { text: { ro: "Alt răspuns", en: "Another answer" } },
+        },
+      },
+      userStore(),
+    );
+  };
+
+  it("matches content rows in the active language only", async () => {
+    const created = await seedTranslated();
+
+    expect(searchCustom("animale")).toEqual([
+      {
+        id: created.id,
+        categoria: "a",
+        text: "Întrebare despre animale",
+        lang: "ro",
+        source: "custom",
+        position: expect.any(Number),
+      },
+    ]);
+    expect(searchCustom("animale", "en")).toEqual([]);
+    expect(searchCustom("animals", "en")).toEqual([
+      {
+        id: created.id,
+        categoria: "a",
+        text: "Question about animals",
+        lang: "en",
+        source: "custom",
+        position: expect.any(Number),
+      },
+    ]);
+  });
+
+  it("folds diacritics on both the query and the stored search text", async () => {
+    const created = await seedTranslated();
+
+    expect(searchCustom("intrebare").map((result) => result.id)).toEqual([created.id]);
+    expect(searchCustom("ÎNTREBARE").map((result) => result.id)).toEqual([created.id]);
+    expect(searchCustom("raspuns").map((result) => result.id)).toEqual([created.id]);
+  });
+
+  it("returns nothing for empty or whitespace-only queries", () => {
+    expect(searchCustom("")).toEqual([]);
+    expect(searchCustom("   ")).toEqual([]);
+  });
+
+  it("caps results at the limit", async () => {
+    userStore().setValue("lang", "ro");
+    await addCustomQuestions(
+      [
+        baseDraft({ q: { text: { ro: "Animal unu" } } }),
+        baseDraft({ q: { text: { ro: "Animal doi" } } }),
+        baseDraft({ q: { text: { ro: "Animal trei" } } }),
+      ],
+      userStore(),
+    );
+
+    expect(searchCustom("animal", "ro")).toHaveLength(3);
+    expect(searchCustom("animal", "ro", 2)).toHaveLength(2);
+    expect(searchCustom("animal", "ro", 0)).toEqual([]);
+    expect(searchCustom("animal", "ro", -5)).toEqual([]);
+  });
+
+  it("skips content rows whose question metadata is gone", async () => {
+    userStore().setValue("lang", "ro");
+    const created = await addCustomQuestion(
+      baseDraft({ q: { text: { ro: "Animal real" } } }),
+      userStore(),
+    );
+    userStore().setRow("customContent", customContentRowId("ghost", "ro"), {
+      questionId: "ghost",
+      lang: "ro",
+      text: "Animal fantomă",
+      answers: {},
+      search: normalizeSearchText("Animal fantomă"),
+      imageId: null,
+    });
+
+    expect(searchCustom("animal", "ro").map((result) => result.id)).toEqual([created.id]);
   });
 });
