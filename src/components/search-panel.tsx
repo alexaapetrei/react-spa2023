@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { groupByCategoria, useSearch } from "@/hooks/use-search";
+import { questionNumber } from "@/lib/quiz-data";
 import { categoryLabel } from "@/lib/categories";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { isLanguage } from "@/lib/db/types";
@@ -147,9 +148,11 @@ export function SearchPanel() {
                   {group.results.map((result) => (
                     <li key={`${result.source}:${result.id}`}>
                       <Link
-                        to="/categoria/$categoria"
-                        params={{ categoria: result.categoria }}
-                        search={{ q: result.text }}
+                        to="/categoria/$categoria/$nr"
+                        params={{
+                          categoria: result.categoria,
+                          nr: String(questionNumber(result)),
+                        }}
                         preload={false}
                         className={cn(
                           "flex min-h-11 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm leading-snug transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",

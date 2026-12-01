@@ -1,6 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "../../lib/utils";
-import { useStoredImage } from "@/hooks/use-stored-image";
 
 type ImageProps = {
   src: string | Blob;
@@ -9,9 +8,28 @@ type ImageProps = {
   containerClassName?: string;
 };
 
+function useBlobSource(blob: Blob | undefined): string | undefined {
+  const [source, setSource] = useState<string>();
+
+  useEffect(() => {
+    if (blob === undefined) {
+      setSource(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setSource(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [blob]);
+
+  return source;
+}
+
 export default function Image({ src, alt, className, containerClassName }: ImageProps) {
   const [loaded, setLoaded] = useState(false);
-  const resolvedSource = useStoredImage(src);
+  const blobSource = useBlobSource(typeof src === "string" ? undefined : src);
+  const resolvedSource = typeof src === "string" ? src : blobSource;
 
   return (
     <div className={cn("relative", containerClassName)}>

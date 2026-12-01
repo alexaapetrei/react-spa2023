@@ -5,7 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "./ui/button";
 import { Card, CardHeader, CardFooter } from "./ui/card";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { clearAllProgress } from "@/lib/progress-store";
+import { clearAllProgress } from "@/lib/db/progress";
 
 export function HomeActions({
   onReset,

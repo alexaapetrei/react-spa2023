@@ -1,10 +1,13 @@
 import type { ComponentProps } from "react";
-import { useStoredImage } from "@/hooks/use-stored-image";
+import { useMediaUrl } from "@/hooks/use-media-url";
+import type { MediaId } from "@/lib/db/types";
 
-type StoredImageProps = Omit<ComponentProps<"img">, "src"> & { src: string | Blob };
+type MediaImageProps = Omit<ComponentProps<"img">, "src"> & {
+  imageId: MediaId | null | undefined;
+};
 
-export function StoredImage({ src, ...props }: StoredImageProps) {
-  const resolvedSource = useStoredImage(src);
-  if (!resolvedSource) return null;
-  return <img src={resolvedSource} {...props} />;
+export function MediaImage({ imageId, ...props }: MediaImageProps) {
+  const source = useMediaUrl(imageId);
+  if (source === undefined) return null;
+  return <img src={source} {...props} />;
 }

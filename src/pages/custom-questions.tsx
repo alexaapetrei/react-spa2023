@@ -1,10 +1,10 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Download, FolderUp, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import Image from "@/components/ui/image";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -15,50 +15,50 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { StoredImage } from "@/components/ui/stored-image";
+import { MediaImage } from "@/components/ui/stored-image";
 import { Textarea } from "@/components/ui/textarea";
 import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
 import {
   addCustomQuestion,
   addCustomQuestions,
-  CONTENT_LANGUAGES,
-  correctAnswerKeys,
   removeCustomQuestion,
   updateCustomQuestion,
   useCustomQuestions,
-  type ContentLanguage,
-  type CustomQuestion,
-  type LocalizedContent,
-  type NewCustomQuestion,
-} from "@/lib/custom-questions-store";
+  type StoredCustomQuestion,
+} from "@/lib/db/custom-questions";
+import { getMedia } from "@/lib/db/media";
+import { LANGUAGES } from "@/lib/db/types";
+import type { CustomQuestionContent, CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
+import { buildQuestionSetZip, parseQuestionSetZip } from "@/lib/db/zip";
 
 const MAX_ANSWERS = 20;
 const MAX_IMAGE_WIDTH = 1024;
 const keyAt = (index: number) => String.fromCharCode(97 + index);
-const emptyContent = (): LocalizedContent => ({ text: {} });
+const correctKeys = (value: string) => value.replaceAll(",", "").split("").filter(Boolean);
+const emptyContent = (): CustomQuestionContent => ({ text: {} });
 const emptyForm = (): {
   categoria: string;
-  q: LocalizedContent;
-  qImage?: Blob;
-  answers: LocalizedContent[];
+  q: CustomQuestionContent;
+  answers: CustomQuestionContent[];
   correct: string[];
 } => ({
   categoria: CATEGORY_IDS[0] ?? "a",
   q: emptyContent(),
-  qImage: undefined,
   answers: [emptyContent(), emptyContent()],
   correct: [] as string[],
 });
-const languageNames: Record<ContentLanguage, string> = {
+const languageNames: Record<Language, string> = {
   ro: "Română",
   en: "English",
   de: "Deutsch",
   hu: "Magyar",
 };
 
+type StoredContent = NonNullable<StoredCustomQuestion["content"][Language]>;
+type StoredAnswer = StoredContent["q"];
+
 async function optimizeImage(file: File): Promise<Blob> {
   if (typeof createImageBitmap !== "function") return file;
-  // Preserve animated images and vectors; raster conversion would flatten or rasterize them.
   if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
 
   let bitmap: ImageBitmap;
@@ -107,6 +107,83 @@ async function readImage(
   }
 }
 
+async function storedImage(imageId: MediaId): Promise<Blob | undefined> {
+  try {
+    return await getMedia(imageId);
+  } catch {
+    return undefined;
+  }
+}
+
+function answerKeysOf(question: StoredCustomQuestion): string[] {
+  const keys = new Set<string>();
+  for (const language of LANGUAGES) {
+    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
+      keys.add(key);
+    }
+  }
+  return [...keys];
+}
+
+function imageIdOf(
+  question: StoredCustomQuestion,
+  pick: (content: StoredContent) => StoredAnswer | undefined,
+): MediaId | undefined {
+  for (const language of LANGUAGES) {
+    const content = question.content[language];
+    if (content === undefined) continue;
+    const imageId = pick(content)?.imageId;
+    if (imageId !== undefined) return imageId;
+  }
+  return undefined;
+}
+
+function localizedText(
+  question: StoredCustomQuestion,
+  language: Language,
+  pick: (content: StoredContent) => string,
+): string {
+  const order: Language[] = [language, "ro", ...LANGUAGES];
+  for (const code of order) {
+    const content = question.content[code];
+    if (content === undefined) continue;
+    const value = pick(content);
+    if (value) return value;
+  }
+  return "";
+}
+
+async function contentFromStored(
+  question: StoredCustomQuestion,
+  pick: (content: StoredContent) => StoredAnswer | undefined,
+): Promise<CustomQuestionContent> {
+  const text: Partial<Record<Language, string>> = {};
+  let imageId: MediaId | undefined;
+  for (const language of LANGUAGES) {
+    const content = question.content[language];
+    if (content === undefined) continue;
+    const item = pick(content);
+    if (item === undefined) continue;
+    text[language] = item.text;
+    imageId ??= item.imageId;
+  }
+  const image = imageId === undefined ? undefined : await storedImage(imageId);
+  return image === undefined ? { text } : { text, image };
+}
+
+async function draftFromStored(question: StoredCustomQuestion): Promise<CustomQuestionDraft> {
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const key of answerKeysOf(question)) {
+    ans[key] = await contentFromStored(question, (content) => content.ans[key]);
+  }
+  return {
+    categoria: question.categoria,
+    correct: correctKeys(question.v),
+    q: await contentFromStored(question, (content) => content.q),
+    ans,
+  };
+}
+
 function ImageField({
   image,
   onChange,
@@ -142,10 +219,10 @@ function ImageField({
         </label>
         {image && (
           <>
-            <StoredImage
+            <Image
               src={image}
               alt=""
-              className="h-12 max-w-24 rounded border border-border bg-muted/40 object-contain"
+              className="h-12 max-w-24 rounded border border-border bg-muted/40 object-contain shadow-none"
             />
             <Button
               type="button"
@@ -174,7 +251,7 @@ export function CustomQuestions() {
   const { t } = useTranslation();
   const questions = useCustomQuestions();
   const [form, setForm] = useState(emptyForm);
-  const [lang, setLang] = useState<ContentLanguage>("ro");
+  const [lang, setLang] = useState<Language>("ro");
   const [savedId, setSavedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -212,12 +289,10 @@ export function CustomQuestions() {
     event.preventDefault();
     const populated = form.answers
       .map((answer, index) => ({ answer, key: keyAt(index) }))
-      .filter(
-        ({ answer }) => CONTENT_LANGUAGES.some((code) => answer.text[code]?.trim()) || answer.image,
-      );
+      .filter(({ answer }) => LANGUAGES.some((code) => answer.text[code]?.trim()) || answer.image);
     if (
       !form.categoria ||
-      (!CONTENT_LANGUAGES.some((code) => form.q.text[code]?.trim()) && !form.qImage)
+      (!LANGUAGES.some((code) => form.q.text[code]?.trim()) && !form.q.image)
     ) {
       setError(t("custom.errors.question"));
       return;
@@ -231,16 +306,15 @@ export function CustomQuestions() {
       setError(t("custom.errors.correct"));
       return;
     }
-    const ans = Object.fromEntries(populated.map(({ answer, key }) => [key, answer]));
-    const input = {
+    const draft: CustomQuestionDraft = {
       categoria: form.categoria,
-      q: { ...form.q, image: form.qImage || undefined },
-      ans,
+      q: form.q,
+      ans: Object.fromEntries(populated.map(({ answer, key }) => [key, answer])),
       correct,
     };
     try {
-      if (editingId) await updateCustomQuestion(editingId, input);
-      else await addCustomQuestion(input);
+      if (editingId) await updateCustomQuestion(editingId, draft);
+      else await addCustomQuestion(draft);
     } catch {
       setError(t("custom.errors.storage"));
       return;
@@ -251,21 +325,18 @@ export function CustomQuestions() {
     setSavedId(Date.now().toString());
   };
 
-  const editQuestion = (question: CustomQuestion) => {
+  const editQuestion = async (question: StoredCustomQuestion) => {
     setEditingId(question.id);
-    setForm({
-      categoria: question.categoria,
-      q: { text: question.q.text },
-      qImage: question.q.image,
-      answers: Object.entries(question.ans).map(([, answer]) => ({
-        text: { ...answer.text },
-        image: answer.image,
-      })),
-      correct: correctAnswerKeys(question.v),
-    });
     setError("");
     setImportMessage("");
     setSavedId(null);
+    const draft = await draftFromStored(question);
+    setForm({
+      categoria: draft.categoria,
+      q: draft.q,
+      answers: Object.entries(draft.ans).map(([, answer]) => answer),
+      correct: draft.correct,
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -276,36 +347,9 @@ export function CustomQuestions() {
   };
 
   const exportSet = async () => {
-    const images: Record<string, Uint8Array> = {};
-    const exported = await Promise.all(
-      questions.map(async (question, questionIndex) => {
-        const q = await exportContent(question.q, `images/question-${questionIndex + 1}`, images);
-        const ans = Object.fromEntries(
-          await Promise.all(
-            Object.entries(question.ans).map(async ([key, value]) => [
-              key,
-              await exportContent(
-                value,
-                `images/question-${questionIndex + 1}-answer-${key}`,
-                images,
-              ),
-            ]),
-          ),
-        );
-        return { ...question, q, ans };
-      }),
-    );
-    const archive = zipSync({
-      "set.json": strToU8(
-        JSON.stringify(
-          { format: "first-principles-question-set", version: 1, questions: exported },
-          null,
-          2,
-        ),
-      ),
-      ...images,
-    });
-    const url = URL.createObjectURL(new Blob([archive], { type: "application/zip" }));
+    const drafts = await Promise.all(questions.map(draftFromStored));
+    const archive = await buildQuestionSetZip(drafts);
+    const url = URL.createObjectURL(archive);
     const link = document.createElement("a");
     link.href = url;
     link.download = "question-set.zip";
@@ -321,9 +365,18 @@ export function CustomQuestions() {
     setError("");
     setImportMessage("");
     try {
-      const imported = parseQuestionSet(new Uint8Array(await file.arrayBuffer()));
-      await addCustomQuestions(imported);
-      setImportMessage(t("custom.imported", { count: imported.length }));
+      const { drafts } = parseQuestionSetZip(new Uint8Array(await file.arrayBuffer()));
+      if (
+        drafts.some(
+          (draft) =>
+            !CATEGORY_IDS.includes(draft.categoria) ||
+            Object.keys(draft.ans).some((key) => !/^[a-t]$/.test(key)),
+        )
+      ) {
+        throw new Error("Invalid question set");
+      }
+      await addCustomQuestions(drafts);
+      setImportMessage(t("custom.imported", { count: drafts.length }));
     } catch {
       setError(t("custom.importError"));
     } finally {
@@ -408,12 +461,14 @@ export function CustomQuestions() {
                   rows={3}
                 />
                 <ImageField
-                  image={form.qImage}
+                  image={form.q.image}
                   label={t("custom.addImage")}
                   errorLabel={t("custom.errors.image")}
                   processingLabel={t("custom.processingImage")}
                   removeImageLabel={t("custom.removeImage")}
-                  onChange={(qImage) => setForm((current) => ({ ...current, qImage }))}
+                  onChange={(image) =>
+                    setForm((current) => ({ ...current, q: { ...current.q, image } }))
+                  }
                 />
               </div>
               <div className="space-y-2">
@@ -552,7 +607,9 @@ export function CustomQuestions() {
                     {index > 0 && <Separator className="mb-3" />}
                     <SavedQuestion
                       question={question}
-                      onEdit={() => editQuestion(question)}
+                      onEdit={() => {
+                        void editQuestion(question);
+                      }}
                       onDelete={() => {
                         void removeCustomQuestion(question.id).catch(() =>
                           setError(t("custom.errors.storage")),
@@ -570,16 +627,10 @@ export function CustomQuestions() {
   );
 }
 
-function LanguageTabs({
-  lang,
-  setLang,
-}: {
-  lang: ContentLanguage;
-  setLang: (lang: ContentLanguage) => void;
-}) {
+function LanguageTabs({ lang, setLang }: { lang: Language; setLang: (lang: Language) => void }) {
   return (
     <div className="flex flex-wrap gap-1" role="tablist" aria-label="Content language">
-      {CONTENT_LANGUAGES.map((code) => (
+      {LANGUAGES.map((code) => (
         <Button
           key={code}
           type="button"
@@ -596,149 +647,22 @@ function LanguageTabs({
   );
 }
 
-async function exportContent(
-  content: LocalizedContent,
-  path: string,
-  images: Record<string, Uint8Array>,
-): Promise<{ text: LocalizedContent["text"]; image?: string }> {
-  const result: { text: LocalizedContent["text"]; image?: string } = { text: content.text };
-  if (content.image) {
-    const mime = content.image.type || "image/jpeg";
-    const extension =
-      (
-        {
-          "image/jpeg": "jpg",
-          "image/png": "png",
-          "image/webp": "webp",
-          "image/gif": "gif",
-          "image/svg+xml": "svg",
-          "image/avif": "avif",
-        } as Record<string, string>
-      )[mime] ?? "jpg";
-    const filename = `${path}.${extension}`;
-    images[filename] = new Uint8Array(await content.image.arrayBuffer());
-    result.image = filename;
-  }
-  return result;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-function imageDataBlob(path: unknown, files: Record<string, Uint8Array>): Blob | undefined {
-  if (path === undefined) return undefined;
-  if (
-    typeof path !== "string" ||
-    !path.startsWith("images/") ||
-    path.includes("..") ||
-    path.includes("\\")
-  ) {
-    throw new Error("Invalid image path");
-  }
-  const bytes = files[path];
-  if (!bytes) throw new Error("Missing image file");
-  const extension = path.split(".").pop()?.toLowerCase();
-  const mime = (
-    {
-      jpg: "image/jpeg",
-      jpeg: "image/jpeg",
-      png: "image/png",
-      webp: "image/webp",
-      gif: "image/gif",
-      svg: "image/svg+xml",
-      avif: "image/avif",
-    } as Record<string, string>
-  )[extension ?? ""];
-  if (!mime) throw new Error("Unsupported image format");
-  return new Blob([bytes.slice().buffer], { type: mime });
-}
-
-function parseLocalizedContent(
-  value: unknown,
-  files: Record<string, Uint8Array>,
-): LocalizedContent {
-  if (!isRecord(value) || !isRecord(value.text)) throw new Error("Invalid content");
-  const text: Partial<Record<ContentLanguage, string>> = {};
-  for (const [language, translation] of Object.entries(value.text)) {
-    if (
-      !(CONTENT_LANGUAGES as readonly string[]).includes(language) ||
-      typeof translation !== "string"
-    ) {
-      throw new Error("Invalid translation");
-    }
-    text[language as ContentLanguage] = translation;
-  }
-  const image = imageDataBlob(value.image, files);
-  if (!image && !Object.values(text).some((translation) => translation.trim()))
-    throw new Error("Empty content");
-  return { text, image };
-}
-
-function parseQuestionSet(bytes: Uint8Array): NewCustomQuestion[] {
-  if (bytes.length > 100 * 1024 * 1024) throw new Error("Question set is too large");
-  const files = unzipSync(bytes);
-  const setFile = files["set.json"];
-  if (!setFile) throw new Error("Missing set.json");
-  const document: unknown = JSON.parse(strFromU8(setFile));
-  if (
-    !isRecord(document) ||
-    document.format !== "first-principles-question-set" ||
-    document.version !== 1 ||
-    !Array.isArray(document.questions) ||
-    document.questions.length === 0
-  ) {
-    throw new Error("Unsupported question set");
-  }
-  return document.questions.map((value): NewCustomQuestion => {
-    if (
-      !isRecord(value) ||
-      typeof value.categoria !== "string" ||
-      !CATEGORY_IDS.includes(value.categoria)
-    )
-      throw new Error("Invalid category");
-    if (!isRecord(value.ans) || typeof value.v !== "string") throw new Error("Invalid answers");
-    const answerEntries = Object.entries(value.ans);
-    if (
-      answerEntries.length < 2 ||
-      answerEntries.length > MAX_ANSWERS ||
-      answerEntries.some(([key]) => !/^[a-t]$/.test(key))
-    ) {
-      throw new Error("Invalid answer count");
-    }
-    const correct = correctAnswerKeys(value.v);
-    if (
-      !correct.length ||
-      new Set(correct).size !== correct.length ||
-      correct.some((key) => !Object.prototype.hasOwnProperty.call(value.ans, key))
-    )
-      throw new Error("Invalid correct answers");
-    const q = parseLocalizedContent(value.q, files);
-    const ans = Object.fromEntries(
-      answerEntries.map(([key, content]) => [key, parseLocalizedContent(content, files)]),
-    );
-    return { categoria: value.categoria, q, ans, correct };
-  });
-}
-
 function SavedQuestion({
   question,
   onEdit,
   onDelete,
 }: {
-  question: CustomQuestion;
+  question: StoredCustomQuestion;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const language = (
-    CONTENT_LANGUAGES.includes(i18n.resolvedLanguage as ContentLanguage)
-      ? i18n.resolvedLanguage
-      : "ro"
-  ) as ContentLanguage;
-  const text =
-    question.q.text[language] || question.q.text.ro || Object.values(question.q.text)[0] || "";
-  const correct = new Set(correctAnswerKeys(question.v));
+  const language = LANGUAGES.includes(i18n.resolvedLanguage as Language)
+    ? (i18n.resolvedLanguage as Language)
+    : "ro";
+  const text = localizedText(question, language, (content) => content.q.text);
+  const correct = new Set(correctKeys(question.v));
+  const questionImageId = imageIdOf(question, (content) => content.q);
   return (
     <article className="space-y-2">
       <div className="flex items-start justify-between gap-2">
@@ -767,33 +691,36 @@ function SavedQuestion({
         </div>
       </div>
       <p className="text-sm font-medium leading-snug">{text}</p>
-      {question.q.image && (
-        <StoredImage
-          src={question.q.image}
+      {questionImageId !== undefined && (
+        <MediaImage
+          imageId={questionImageId}
           alt=""
           className="max-h-28 rounded border border-border bg-muted/40 object-contain"
         />
       )}
       <ul className="space-y-2">
-        {Object.entries(question.ans).map(([key, content]) => (
-          <li key={key} className="flex items-start gap-2 text-xs">
-            <span
-              className={`font-bold uppercase ${correct.has(key) ? "text-green-600" : "text-muted-foreground"}`}
-            >
-              {key}.
-            </span>
-            <span>
-              {content.text[language] || content.text.ro || Object.values(content.text)[0] || ""}
-              {content.image && (
-                <StoredImage
-                  src={content.image}
-                  alt=""
-                  className="mt-1 max-h-16 rounded object-contain"
-                />
-              )}
-            </span>
-          </li>
-        ))}
+        {answerKeysOf(question).map((key) => {
+          const answerImageId = imageIdOf(question, (content) => content.ans[key]);
+          return (
+            <li key={key} className="flex items-start gap-2 text-xs">
+              <span
+                className={`font-bold uppercase ${correct.has(key) ? "text-green-600" : "text-muted-foreground"}`}
+              >
+                {key}.
+              </span>
+              <span>
+                {localizedText(question, language, (content) => content.ans[key]?.text ?? "")}
+                {answerImageId !== undefined && (
+                  <MediaImage
+                    imageId={answerImageId}
+                    alt=""
+                    className="mt-1 max-h-16 rounded object-contain"
+                  />
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </article>
   );

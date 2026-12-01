@@ -15,10 +15,10 @@ import {
 } from "./ui/sidebar";
 import { Button } from "./ui/button";
 import { Progress } from "./ui/progress";
-import { categoryStats, useProgress } from "@/lib/progress-store";
+import { categoryStats, useProgress } from "@/lib/db/progress";
 import { categoryLabel } from "@/lib/categories";
-import { useCustomQuestions } from "@/lib/custom-questions-store";
-import type { Catego } from "@/hooks/useCatego";
+import { useCustomQuestions } from "@/lib/db/custom-questions";
+import type { Catego } from "@/lib/quiz-types";
 
 type QuizLoaderData = { questions: Catego; language: string };
 

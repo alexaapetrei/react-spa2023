@@ -4,10 +4,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import Image from "./ui/image";
-import { StoredImage } from "./ui/stored-image";
+import { MediaImage } from "./ui/stored-image";
 import { ArrowRight, Check, X, Circle } from "lucide-react";
-import type { Category, QuizContent } from "../hooks/useCatego";
-import { recordAnswer } from "../lib/progress-store";
+import type { Category, QuizContent } from "@/lib/quiz-types";
+import type { MediaId } from "@/lib/db/types";
+import { recordAnswer } from "@/lib/db/progress";
 
 type TestViewProps = {
   chosen: Category;
@@ -22,7 +23,7 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
   const [active, setActive] = useState<string[]>([]);
   const [checked, setChecked] = useState(false);
   const questionContent = contentParts(chosen.q);
-  const hasImage = !!questionContent.image || (chosen.i || 0) > 0;
+  const hasImage = questionContent.imageId !== undefined || (chosen.i || 0) > 0;
   const correctKeys = chosen.v.replaceAll(",", "").split("");
   const actionButtonClass =
     "h-12 w-full text-base bg-green-50 text-green-950 hover:bg-green-100 dark:bg-green-900 dark:text-green-50 dark:hover:bg-green-800 dark:disabled:bg-neutral-800/60 dark:disabled:text-neutral-300";
@@ -107,9 +108,9 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
             </span>
             <span className="flex-1 leading-snug">
               {answerContent.text}
-              {answerContent.image && (
-                <StoredImage
-                  src={answerContent.image}
+              {answerContent.imageId !== undefined && (
+                <MediaImage
+                  imageId={answerContent.imageId}
                   alt=""
                   className="mt-2 block max-h-48 w-auto max-w-full rounded-lg border border-border bg-muted/30 object-contain"
                 />
@@ -135,11 +136,19 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
           {hasImage ? (
             <div className="flex flex-col lg:flex-row">
               <div className="lg:w-1/2 p-6 flex items-center justify-center bg-muted lg:rounded-l-xl">
-                <Image
-                  src={questionContent.image || `/img/${categoria}/${chosen.i}.jpg`}
-                  alt="Question"
-                  className="max-h-72 object-contain"
-                />
+                {questionContent.imageId !== undefined ? (
+                  <MediaImage
+                    imageId={questionContent.imageId}
+                    alt="Question"
+                    className="max-h-72 object-contain"
+                  />
+                ) : (
+                  <Image
+                    src={`/img/${categoria}/${chosen.i}.jpg`}
+                    alt="Question"
+                    className="max-h-72 object-contain"
+                  />
+                )}
               </div>
               <div className="lg:w-1/2">
                 <CardContent className="p-4 space-y-4">
@@ -198,7 +207,7 @@ export function TestView({ chosen, categoria, next, isRetake }: TestViewProps) {
   );
 }
 
-function contentParts(content: QuizContent): { text: string; image?: Blob } {
+function contentParts(content: QuizContent): { text: string; imageId?: MediaId } {
   if (typeof content === "string") return { text: content };
-  return { text: Object.values(content.text)[0] ?? "", image: content.image };
+  return { text: Object.values(content.text)[0] ?? "", imageId: content.imageId };
 }

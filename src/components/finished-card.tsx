@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "./ui/card";
 import { Progress } from "./ui/progress";
 import { RotateCcw } from "lucide-react";
+import { clearCategory } from "@/lib/db/progress";
 
 type FinishedCardProps = { correct?: number; total?: number; categoria?: string };
 
@@ -47,14 +48,12 @@ export function FinishedCard({ correct, total, categoria }: FinishedCardProps) {
 
   const handleResetCategory = () => {
     if (!categoria) return;
-    const raw = localStorage.getItem("state");
-    if (raw) {
-      const state = JSON.parse(raw);
-      state.corecte = state.corecte.filter((q: string) => !q.startsWith(categoria));
-      state.gresite = state.gresite.filter((q: string) => !q.startsWith(categoria));
-      localStorage.setItem("state", JSON.stringify(state));
-    }
-    navigate({ to: `/categoria/${categoria}/0` as any, viewTransition: true });
+    clearCategory(categoria);
+    navigate({
+      to: "/categoria/$categoria/$nr",
+      params: { categoria, nr: "0" },
+      viewTransition: true,
+    });
   };
 
   return (
