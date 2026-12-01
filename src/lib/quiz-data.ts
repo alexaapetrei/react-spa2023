@@ -1,4 +1,6 @@
 import type { Category, Catego, LangKeys } from "@/lib/quiz-types";
+import type { SearchResult } from "@/lib/db/types";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { seedCorpus } from "@/lib/db/corpus/seed";
 import { corpusStore } from "@/lib/db/store";
 
@@ -54,4 +56,31 @@ export const loadCategoria = async (language: LangKeys): Promise<Catego> => {
 export const corpusSize = async (): Promise<number> => {
   await ensureCorpus();
   return Object.keys(corpusStore().getTable("questions")).length;
+};
+
+let corpusNumbers: Map<string, number> | undefined;
+let corpusTotals: Map<string, number> | undefined;
+
+const buildCorpusNumbers = (): void => {
+  const numbers = new Map<string, number>();
+  const totals = new Map<string, number>();
+  for (const [rowId, row] of Object.entries(corpusStore().getTable("questions"))) {
+    const categoria = typeof row.categoria === "string" ? row.categoria : "";
+    const id = typeof row.id === "string" ? row.id : rowId;
+    const seen = totals.get(categoria) ?? 0;
+    numbers.set(id, seen);
+    totals.set(categoria, seen + 1);
+  }
+  corpusNumbers = numbers;
+  corpusTotals = totals;
+};
+
+export const questionNumber = (result: SearchResult): number => {
+  if (corpusNumbers === undefined || corpusTotals === undefined) buildCorpusNumbers();
+  if (result.source === "corpus") return corpusNumbers?.get(result.id) ?? 0;
+  const offset = corpusTotals?.get(result.categoria) ?? 0;
+  const position = customQuestionsSnapshot().findIndex(
+    (question) => question.categoria === result.categoria && question.id === result.id,
+  );
+  return offset + Math.max(0, position);
 };

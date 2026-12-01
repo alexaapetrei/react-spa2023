@@ -11,15 +11,15 @@ import {
 } from "./components/ui/card";
 import { Progress } from "./components/ui/progress";
 import { ArrowRight, RotateCcw } from "lucide-react";
-import type { Catego, LangKeys } from "./hooks/useCatego";
-import roData from "./data/catego.json";
+import type { Catego, LangKeys } from "./lib/quiz-types";
 import { AppShell } from "./components/app-shell";
 import { TestView } from "./components/test-view";
 import { FinishedCard } from "./components/finished-card";
 import { CustomQuestions } from "./pages/custom-questions";
-import { categoryStats, useProgress } from "./lib/progress-store";
-import { useCustomQuestions } from "./lib/custom-questions-store";
-import { toQuizQuestion } from "./lib/custom-question-adapter";
+import { SearchPanel } from "./components/search-panel";
+import { categoryStats, useProgress } from "./lib/db/progress";
+import { toQuizQuestion, useCustomQuestions } from "./lib/db/custom-questions";
+import { loadCategoria } from "./lib/quiz-data";
 import ErrorPage from "./errorPage";
 
 const validLangs: LangKeys[] = ["ro", "en", "de", "hu"];
@@ -29,13 +29,6 @@ const getCurrentLanguage = (): LangKeys => {
   if (typeof window === "undefined") return "ro";
   const stored = localStorage.getItem("i18nLanguage");
   return validLangs.includes(stored as LangKeys) ? (stored as LangKeys) : "ro";
-};
-
-const loadQuestions = async (lang: string): Promise<Catego> => {
-  const validLang = validLangs.includes(lang as LangKeys) ? (lang as LangKeys) : "ro";
-  if (validLang === "ro") return roData as Catego;
-  const module = await import(`./data/catego-${validLang}.json`);
-  return module.default as Catego;
 };
 
 type LoaderData = { questions: Catego; language: LangKeys };
@@ -57,7 +50,7 @@ const indexRoute = createRoute({
   path: "/sets",
   loader: async () => {
     const lang = getCurrentLanguage();
-    return { questions: await loadQuestions(lang), language: lang };
+    return { questions: await loadCategoria(lang), language: lang };
   },
   // Cache so revisiting sets after answering questions doesn't re-fetch;
   // router.invalidate() (called on language change) bypasses this.
@@ -147,7 +140,7 @@ const categoriaLayoutRoute = createRoute({
   staticData: { questionContext: true },
   loader: async () => {
     const lang = getCurrentLanguage();
-    return { questions: await loadQuestions(lang), language: lang };
+    return { questions: await loadCategoria(lang), language: lang };
   },
   staleTime: Infinity,
   component: () => <Outlet />, // transparent — just passes through to child
@@ -244,7 +237,7 @@ const retakeLayoutRoute = createRoute({
   staticData: { questionContext: true },
   loader: async () => {
     const lang = getCurrentLanguage();
-    return { questions: await loadQuestions(lang), language: lang };
+    return { questions: await loadCategoria(lang), language: lang };
   },
   staleTime: Infinity,
   component: () => <Outlet />,
@@ -335,6 +328,12 @@ function Retake() {
 
 // ─── Custom questions ─────────────────────────────────────────────────────────
 
+const searchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/search",
+  component: SearchPanel,
+});
+
 const customQuestionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/intrebari",
@@ -349,6 +348,7 @@ const routeTree = rootRoute.addChildren([
   categoriaLayoutRoute.addChildren([categoriaRoute]),
   retakeLayoutRoute.addChildren([retakeRoute]),
   customQuestionsRoute,
+  searchRoute,
 ]);
 
 const router = createRouter({
