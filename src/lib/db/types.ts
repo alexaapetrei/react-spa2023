@@ -51,3 +51,15 @@ export interface SearchResult {
   source: SearchSource;
   position: number;
 }
+
+export interface CustomQuestionContent {
+  text: Partial<Record<Language, string>>;
+  image?: Blob;
+}
+
+export interface CustomQuestionDraft {
+  categoria: string;
+  correct: string[];
+  q: CustomQuestionContent;
+  ans: Record<string, CustomQuestionContent>;
+}
