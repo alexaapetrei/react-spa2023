@@ -39,6 +39,9 @@ export default defineConfig(({ command, mode }) => ({
       allow: [".."],
     },
   },
+  preview: {
+    port: 3031,
+  },
   build: {
     rollupOptions: {
       output: {
