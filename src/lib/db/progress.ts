@@ -20,10 +20,10 @@ export interface CategoryStats {
 
 const EMPTY: QuizProgress = Object.freeze({ corecte: [], gresite: [] });
 
-export function categoryOf(id: string): string {
+export const categoryOf = (id: string): string => {
   const dash = id.indexOf("-");
   return dash === -1 ? id : id.slice(0, dash);
-}
+};
 
 const isVerdict = (value: unknown): value is Verdict =>
   value === "correct" || value === "wrong";
@@ -129,11 +129,11 @@ export const useProgress = (store: Store = userStore()): QuizProgress => {
   return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
 };
 
-export function recordAnswer(
+export const recordAnswer = (
   id: string,
   correct: boolean,
   store: Store = userStore()
-): void {
+): void => {
   if (
     typeof id !== "string" ||
     id.trim().length === 0 ||
@@ -155,12 +155,12 @@ export function recordAnswer(
     answeredAt: Date.now(),
     attempts,
   });
-}
+};
 
-export function clearCategory(
+export const clearCategory = (
   categoria: string,
   store: Store = userStore()
-): void {
+): void => {
   const rowIds = Object.entries(store.getTable("progress"))
     .filter(
       ([rowId, row]) => categoryOf(questionIdOf(rowId, row)) === categoria
@@ -176,17 +176,17 @@ export function clearCategory(
       store.delRow("progress", rowId);
     }
   });
-}
+};
 
-export function clearAllProgress(store: Store = userStore()): void {
+export const clearAllProgress = (store: Store = userStore()): void => {
   store.delTable("progress");
-}
+};
 
-export function categoryStats(
+export const categoryStats = (
   progress: QuizProgress,
   categoria: string,
   total: number | null = null
-): CategoryStats {
+): CategoryStats => {
   const correct = progress.corecte.filter(
     (id) => categoryOf(id) === categoria
   ).length;
@@ -202,11 +202,11 @@ export function categoryStats(
     total,
     accuracy: answered > 0 ? Math.round((correct / answered) * 100) : 0,
     coverage:
-      total != null && total > 0
+      total !== null && total > 0
         ? Math.min(100, Math.round((answered / total) * 100))
         : null,
   };
-}
+};
 
 export const useCategoryStats = (
   categoria: string,

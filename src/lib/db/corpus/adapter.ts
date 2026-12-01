@@ -1,13 +1,14 @@
 import type { Row } from "tinybase";
 
 import type { Ans, Catego, Category, QuizContent } from "../../quiz-types.ts";
-import { LANGUAGES } from "../types.ts";
-import type { Language } from "../types.ts";
+import { LANGUAGES, isRecord } from "../types.ts";
+import type { JsonValue, Language } from "../types.ts";
 import { normalizeSearchText } from "./search-text.ts";
 
 export interface CorpusContent {
   q: string;
   ans: Record<string, string>;
+  [key: string]: JsonValue;
 }
 
 export interface CorpusRow {
@@ -28,9 +29,6 @@ interface IndexedQuestion {
   categoria: string;
   question: Category;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const contentText = (
   value: QuizContent | undefined,

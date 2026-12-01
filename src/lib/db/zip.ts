@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
-import { isLanguage } from "./types.ts";
+import { isLanguage, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
   CustomQuestionDraft,
@@ -14,7 +14,7 @@ export const QUESTION_SET_MAX_BYTES = 100 * 1024 * 1024;
 const SET_FILE = "set.json";
 const IMAGE_DIRECTORY = "images/";
 
-const MIME_EXTENSIONS: Record<string, string> = {
+const MIME_EXTENSIONS = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
   "image/png": "png",
@@ -22,9 +22,9 @@ const MIME_EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
   "image/svg+xml": "svg",
   "image/avif": "avif",
-};
+} as const;
 
-const EXTENSION_MIMES: Record<string, string> = {
+const EXTENSION_MIMES = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   png: "image/png",
@@ -32,7 +32,16 @@ const EXTENSION_MIMES: Record<string, string> = {
   gif: "image/gif",
   svg: "image/svg+xml",
   avif: "image/avif",
-};
+} as const;
+
+type ImageMime = keyof typeof MIME_EXTENSIONS;
+type ImageExtension = keyof typeof EXTENSION_MIMES;
+
+const isImageMime = (value: string): value is ImageMime =>
+  Object.hasOwn(MIME_EXTENSIONS, value);
+
+const isImageExtension = (value: string): value is ImageExtension =>
+  Object.hasOwn(EXTENSION_MIMES, value);
 
 interface ExportedContent {
   text: Partial<Record<Language, string>>;
@@ -46,27 +55,33 @@ interface ExportedQuestion {
   ans: Record<string, ExportedContent>;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
+interface PlannedImage {
+  filename: string;
+  blob: Blob;
+}
+
+export interface ParsedQuestionSet {
+  drafts: CustomQuestionDraft[];
+}
 
 const extensionFor = (blob: Blob): string => {
   const mime = (blob.type || "image/jpeg").split(";")[0].trim().toLowerCase();
-  const extension = MIME_EXTENSIONS[mime];
+  const extension = isImageMime(mime) ? MIME_EXTENSIONS[mime] : undefined;
   if (extension === undefined) {
     throw new Error(`Unsupported image format: ${blob.type || "unknown"}`);
   }
   return extension;
 };
 
-const exportContent = async (
+const planContent = (
   content: CustomQuestionContent,
   slot: string,
-  images: Record<string, Uint8Array>
-): Promise<ExportedContent> => {
+  images: PlannedImage[]
+): ExportedContent => {
   const exported: ExportedContent = { text: { ...content.text } };
   if (content.image) {
     const filename = `${IMAGE_DIRECTORY}${slot}.${extensionFor(content.image)}`;
-    images[filename] = new Uint8Array(await content.image.arrayBuffer());
+    images.push({ filename, blob: content.image });
     exported.image = filename;
   }
   return exported;
@@ -92,11 +107,14 @@ const parseImage = (
     throw new Error("Missing image file");
   }
   const extension = path.split(".").pop()?.toLowerCase();
-  const mime = extension === undefined ? undefined : EXTENSION_MIMES[extension];
+  const mime =
+    extension !== undefined && isImageExtension(extension)
+      ? EXTENSION_MIMES[extension]
+      : undefined;
   if (mime === undefined) {
     throw new Error("Unsupported image format");
   }
-  return new Blob([[...bytes]], { type: mime });
+  return new Blob([new Uint8Array(bytes)], { type: mime });
 };
 
 const parseContent = (
@@ -126,25 +144,43 @@ const parseContent = (
 const correctKeys = (value: string): string[] =>
   value.replaceAll(",", "").split("").filter(Boolean);
 
+const planQuestion = (
+  draft: CustomQuestionDraft,
+  index: number,
+  images: PlannedImage[]
+): ExportedQuestion => {
+  const number = index + 1;
+  const q = planContent(draft.q, `${number}-q`, images);
+  const ans = Object.fromEntries(
+    Object.entries(draft.ans).map(([key, content]) => [
+      key,
+      planContent(content, `${number}-ans-${key}`, images),
+    ])
+  );
+  return {
+    categoria: draft.categoria,
+    v: draft.correct.join(""),
+    q,
+    ans,
+  };
+};
+
 export const buildQuestionSetZip = async (
   drafts: readonly CustomQuestionDraft[]
 ): Promise<Blob> => {
-  const images: Record<string, Uint8Array> = {};
-  const questions: ExportedQuestion[] = [];
-  for (const [index, draft] of drafts.entries()) {
-    const number = index + 1;
-    const q = await exportContent(draft.q, `${number}-q`, images);
-    const ans: Record<string, ExportedContent> = {};
-    for (const [key, content] of Object.entries(draft.ans)) {
-      ans[key] = await exportContent(content, `${number}-ans-${key}`, images);
-    }
-    questions.push({
-      categoria: draft.categoria,
-      v: draft.correct.join(""),
-      q,
-      ans,
-    });
-  }
+  const planned: PlannedImage[] = [];
+  const questions = drafts.map((draft, index) =>
+    planQuestion(draft, index, planned)
+  );
+  const buffers = await Promise.all(
+    planned.map(({ blob }) => blob.arrayBuffer())
+  );
+  const images = Object.fromEntries(
+    planned.map(({ filename }, index) => [
+      filename,
+      new Uint8Array(buffers[index]),
+    ])
+  );
   const document = {
     format: QUESTION_SET_FORMAT,
     version: QUESTION_SET_VERSION,
@@ -157,9 +193,44 @@ export const buildQuestionSetZip = async (
   return new Blob([archive], { type: "application/zip" });
 };
 
-export const parseQuestionSetZip = (
-  bytes: Uint8Array
-): { drafts: CustomQuestionDraft[] } => {
+const parseQuestion = (
+  value: unknown,
+  files: Record<string, Uint8Array>
+): CustomQuestionDraft => {
+  if (!isRecord(value)) {
+    throw new TypeError("Invalid question");
+  }
+  if (typeof value.categoria !== "string") {
+    throw new TypeError("Invalid category");
+  }
+  if (typeof value.v !== "string") {
+    throw new TypeError("Invalid answers");
+  }
+  const rawAnswers = value.ans;
+  if (!isRecord(rawAnswers)) {
+    throw new Error("Invalid answers");
+  }
+  const correct = correctKeys(value.v);
+  if (
+    correct.length === 0 ||
+    new Set(correct).size !== correct.length ||
+    correct.some((key) => !Object.hasOwn(rawAnswers, key))
+  ) {
+    throw new Error("Invalid correct answers");
+  }
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const [key, content] of Object.entries(rawAnswers)) {
+    ans[key] = parseContent(content, files);
+  }
+  return {
+    categoria: value.categoria,
+    correct,
+    q: parseContent(value.q, files),
+    ans,
+  };
+};
+
+export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
   if (bytes.length > QUESTION_SET_MAX_BYTES) {
     throw new Error("Question set is too large");
   }
@@ -189,34 +260,6 @@ export const parseQuestionSetZip = (
   if (!Array.isArray(document.questions) || document.questions.length === 0) {
     throw new Error("Question set has no questions");
   }
-  const drafts = document.questions.map((value): CustomQuestionDraft => {
-    if (!isRecord(value)) {
-      throw new Error("Invalid question");
-    }
-    if (typeof value.categoria !== "string") {
-      throw new TypeError("Invalid category");
-    }
-    if (typeof value.v !== "string" || !isRecord(value.ans)) {
-      throw new Error("Invalid answers");
-    }
-    const correct = correctKeys(value.v);
-    if (
-      correct.length === 0 ||
-      new Set(correct).size !== correct.length ||
-      correct.some((key) => !Object.hasOwn(value.ans, key))
-    ) {
-      throw new Error("Invalid correct answers");
-    }
-    const ans: Record<string, CustomQuestionContent> = {};
-    for (const [key, content] of Object.entries(value.ans)) {
-      ans[key] = parseContent(content, files);
-    }
-    return {
-      categoria: value.categoria,
-      correct,
-      q: parseContent(value.q, files),
-      ans,
-    };
-  });
+  const drafts = document.questions.map((value) => parseQuestion(value, files));
   return { drafts };
 };

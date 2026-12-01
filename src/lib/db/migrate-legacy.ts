@@ -1,9 +1,11 @@
 import { categoryOf } from "./progress.ts";
 import { userStore } from "./store.ts";
-import { LANGUAGES } from "./types.ts";
+import { LANGUAGES, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
   CustomQuestionDraft,
+  JsonRecord,
+  JsonValue,
   Language,
 } from "./types.ts";
 
@@ -20,9 +22,6 @@ const LEGACY_PROGRESS_KEY = "state";
 const LEGACY_QUESTIONS_KEY = "custom-questions";
 const LEGACY_DB_NAME = "urssur-custom-questions";
 const LEGACY_STORE_NAME = "records";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const emptyProgress = (): LegacyProgress => ({ corecte: [], gresite: [] });
 
@@ -41,9 +40,9 @@ const readStorage = (key: string): string | null => {
   }
 };
 
-const parseArray = (raw: string): unknown[] | undefined => {
+const parseArray = (raw: string): JsonValue[] | undefined => {
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: JsonValue = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -55,7 +54,7 @@ const parseProgress = (raw: string | null): LegacyProgress => {
     return emptyProgress();
   }
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: JsonValue = JSON.parse(raw);
     if (!isRecord(parsed)) {
       return emptyProgress();
     }
@@ -65,52 +64,57 @@ const parseProgress = (raw: string | null): LegacyProgress => {
   }
 };
 
-const openLegacyDatabase = (): Promise<IDBDatabase> =>
-  new Promise((resolve, reject) => {
-    const request = indexedDB.open(LEGACY_DB_NAME);
-    let settled = false;
-    request.onsuccess = () => {
-      if (settled) {
-        request.result.close();
-        return;
-      }
-      settled = true;
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      settled = true;
-      reject(request.error ?? new Error("Could not open legacy questions."));
-    };
-    request.onblocked = () => {
-      settled = true;
-      reject(new Error("Legacy questions are blocked."));
-    };
+const openLegacyDatabase = (): Promise<IDBDatabase> => {
+  const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
+  const request = indexedDB.open(LEGACY_DB_NAME);
+  let settled = false;
+  request.addEventListener("success", () => {
+    if (settled) {
+      request.result.close();
+      return;
+    }
+    settled = true;
+    resolve(request.result);
   });
-
-const readLegacyRecord = (database: IDBDatabase): Promise<unknown> =>
-  new Promise((resolve, reject) => {
-    const transaction = database.transaction(LEGACY_STORE_NAME, "readonly");
-    const request = transaction
-      .objectStore(LEGACY_STORE_NAME)
-      .get(LEGACY_QUESTIONS_KEY);
-    let value: unknown;
-    request.onsuccess = () => {
-      value = request.result;
-    };
-    request.onerror = () =>
-      reject(request.error ?? new Error("Could not read legacy questions."));
-    transaction.oncomplete = () => resolve(value);
-    transaction.onerror = () =>
-      reject(
-        transaction.error ?? new Error("Could not read legacy questions.")
-      );
-    transaction.onabort = () =>
-      reject(
-        transaction.error ?? new Error("Reading legacy questions was aborted.")
-      );
+  request.addEventListener("error", () => {
+    settled = true;
+    reject(request.error ?? new Error("Could not open legacy questions."));
   });
+  request.addEventListener("blocked", () => {
+    settled = true;
+    reject(new Error("Legacy questions are blocked."));
+  });
+  return promise;
+};
 
-const readLegacyDatabase = async (): Promise<unknown[] | undefined> => {
+const readLegacyRecord = (database: IDBDatabase): Promise<JsonValue> => {
+  const { promise, resolve, reject } = Promise.withResolvers<JsonValue>();
+  const transaction = database.transaction(LEGACY_STORE_NAME, "readonly");
+  const request = transaction
+    .objectStore(LEGACY_STORE_NAME)
+    .get(LEGACY_QUESTIONS_KEY);
+  let value: JsonValue = null;
+  request.addEventListener("success", () => {
+    value = request.result;
+  });
+  request.addEventListener("error", () => {
+    reject(request.error ?? new Error("Could not read legacy questions."));
+  });
+  transaction.addEventListener("complete", () => {
+    resolve(value);
+  });
+  transaction.addEventListener("error", () => {
+    reject(transaction.error ?? new Error("Could not read legacy questions."));
+  });
+  transaction.addEventListener("abort", () => {
+    reject(
+      transaction.error ?? new Error("Reading legacy questions was aborted.")
+    );
+  });
+  return promise;
+};
+
+const readLegacyDatabase = async (): Promise<JsonValue[] | undefined> => {
   let database: IDBDatabase | undefined;
   try {
     database = await openLegacyDatabase();
@@ -126,7 +130,7 @@ const readLegacyDatabase = async (): Promise<unknown[] | undefined> => {
   }
 };
 
-const readLegacyQuestions = async (): Promise<unknown[]> => {
+const readLegacyQuestions = async (): Promise<JsonValue[]> => {
   if (typeof indexedDB !== "undefined") {
     const saved = await readLegacyDatabase();
     if (saved !== undefined) {
@@ -138,15 +142,13 @@ const readLegacyQuestions = async (): Promise<unknown[]> => {
 };
 
 const isContentRecord = (
-  value: unknown
-): value is { text: Record<string, unknown>; image?: unknown } =>
+  value: JsonValue
+): value is { text: JsonRecord; image?: JsonValue } =>
   isRecord(value) &&
   isRecord(value.text) &&
   Object.values(value.text).every((text) => typeof text === "string");
 
-const localizedText = (
-  text: Record<string, unknown>
-): Partial<Record<Language, string>> => {
+const localizedText = (text: JsonRecord): Partial<Record<Language, string>> => {
   const localized: Partial<Record<Language, string>> = {};
   for (const language of LANGUAGES) {
     const value = text[language];
@@ -157,14 +159,21 @@ const localizedText = (
   return localized;
 };
 
-const isBlob = (value: unknown): value is Blob =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as Blob).arrayBuffer === "function" &&
-  typeof (value as Blob).size === "number" &&
-  typeof (value as Blob).type === "string";
+const isBlob = (value: JsonValue | undefined): value is JsonValue & Blob => {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { arrayBuffer, size, type } = value;
+  return (
+    typeof arrayBuffer === "function" &&
+    typeof size === "number" &&
+    typeof type === "string"
+  );
+};
 
-const blobFromImage = async (image: unknown): Promise<Blob | undefined> => {
+const blobFromImage = async (
+  image: JsonValue | undefined
+): Promise<Blob | undefined> => {
   if (isBlob(image)) {
     return image;
   }
@@ -180,7 +189,7 @@ const blobFromImage = async (image: unknown): Promise<Blob | undefined> => {
 };
 
 const normalizeContent = async (
-  value: unknown
+  value: JsonValue
 ): Promise<CustomQuestionContent | undefined> => {
   if (typeof value === "string") {
     return { text: { ro: value } };
@@ -197,7 +206,7 @@ const correctAnswerKeys = (value: string): string[] =>
   value.replaceAll(",", "").split("").filter(Boolean);
 
 const normalizeDraft = async (
-  value: unknown
+  value: JsonValue
 ): Promise<CustomQuestionDraft | undefined> => {
   if (!isRecord(value)) {
     return undefined;
@@ -208,26 +217,31 @@ const normalizeDraft = async (
   if (typeof value.categoria !== "string" || typeof value.v !== "string") {
     return undefined;
   }
-  if (!isRecord(value.ans)) {
+  const rawAnswers = value.ans;
+  if (!isRecord(rawAnswers)) {
     return undefined;
   }
   const q = await normalizeContent(value.q);
   if (q === undefined) {
     return undefined;
   }
-  const ans: Record<string, CustomQuestionContent> = {};
-  for (const [key, content] of Object.entries(value.ans)) {
-    const normalized = await normalizeContent(content);
-    if (normalized === undefined) {
-      return undefined;
-    }
-    ans[key] = normalized;
+  const entries = await Promise.all(
+    Object.entries(rawAnswers).map(
+      async ([key, content]) => [key, await normalizeContent(content)] as const
+    )
+  );
+  const answers = entries.filter(
+    (entry): entry is readonly [string, CustomQuestionContent] =>
+      entry[1] !== undefined
+  );
+  if (answers.length !== entries.length) {
+    return undefined;
   }
   const draft: CustomQuestionDraft = {
     categoria: value.categoria,
     correct: correctAnswerKeys(value.v),
     q,
-    ans,
+    ans: Object.fromEntries(answers),
   };
   if (typeof value.id === "string" && value.id.length > 0) {
     draft.id = value.id;
@@ -238,13 +252,17 @@ const normalizeDraft = async (
   return draft;
 };
 
+const ignoreFailure = (): undefined => undefined;
+
 const normalizeDrafts = async (
-  values: readonly unknown[]
+  values: readonly JsonValue[]
 ): Promise<CustomQuestionDraft[]> => {
+  const normalized = await Promise.all(
+    values.map((value) => normalizeDraft(value).catch(ignoreFailure))
+  );
   const drafts: CustomQuestionDraft[] = [];
   const collectedIds = new Set<string>();
-  for (const value of values) {
-    const draft = await normalizeDraft(value).catch(() => {});
+  for (const draft of normalized) {
     if (draft === undefined) {
       continue;
     }
@@ -261,7 +279,7 @@ const normalizeDrafts = async (
 
 export const readLegacySnapshot = async (): Promise<LegacySnapshot> => {
   const progress = parseProgress(readStorage(LEGACY_PROGRESS_KEY));
-  let drafts: CustomQuestionDraft[] = [];
+  let drafts: CustomQuestionDraft[];
   try {
     drafts = await normalizeDrafts(await readLegacyQuestions());
   } catch {

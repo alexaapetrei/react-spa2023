@@ -1,19 +1,21 @@
 import { seedCorpus } from "@/lib/db/corpus/seed";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { corpusStore } from "@/lib/db/store";
+import { isRecord } from "@/lib/db/types";
 import type { SearchResult } from "@/lib/db/types";
 import type { Category, Catego, LangKeys } from "@/lib/quiz-types";
 
 let seeding: Promise<void> | undefined;
 
 const ensureCorpus = (): Promise<void> => {
-  seeding ??= seedCorpus().then(
-    () => {},
-    (error: unknown) => {
+  seeding ??= (async (): Promise<void> => {
+    try {
+      await seedCorpus();
+    } catch (error) {
       seeding = undefined;
       throw error;
     }
-  );
+  })();
   return seeding;
 };
 
@@ -23,11 +25,14 @@ interface CorpusContent {
 }
 
 const readContent = (
-  row: Record<string, unknown>,
+  row: unknown,
   language: LangKeys
 ): CorpusContent | undefined => {
+  if (!isRecord(row)) {
+    return undefined;
+  }
   const content = row[language];
-  if (typeof content !== "object" || content === null) {
+  if (!isRecord(content)) {
     return undefined;
   }
   return content as CorpusContent;

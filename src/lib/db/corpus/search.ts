@@ -1,16 +1,13 @@
 import type { CellOrUndefined } from "tinybase";
 
 import { corpusStore, userStore } from "../store.ts";
-import { isLanguage } from "../types.ts";
+import { isLanguage, isRecord } from "../types.ts";
 import type { Language, SearchResult } from "../types.ts";
 import { normalizeSearchText } from "./search-text.ts";
 
 export const DEFAULT_SEARCH_LIMIT = 50;
 
 type RankedResult = SearchResult & { active: boolean };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const resolveLanguage = (lang?: Language): Language => {
   if (lang !== undefined) {
@@ -125,7 +122,7 @@ export const searchCorpus = (
   }
 
   return ranked
-    .sort(compareRanked)
+    .toSorted(compareRanked)
     .slice(0, cap)
     .map(({ active: _active, ...result }) => result);
 };

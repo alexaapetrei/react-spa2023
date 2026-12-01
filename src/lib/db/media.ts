@@ -7,10 +7,10 @@ export const MEDIA_DB_NAME = "urssur-media-v1";
 const MEDIA_DB_VERSION = 1;
 const BLOBS_STORE = "blobs";
 const MEDIA_TABLE = "media";
+const BYTE_BITS = 8;
 
 const FNV_OFFSET_BASIS = 0xcb_f2_9c_e4_84_22_23_25n;
 const FNV_PRIME = 0x1_00_00_00_01_b3n;
-const FNV_MASK = 0xff_ff_ff_ff_ff_ff_ff_ffn;
 
 const ignore = (): undefined => undefined;
 
@@ -27,20 +27,23 @@ const openConnection = (): Promise<IDBDatabase> => {
   if (typeof indexedDB === "undefined") {
     return Promise.reject(new Error("IndexedDB is unavailable."));
   }
-  const opening = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(MEDIA_DB_NAME, MEDIA_DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(BLOBS_STORE)) {
-        db.createObjectStore(BLOBS_STORE);
-      }
-    };
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error("Failed to open the media database."));
-    };
+  const {
+    promise: opening,
+    resolve,
+    reject,
+  } = Promise.withResolvers<IDBDatabase>();
+  const request = indexedDB.open(MEDIA_DB_NAME, MEDIA_DB_VERSION);
+  request.addEventListener("upgradeneeded", () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains(BLOBS_STORE)) {
+      db.createObjectStore(BLOBS_STORE);
+    }
+  });
+  request.addEventListener("success", () => {
+    resolve(request.result);
+  });
+  request.addEventListener("error", () => {
+    reject(request.error ?? new Error("Failed to open the media database."));
   });
   connection = opening;
   void opening.catch(() => {
@@ -60,10 +63,28 @@ const toHex = (buffer: ArrayBuffer): string => {
   return hex;
 };
 
+const xorByte = (left: number, right: number): number => {
+  let result = 0;
+  let place = 1;
+  let first = left;
+  let second = right;
+  for (let index = 0; index < BYTE_BITS; index += 1) {
+    if (first % 2 !== second % 2) {
+      result += place;
+    }
+    first = Math.floor(first / 2);
+    second = Math.floor(second / 2);
+    place *= 2;
+  }
+  return result;
+};
+
 const fallbackHash = (bytes: Uint8Array): string => {
   let hash = FNV_OFFSET_BASIS;
   for (const byte of bytes) {
-    hash = ((hash ^ BigInt(byte)) * FNV_PRIME) & FNV_MASK;
+    const high = (hash / 256n) * 256n;
+    const low = Number(hash - high);
+    hash = BigInt.asUintN(64, (high + BigInt(xorByte(low, byte))) * FNV_PRIME);
   }
   return hash.toString(16).padStart(64, "0");
 };
@@ -97,84 +118,86 @@ const measure = async (
 
 const readBlob = async (id: MediaId): Promise<Blob | undefined> => {
   const db = await openConnection();
-  return await new Promise<Blob | undefined>((resolve, reject) => {
-    const request = db
-      .transaction(BLOBS_STORE, "readonly")
-      .objectStore(BLOBS_STORE)
-      .get(id);
-    request.onsuccess = () => {
-      resolve(request.result as Blob | undefined);
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error("Failed to read media bytes."));
-    };
+  const { promise, resolve, reject } = Promise.withResolvers<
+    Blob | undefined
+  >();
+  const request = db
+    .transaction(BLOBS_STORE, "readonly")
+    .objectStore(BLOBS_STORE)
+    .get(id);
+  request.addEventListener("success", () => {
+    resolve(request.result as Blob | undefined);
   });
+  request.addEventListener("error", () => {
+    reject(request.error ?? new Error("Failed to read media bytes."));
+  });
+  return await promise;
 };
 
 const hasBlob = async (id: MediaId): Promise<boolean> => {
   const db = await openConnection();
-  return await new Promise<boolean>((resolve, reject) => {
-    const request = db
-      .transaction(BLOBS_STORE, "readonly")
-      .objectStore(BLOBS_STORE)
-      .count(id);
-    request.onsuccess = () => {
-      resolve(request.result > 0);
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error("Failed to inspect media bytes."));
-    };
+  const { promise, resolve, reject } = Promise.withResolvers<boolean>();
+  const request = db
+    .transaction(BLOBS_STORE, "readonly")
+    .objectStore(BLOBS_STORE)
+    .count(id);
+  request.addEventListener("success", () => {
+    resolve(request.result > 0);
   });
+  request.addEventListener("error", () => {
+    reject(request.error ?? new Error("Failed to inspect media bytes."));
+  });
+  return await promise;
 };
 
 const writeBlob = async (id: MediaId, blob: Blob): Promise<void> => {
   const db = await openConnection();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(BLOBS_STORE, "readwrite");
-    transaction.objectStore(BLOBS_STORE).put(blob, id);
-    transaction.oncomplete = () => {
-      resolve();
-    };
-    transaction.onerror = () => {
-      reject(transaction.error ?? new Error("Failed to store media bytes."));
-    };
-    transaction.onabort = () => {
-      reject(transaction.error ?? new Error("Failed to store media bytes."));
-    };
+  const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+  const transaction = db.transaction(BLOBS_STORE, "readwrite");
+  transaction.objectStore(BLOBS_STORE).put(blob, id);
+  transaction.addEventListener("complete", () => {
+    resolve(undefined);
   });
+  transaction.addEventListener("error", () => {
+    reject(transaction.error ?? new Error("Failed to store media bytes."));
+  });
+  transaction.addEventListener("abort", () => {
+    reject(transaction.error ?? new Error("Failed to store media bytes."));
+  });
+  await promise;
 };
 
 const removeBlob = async (id: MediaId): Promise<void> => {
   const db = await openConnection();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(BLOBS_STORE, "readwrite");
-    transaction.objectStore(BLOBS_STORE).delete(id);
-    transaction.oncomplete = () => {
-      resolve();
-    };
-    transaction.onerror = () => {
-      reject(transaction.error ?? new Error("Failed to remove media bytes."));
-    };
-    transaction.onabort = () => {
-      reject(transaction.error ?? new Error("Failed to remove media bytes."));
-    };
+  const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+  const transaction = db.transaction(BLOBS_STORE, "readwrite");
+  transaction.objectStore(BLOBS_STORE).delete(id);
+  transaction.addEventListener("complete", () => {
+    resolve(undefined);
   });
+  transaction.addEventListener("error", () => {
+    reject(transaction.error ?? new Error("Failed to remove media bytes."));
+  });
+  transaction.addEventListener("abort", () => {
+    reject(transaction.error ?? new Error("Failed to remove media bytes."));
+  });
+  await promise;
 };
 
 const blobKeys = async (): Promise<IDBValidKey[]> => {
   const db = await openConnection();
-  return await new Promise<IDBValidKey[]>((resolve, reject) => {
-    const request = db
-      .transaction(BLOBS_STORE, "readonly")
-      .objectStore(BLOBS_STORE)
-      .getAllKeys();
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(request.error ?? new Error("Failed to list media bytes."));
-    };
+  const { promise, resolve, reject } = Promise.withResolvers<IDBValidKey[]>();
+  const request = db
+    .transaction(BLOBS_STORE, "readonly")
+    .objectStore(BLOBS_STORE)
+    .getAllKeys();
+  request.addEventListener("success", () => {
+    resolve(request.result);
   });
+  request.addEventListener("error", () => {
+    reject(request.error ?? new Error("Failed to list media bytes."));
+  });
+  return await promise;
 };
 
 const readRecord = (id: MediaId): MediaRecord | undefined => {
@@ -262,12 +285,12 @@ const put = async (blob: Blob): Promise<MediaId> => {
   return task;
 };
 
-const get = async (id: MediaId): Promise<Blob | undefined> => readBlob(id);
+const get = (id: MediaId): Promise<Blob | undefined> => readBlob(id);
 
-const getRecord = async (id: MediaId): Promise<MediaRecord | undefined> =>
-  readRecord(id);
+const getRecord = (id: MediaId): Promise<MediaRecord | undefined> =>
+  Promise.resolve(readRecord(id));
 
-const has = async (id: MediaId): Promise<boolean> => hasBlob(id);
+const has = (id: MediaId): Promise<boolean> => hasBlob(id);
 
 const remove = async (id: MediaId): Promise<void> => {
   await removeBlob(id);
@@ -296,22 +319,22 @@ const sweep = async (referenced: Iterable<MediaId>): Promise<number> => {
       return 0;
     }
     const db = await openConnection();
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(BLOBS_STORE, "readwrite");
-      const objectStore = transaction.objectStore(BLOBS_STORE);
-      for (const id of candidates) {
-        objectStore.delete(id);
-      }
-      transaction.oncomplete = () => {
-        resolve();
-      };
-      transaction.onerror = () => {
-        reject(transaction.error ?? new Error("Failed to sweep media bytes."));
-      };
-      transaction.onabort = () => {
-        reject(transaction.error ?? new Error("Failed to sweep media bytes."));
-      };
+    const { promise, resolve, reject } = Promise.withResolvers<undefined>();
+    const transaction = db.transaction(BLOBS_STORE, "readwrite");
+    const objectStore = transaction.objectStore(BLOBS_STORE);
+    for (const id of candidates) {
+      objectStore.delete(id);
+    }
+    transaction.addEventListener("complete", () => {
+      resolve(undefined);
     });
+    transaction.addEventListener("error", () => {
+      reject(transaction.error ?? new Error("Failed to sweep media bytes."));
+    });
+    transaction.addEventListener("abort", () => {
+      reject(transaction.error ?? new Error("Failed to sweep media bytes."));
+    });
+    await promise;
     store.transaction(() => {
       for (const id of candidates) {
         store.delRow(MEDIA_TABLE, id);

@@ -86,6 +86,19 @@ interface QuestionCache {
 
 const caches = new WeakMap<Store, QuestionCache>();
 
+const compareQuestions = (
+  left: StoredCustomQuestion,
+  right: StoredCustomQuestion
+): number => {
+  if (left.createdAt !== right.createdAt) {
+    return left.createdAt - right.createdAt;
+  }
+  if (left.id === right.id) {
+    return 0;
+  }
+  return left.id < right.id ? -1 : 1;
+};
+
 const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
   const questions = new Map<string, StoredCustomQuestion>();
   for (const [rowId, row] of Object.entries(
@@ -111,12 +124,7 @@ const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
     }
     question.content[decoded.lang] = decoded.content;
   }
-  return [...questions.values()].sort((left, right) => {
-    if (left.createdAt !== right.createdAt) {
-      return left.createdAt - right.createdAt;
-    }
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-  });
+  return [...questions.values()].toSorted(compareQuestions);
 };
 
 const cacheFor = (store: Store): QuestionCache => {
@@ -260,7 +268,7 @@ export const searchCustom = (
   }
 
   return ranked
-    .sort((left, right) =>
+    .toSorted((left, right) =>
       left.position === right.position
         ? left.id.localeCompare(right.id)
         : left.position - right.position
@@ -391,11 +399,12 @@ export const updateCustomQuestion = async (
   return updated;
 };
 
-export const removeCustomQuestion = async (
+export const removeCustomQuestion = (
   id: string,
   store: Store = userStore()
 ): Promise<void> => {
   store.transaction(() => {
     deleteQuestion(store, id);
   });
+  return Promise.resolve();
 };

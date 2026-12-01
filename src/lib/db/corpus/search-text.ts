@@ -1,8 +1,8 @@
 const COMBINING_MARKS = /\p{M}+/gu;
 
-const WHITESPACE = /\s+/g;
+const WHITESPACE = /\s+/gu;
 
-const LATIN_FOLDS: Record<string, string> = {
+const LATIN_FOLDS = {
   ß: "ss",
   æ: "ae",
   œ: "oe",
@@ -14,15 +14,23 @@ const LATIN_FOLDS: Record<string, string> = {
   ħ: "h",
   ı: "i",
   ŋ: "n",
-};
+} as const;
 
-const LATIN_FOLD_PATTERN = /[ßæœøđðþłħıŋ]/g;
+const LATIN_FOLD_PATTERN = /[ßæœøđðþłħıŋ]/gu;
+
+type LatinFold = keyof typeof LATIN_FOLDS;
+
+const isLatinFold = (value: string): value is LatinFold =>
+  Object.hasOwn(LATIN_FOLDS, value);
+
+const foldLatin = (letter: string): string =>
+  isLatinFold(letter) ? LATIN_FOLDS[letter] : letter;
 
 export const normalizeSearchText = (value: string): string =>
   value
     .normalize("NFD")
     .replaceAll(COMBINING_MARKS, "")
     .toLowerCase()
-    .replaceAll(LATIN_FOLD_PATTERN, (letter) => LATIN_FOLDS[letter] ?? letter)
+    .replaceAll(LATIN_FOLD_PATTERN, foldLatin)
     .replaceAll(WHITESPACE, " ")
     .trim();

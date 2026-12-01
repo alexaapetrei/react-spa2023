@@ -67,16 +67,20 @@ export const dispose = async (): Promise<void> => {
 
 export const subscribeReady = (listener: () => void): (() => void) => {
   let active = true;
-  void ready()
-    .then(() => {
-      if (active) {
-        listener();
-      }
-    })
-    .catch(ignoreError);
+  const notify = async (): Promise<void> => {
+    try {
+      await ready();
+    } catch {
+      return;
+    }
+    if (active) {
+      listener();
+    }
+  };
+  void notify();
   return () => {
     active = false;
   };
 };
 
-export { corpusStore, userStore };
+export { corpusStore, userStore } from "./store.ts";

@@ -1,4 +1,5 @@
-import type { Catego } from "../../quiz-types.ts";
+import type { Store } from "tinybase";
+
 import { DATASET_VERSION } from "../schema.ts";
 import { corpusStore, userStore } from "../store.ts";
 import { buildCorpusRows, isCorpusRow, toRowCells } from "./adapter.ts";
@@ -25,10 +26,13 @@ let inFlight: Promise<SeedResult> | undefined;
 
 export const seedState = (): SeedState => ({ phase, rows: seededRows });
 
-const yieldToEventLoop = (): Promise<void> =>
-  new Promise((resolve) => {
-    globalThis.setTimeout(resolve, 0);
-  });
+const yieldToEventLoop = (): Promise<undefined> => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  globalThis.setTimeout(() => {
+    resolve(undefined);
+  }, 0);
+  return promise;
+};
 
 const loadSources = async (): Promise<CorpusSources> => {
   const [ro, en, de, hu] = await Promise.all([
@@ -37,12 +41,7 @@ const loadSources = async (): Promise<CorpusSources> => {
     import("../../../data/catego-de.json"),
     import("../../../data/catego-hu.json"),
   ]);
-  return {
-    ro: ro.default as unknown as Catego,
-    en: en.default as unknown as Catego,
-    de: de.default as unknown as Catego,
-    hu: hu.default as unknown as Catego,
-  };
+  return { ro: ro.default, en: en.default, de: de.default, hu: hu.default };
 };
 
 const alreadySeeded = (): number | undefined => {
@@ -68,22 +67,37 @@ const prepareRows = async (
   return prepared;
 };
 
+const writeChunk = (store: Store, chunk: readonly CorpusRow[]): void => {
+  store.transaction(() => {
+    for (const row of chunk) {
+      store.setRow("questions", row.id, toRowCells(row));
+    }
+  });
+};
+
+const writeRowsFrom = async (
+  store: Store,
+  rows: readonly CorpusRow[],
+  start: number
+): Promise<void> => {
+  if (start >= rows.length) {
+    return;
+  }
+  writeChunk(store, rows.slice(start, start + SEED_CHUNK_SIZE));
+  const next = start + SEED_CHUNK_SIZE;
+  if (next >= rows.length) {
+    return;
+  }
+  await yieldToEventLoop();
+  await writeRowsFrom(store, rows, next);
+};
+
 const writeRows = async (rows: readonly CorpusRow[]): Promise<void> => {
   const store = corpusStore();
   store.transaction(() => {
     store.delTable("questions");
   });
-  for (let start = 0; start < rows.length; start += SEED_CHUNK_SIZE) {
-    const chunk = rows.slice(start, start + SEED_CHUNK_SIZE);
-    store.transaction(() => {
-      for (const row of chunk) {
-        store.setRow("questions", row.id, toRowCells(row));
-      }
-    });
-    if (start + SEED_CHUNK_SIZE < rows.length) {
-      await yieldToEventLoop();
-    }
-  }
+  await writeRowsFrom(store, rows, 0);
 };
 
 const runSeed = async (
@@ -100,6 +114,17 @@ const runSeed = async (
     rows: prepared.length,
     durationMs: performance.now() - startedAt,
   };
+};
+
+const trackSeed = async (running: Promise<SeedResult>): Promise<SeedResult> => {
+  try {
+    return await running;
+  } catch (error) {
+    phase = "idle";
+    throw error;
+  } finally {
+    inFlight = undefined;
+  }
 };
 
 export const seedCorpus = (
@@ -120,17 +145,6 @@ export const seedCorpus = (
     });
   }
   phase = "seeding";
-  const running = runSeed(rows, startedAt);
-  inFlight = running.then(
-    (result) => {
-      inFlight = undefined;
-      return result;
-    },
-    (error: unknown) => {
-      inFlight = undefined;
-      phase = "idle";
-      throw error;
-    }
-  );
+  inFlight = trackSeed(runSeed(rows, startedAt));
   return inFlight;
 };

@@ -3,7 +3,7 @@ import type { Row } from "tinybase";
 import type { Category, LangKeys, LocalizedContent } from "../quiz-types.ts";
 import { normalizeSearchText } from "./corpus/search-text.ts";
 import { splitCustomContentRowId } from "./keys.ts";
-import { LANGUAGES, isLanguage } from "./types.ts";
+import { LANGUAGES, isLanguage, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
   CustomQuestionDraft,
@@ -55,15 +55,9 @@ export interface DecodedContentRow {
   content: StoredQuestionContent;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const isBlob = (value: unknown): value is Blob => {
   if (typeof value !== "object" || value === null) {
     return false;
-  }
-  if (typeof Blob !== "undefined" && value instanceof Blob) {
-    return true;
   }
   const candidate = value as {
     arrayBuffer?: unknown;
@@ -268,18 +262,23 @@ const decodeAnswers = (value: unknown): Record<string, StoredAnswerContent> => {
   if (!isRecord(value)) {
     return {};
   }
-  const answers: Record<string, StoredAnswerContent> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (!isRecord(entry) || typeof entry.text !== "string") {
-      continue;
+  const entries = Object.entries(value).flatMap(
+    ([key, entry]): [string, StoredAnswerContent][] => {
+      if (!isRecord(entry) || typeof entry.text !== "string") {
+        return [];
+      }
+      const imageId = mediaIdOf(entry.imageId);
+      return [
+        [
+          key,
+          imageId === undefined
+            ? { text: entry.text }
+            : { text: entry.text, imageId },
+        ],
+      ];
     }
-    const imageId = mediaIdOf(entry.imageId);
-    answers[key] =
-      imageId === undefined
-        ? { text: entry.text }
-        : { text: entry.text, imageId };
-  }
-  return answers;
+  );
+  return Object.fromEntries(entries);
 };
 
 export const contentFromRow = (
@@ -335,11 +334,12 @@ const localizedContent = (
     if (item === undefined) {
       continue;
     }
-    if (text.length === 0 && item.text.length > 0) {
-      text = item.text;
+    const { text: itemText, imageId: itemImageId } = item;
+    if (text.length === 0 && itemText.length > 0) {
+      text = itemText;
     }
-    if (imageId === undefined && item.imageId !== undefined) {
-      imageId = item.imageId;
+    if (imageId === undefined && itemImageId !== undefined) {
+      imageId = itemImageId;
     }
     if (text.length > 0 && imageId !== undefined) {
       break;
