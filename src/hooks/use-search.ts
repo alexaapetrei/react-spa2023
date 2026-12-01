@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useSyncExternalStore } from "react";
+import { useDeferredValue, useSyncExternalStore } from "react";
 
 import { searchCorpus } from "@/lib/db/corpus/search";
 import { searchCustom } from "@/lib/db/custom-questions";
@@ -31,7 +31,7 @@ export const searchQuestions = (
     unique.push(result);
   }
   return unique
-    .sort((left, right) => left.position - right.position)
+    .toSorted((left, right) => left.position - right.position)
     .slice(0, cap);
 };
 
@@ -61,20 +61,14 @@ const getStoreVersion = (): number => storeVersion;
 
 const getServerStoreVersion = (): number => 0;
 
-export const useSearch = (
-  query: string,
-  lang: Language
-): { results: SearchResult[]; isPending: boolean } => {
+export const useSearch = (query: string, lang: Language) => {
   const deferredQuery = useDeferredValue(query);
-  const version = useSyncExternalStore(
+  useSyncExternalStore(
     subscribeToSearchStores,
     getStoreVersion,
     getServerStoreVersion
   );
-  const results = useMemo(
-    () => searchQuestions(deferredQuery, lang),
-    [deferredQuery, lang, version]
-  );
+  const results = searchQuestions(deferredQuery, lang);
   return { results, isPending: query !== deferredQuery };
 };
 

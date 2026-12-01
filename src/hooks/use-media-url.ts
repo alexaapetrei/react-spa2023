@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { mediaStore } from "../lib/db/media.ts";
 import type { MediaId } from "../lib/db/types.ts";
@@ -12,6 +12,20 @@ interface UrlEntry {
 
 const entries = new Map<MediaId, UrlEntry>();
 const loads = new Map<MediaId, Promise<string | undefined>>();
+const listeners = new Set<() => void>();
+
+const notify = (): void => {
+  for (const listener of listeners) {
+    listener();
+  }
+};
+
+const subscribeToEntries = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
 
 const evict = (): void => {
   while (entries.size > MAX_URLS) {
@@ -92,14 +106,22 @@ const release = (id: MediaId): void => {
   URL.revokeObjectURL(entry.url);
 };
 
-export function useMediaUrl(
+const readUrl = (id: MediaId | null | undefined): string | undefined =>
+  id === null || id === undefined ? undefined : entries.get(id)?.url;
+
+const readServerUrl = (): string | undefined => undefined;
+
+export const useMediaUrl = (
   id: MediaId | null | undefined
-): string | undefined {
-  const [url, setUrl] = useState<string>();
+): string | undefined => {
+  const url = useSyncExternalStore(
+    subscribeToEntries,
+    () => readUrl(id),
+    readServerUrl
+  );
 
   useEffect(() => {
     if (id === null || id === undefined) {
-      setUrl(undefined);
       return;
     }
 
@@ -108,17 +130,15 @@ export function useMediaUrl(
 
     const cached = touch(id);
     if (cached === undefined) {
-      setUrl(undefined);
-      void loadUrl(id).then((loaded) => {
-        if (!active || loaded === undefined) {
-          return;
+      void (async () => {
+        const loaded = await loadUrl(id);
+        if (active && loaded !== undefined) {
+          retained = retain(id, loaded);
         }
-        retained = retain(id, loaded);
-        setUrl(loaded);
-      });
+        notify();
+      })();
     } else {
       retained = retain(id, cached.url);
-      setUrl(cached.url);
     }
 
     return () => {
@@ -131,4 +151,4 @@ export function useMediaUrl(
   }, [id]);
 
   return url;
-}
+};

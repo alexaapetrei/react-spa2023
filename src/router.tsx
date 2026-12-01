@@ -22,14 +22,14 @@ import {
   CardFooter,
 } from "./components/ui/card";
 import { Progress } from "./components/ui/progress";
-import ErrorPage from "./errorPage";
+import ErrorPage from "./error-page";
 import { toQuizQuestion, useCustomQuestions } from "./lib/db/custom-questions";
 import { categoryStats, useProgress } from "./lib/db/progress";
 import { loadCategoria } from "./lib/quiz-data";
 import type { Catego, LangKeys } from "./lib/quiz-types";
 import { CustomQuestions } from "./pages/custom-questions";
 
-const validLangs: LangKeys[] = new Set(["ro", "en", "de", "hu"]);
+const validLangs = new Set<LangKeys>(["ro", "en", "de", "hu"]);
 
 /** Reads the language saved by i18n.ts — key must match what i18n.ts writes. */
 const getCurrentLanguage = (): LangKeys => {
@@ -45,35 +45,7 @@ interface LoaderData {
   language: LangKeys;
 }
 
-// ─── Root ─────────────────────────────────────────────────────────────────────
-
-const rootRoute = createRootRoute({
-  component: AppShell,
-  errorComponent: ErrorPage,
-});
-
-const homeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/",
-  component: Welcome,
-});
-
-// ─── Sets ─────────────────────────────────────────────────────────────────────
-
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/sets",
-  loader: async () => {
-    const lang = getCurrentLanguage();
-    return { questions: await loadCategoria(lang), language: lang };
-  },
-  // Cache so revisiting sets after answering questions doesn't re-fetch;
-  // router.invalidate() (called on language change) bypasses this.
-  staleTime: Infinity,
-  component: Sets,
-});
-
-function Welcome() {
+const Welcome = () => {
   const { t } = useTranslation();
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -98,9 +70,9 @@ function Welcome() {
       </Card>
     </div>
   );
-}
+};
 
-function Sets() {
+const Sets = () => {
   const { questions } = indexRoute.useLoaderData() as LoaderData;
   const progress = useProgress();
   const customQuestions = useCustomQuestions();
@@ -144,34 +116,9 @@ function Sets() {
       </div>
     </div>
   );
-}
+};
 
-// ─── Categoria ────────────────────────────────────────────────────────────────
-//
-// Loads questions ONCE when entering a category. Child route handles the
-// question index ($nr). Navigating between questions only re-renders the
-// child — the loader here never fires again unless the language changes
-// (SettingsPanel calls router.invalidate() on language change, resetting this).
-
-const categoriaLayoutRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/categoria/$categoria",
-  staticData: { questionContext: true },
-  loader: async () => {
-    const lang = getCurrentLanguage();
-    return { questions: await loadCategoria(lang), language: lang };
-  },
-  staleTime: Infinity,
-  component: () => <Outlet />, // transparent — just passes through to child
-});
-
-const categoriaRoute = createRoute({
-  getParentRoute: () => categoriaLayoutRoute,
-  path: "/$nr",
-  component: Categoria,
-});
-
-function Categoria() {
+const Categoria = () => {
   const { t } = useTranslation();
   // Params come from both parent + child routes
   const { categoria = "b", nr = "0" } = categoriaRoute.useParams();
@@ -259,31 +206,9 @@ function Categoria() {
       isRetake={false}
     />
   );
-}
+};
 
-// ─── Retake ───────────────────────────────────────────────────────────────────
-//
-// Same pattern as categoriaLayoutRoute — questions load once per retake session.
-
-const retakeLayoutRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/retake/$categoria",
-  staticData: { questionContext: true },
-  loader: async () => {
-    const lang = getCurrentLanguage();
-    return { questions: await loadCategoria(lang), language: lang };
-  },
-  staleTime: Infinity,
-  component: () => <Outlet />,
-});
-
-const retakeRoute = createRoute({
-  getParentRoute: () => retakeLayoutRoute,
-  path: "/$nr",
-  component: Retake,
-});
-
-function Retake() {
+const Retake = () => {
   const { t } = useTranslation();
   const { categoria = "b", nr = "0" } = retakeRoute.useParams();
   const { questions, language } =
@@ -372,7 +297,83 @@ function Retake() {
       isRetake={true}
     />
   );
-}
+};
+
+// ─── Root ─────────────────────────────────────────────────────────────────────
+
+const rootRoute = createRootRoute({
+  component: AppShell,
+  errorComponent: ErrorPage,
+});
+
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: Welcome,
+});
+
+// ─── Sets ─────────────────────────────────────────────────────────────────────
+
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sets",
+  loader: async () => {
+    const lang = getCurrentLanguage();
+    return { questions: await loadCategoria(lang), language: lang };
+  },
+  // Cache so revisiting sets after answering questions doesn't re-fetch;
+  // router.invalidate() (called on language change) bypasses this.
+  staleTime: Infinity,
+  component: Sets,
+});
+
+// ─── Categoria ────────────────────────────────────────────────────────────────
+//
+// Loads questions ONCE when entering a category. Child route handles the
+// question index ($nr). Navigating between questions only re-renders the
+// child — the loader here never fires again unless the language changes
+// (SettingsPanel calls router.invalidate() on language change, resetting this).
+
+const categoriaLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/categoria/$categoria",
+  staticData: { questionContext: true },
+  loader: async () => {
+    const lang = getCurrentLanguage();
+    return { questions: await loadCategoria(lang), language: lang };
+  },
+  staleTime: Infinity,
+  // transparent — just passes through to child
+  component: () => <Outlet />,
+});
+
+const categoriaRoute = createRoute({
+  getParentRoute: () => categoriaLayoutRoute,
+  path: "/$nr",
+  component: Categoria,
+});
+
+// ─── Retake ───────────────────────────────────────────────────────────────────
+//
+// Same pattern as categoriaLayoutRoute — questions load once per retake session.
+
+const retakeLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/retake/$categoria",
+  staticData: { questionContext: true },
+  loader: async () => {
+    const lang = getCurrentLanguage();
+    return { questions: await loadCategoria(lang), language: lang };
+  },
+  staleTime: Infinity,
+  component: () => <Outlet />,
+});
+
+const retakeRoute = createRoute({
+  getParentRoute: () => retakeLayoutRoute,
+  path: "/$nr",
+  component: Retake,
+});
 
 // ─── Custom questions ─────────────────────────────────────────────────────────
 

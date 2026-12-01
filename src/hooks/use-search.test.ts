@@ -58,23 +58,22 @@ const customAlias = (id: string, text: string, search: string): void => {
   });
 };
 
-beforeEach(() => {
-  corpusStore().delTable("questions");
-  userStore().delTable("customQuestions");
-  userStore().delTable("customContent");
-});
-
 describe(searchQuestions, () => {
+  beforeEach(() => {
+    corpusStore().delTable("questions");
+    userStore().delTable("customQuestions");
+    userStore().delTable("customContent");
+  });
+
   it("merges corpus results before custom results at the same position", () => {
     corpusQuestion("c-1", "a", "Question one", "target");
     customQuestion("u-1", "a", "Custom one", "target");
 
     const results = searchQuestions("target", "ro");
 
-    expect(results.map((result) => `${result.source}:${result.id}`)).toEqual([
-      "corpus:c-1",
-      "custom:u-1",
-    ]);
+    expect(
+      results.map((result) => `${result.source}:${result.id}`)
+    ).toStrictEqual(["corpus:c-1", "custom:u-1"]);
   });
 
   it("dedupes results by source and id", () => {
@@ -94,8 +93,11 @@ describe(searchQuestions, () => {
 
     const results = searchQuestions("target", "ro");
 
-    expect(results.map((result) => result.id)).toEqual(["u-early", "c-late"]);
-    expect(results.map((result) => result.position)).toEqual([1, 5]);
+    expect(results.map((result) => result.id)).toStrictEqual([
+      "u-early",
+      "c-late",
+    ]);
+    expect(results.map((result) => result.position)).toStrictEqual([1, 5]);
   });
 
   it("caps the merged results at the requested limit", () => {
@@ -106,16 +108,16 @@ describe(searchQuestions, () => {
     const results = searchQuestions("target", "ro", 2);
 
     expect(results).toHaveLength(2);
-    expect(results.map((result) => result.id)).toEqual(["c-0", "u-1"]);
+    expect(results.map((result) => result.id)).toStrictEqual(["c-0", "u-1"]);
   });
 
   it("returns nothing for a blank query or a non-positive limit", () => {
     corpusQuestion("c-0", "a", "Question zero", "target");
     customQuestion("u-1", "a", "Custom one", "target");
 
-    expect(searchQuestions("", "ro")).toEqual([]);
-    expect(searchQuestions("   ", "ro")).toEqual([]);
-    expect(searchQuestions("target", "ro", 0)).toEqual([]);
+    expect(searchQuestions("", "ro")).toStrictEqual([]);
+    expect(searchQuestions("   ", "ro")).toStrictEqual([]);
+    expect(searchQuestions("target", "ro", 0)).toStrictEqual([]);
   });
 });
 
@@ -150,12 +152,15 @@ describe(groupByCategoria, () => {
 
     const groups = groupByCategoria(results);
 
-    expect(groups.map((group) => group.categoria)).toEqual(["a", "b"]);
-    expect(groups[0]?.results.map((result) => result.id)).toEqual(["1", "3"]);
-    expect(groups[1]?.results.map((result) => result.id)).toEqual(["2"]);
+    expect(groups.map((group) => group.categoria)).toStrictEqual(["a", "b"]);
+    expect(groups[0]?.results.map((result) => result.id)).toStrictEqual([
+      "1",
+      "3",
+    ]);
+    expect(groups[1]?.results.map((result) => result.id)).toStrictEqual(["2"]);
   });
 
   it("returns no groups for no results", () => {
-    expect(groupByCategoria([])).toEqual([]);
+    expect(groupByCategoria([])).toStrictEqual([]);
   });
 });

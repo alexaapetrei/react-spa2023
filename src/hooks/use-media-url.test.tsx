@@ -26,7 +26,7 @@ const decode = (value: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
+    bytes[index] = binary.codePointAt(index) ?? 0;
   }
   return bytes;
 };
@@ -34,8 +34,8 @@ const decode = (value: string): Uint8Array<ArrayBuffer> => {
 const pngBlob = (value: string): Blob =>
   new Blob([decode(value)], { type: "image/png" });
 
-const createObjectURL = vi.fn();
-const revokeObjectURL = vi.fn();
+const createObjectURL = vi.fn<() => string>();
+const revokeObjectURL = vi.fn<(url: string) => void>();
 
 let sequence = 0;
 
@@ -105,9 +105,9 @@ const mount = (id: MediaId | null) => {
 
 const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 5);
-    });
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    setTimeout(resolve, 5);
+    await promise;
   });
 };
 
@@ -115,36 +115,35 @@ const readUrl = (container: HTMLElement): string => container.textContent ?? "";
 
 const waitForUrl = async (
   container: HTMLElement,
-  previous?: string
+  previous?: string,
+  attempt = 0
 ): Promise<string> => {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    const current = readUrl(container);
-    if (current.length > 0 && current !== previous) {
-      return current;
-    }
-    await settle();
+  const current = readUrl(container);
+  if ((current.length > 0 && current !== previous) || attempt >= 50) {
+    return current;
   }
-  return readUrl(container);
+  await settle();
+  return await waitForUrl(container, previous, attempt + 1);
 };
 
-beforeEach(installObjectUrls);
-
-afterEach(() => {
-  while (mounted.length > 0) {
-    const entry = mounted.pop();
-    if (entry === undefined) {
-      break;
-    }
-    act(() => {
-      entry.root.unmount();
-    });
-    entry.container.remove();
-  }
-  restoreObjectUrls();
-  vi.restoreAllMocks();
-});
-
 describe(useMediaUrl, () => {
+  beforeEach(installObjectUrls);
+
+  afterEach(() => {
+    while (mounted.length > 0) {
+      const entry = mounted.pop();
+      if (entry === undefined) {
+        break;
+      }
+      act(() => {
+        entry.root.unmount();
+      });
+      entry.container.remove();
+    }
+    restoreObjectUrls();
+    vi.restoreAllMocks();
+  });
+
   it("returns undefined for a null id", async () => {
     const view = mount(null);
     await settle();
@@ -152,7 +151,7 @@ describe(useMediaUrl, () => {
     expect({
       url: readUrl(view.container),
       created: createObjectURL.mock.calls.length,
-    }).toEqual({
+    }).toStrictEqual({
       url: "",
       created: 0,
     });
@@ -168,11 +167,11 @@ describe(useMediaUrl, () => {
     expect({
       prefix: url.startsWith("blob:test-"),
       revoked: revokeObjectURL.mock.calls.length,
-    }).toEqual({ prefix: true, revoked: 0 });
+    }).toStrictEqual({ prefix: true, revoked: 0 });
 
     view.unmount();
 
-    expect(revokeObjectURL.mock.calls).toEqual([[url]]);
+    expect(revokeObjectURL.mock.calls).toStrictEqual([[url]]);
   });
 
   it("reuses a live object URL for a repeat id", async () => {
@@ -185,7 +184,7 @@ describe(useMediaUrl, () => {
     expect({
       created: createObjectURL.mock.calls.length,
       shared: firstUrl === secondUrl,
-    }).toEqual({ created: 1, shared: true });
+    }).toStrictEqual({ created: 1, shared: true });
 
     first.unmount();
 
@@ -193,7 +192,7 @@ describe(useMediaUrl, () => {
 
     second.unmount();
 
-    expect(revokeObjectURL.mock.calls).toEqual([[firstUrl]]);
+    expect(revokeObjectURL.mock.calls).toStrictEqual([[firstUrl]]);
   });
 
   it("revokes the previous object URL when the id changes", async () => {
@@ -210,13 +209,13 @@ describe(useMediaUrl, () => {
     expect({
       changed: secondUrl !== firstUrl,
       revoked: revokeObjectURL.mock.calls,
-    }).toEqual({
+    }).toStrictEqual({
       changed: true,
       revoked: [[firstUrl]],
     });
 
     view.unmount();
 
-    expect(revokeObjectURL.mock.calls).toEqual([[firstUrl], [secondUrl]]);
+    expect(revokeObjectURL.mock.calls).toStrictEqual([[firstUrl], [secondUrl]]);
   });
 });

@@ -1,4 +1,4 @@
-import i18n from "i18next";
+import { createInstance } from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 
@@ -9,11 +9,19 @@ type Resources = Record<
   }
 >;
 
-type Langs = Record<string, string>;
+interface LangLabels {
+  ro: string;
+  en: string;
+  de: string;
+  hu: string;
+  [key: string]: string;
+}
 
 const languages = ["en", "ro", "de", "hu"];
 
-async function loadTranslations() {
+const i18n = createInstance();
+
+const loadTranslations = async () => {
   const resources: Resources = {};
 
   const translations = await Promise.all(
@@ -23,12 +31,12 @@ async function loadTranslations() {
     })
   );
 
-  translations.forEach(({ lang, translation }) => {
+  for (const { lang, translation } of translations) {
     resources[lang] = { translation };
-  });
+  }
 
   return resources;
-}
+};
 
 export const i18nReady = loadTranslations().then((resources) =>
   i18n
@@ -52,7 +60,7 @@ i18n.on("languageChanged", (lng) => {
   localStorage.setItem("i18nLanguage", lng);
 });
 
-export const langs: Langs = {
+export const langs: LangLabels = {
   ro: "Română",
   en: "English",
   de: "Deutsch",
