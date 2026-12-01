@@ -44,7 +44,7 @@ function openDatabase(): Promise<IDBDatabase> {
     return Promise.reject(new Error("IndexedDB is unavailable in this browser."));
   }
   if (databasePromise) return databasePromise;
-  databasePromise = new Promise((resolve, reject) => {
+  const opening: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE_NAME)) {
@@ -58,7 +58,8 @@ function openDatabase(): Promise<IDBDatabase> {
     databasePromise = undefined;
     throw error;
   });
-  return databasePromise;
+  databasePromise = opening;
+  return opening;
 }
 
 function readRecord(database: IDBDatabase): Promise<unknown> {

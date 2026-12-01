@@ -2,7 +2,7 @@ import { defineConfig } from "vite-plus";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import type { Plugin } from "vite";
+import type { Plugin } from "vite-plus";
 import { fileURLToPath, URL } from "node:url";
 
 const disablePwaInDev: Plugin = {
@@ -25,6 +25,12 @@ const disablePwaInDev: Plugin = {
 };
 
 export default defineConfig(({ command, mode }) => ({
+  fmt: {
+    ignorePatterns: ["tasks/**", "dist/**", "dev-dist/**"],
+  },
+  lint: {
+    options: { typeAware: true, typeCheck: true },
+  },
   staged: {
     "*": "vp check --fix",
   },
@@ -48,6 +54,10 @@ export default defineConfig(({ command, mode }) => ({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["src/test/setup.ts"],
   },
   plugins: [
     tailwindcss(),

@@ -1,7 +1,7 @@
-import ro from "./catego.json" assert { type: "json" };
-import en from "./catego-en.json" assert { type: "json" };
-import de from "./catego-de.json" assert { type: "json" };
-import hu from "./catego-hu.json" assert { type: "json" };
+import ro from "./catego.json" with { type: "json" };
+import en from "./catego-en.json" with { type: "json" };
+import de from "./catego-de.json" with { type: "json" };
+import hu from "./catego-hu.json" with { type: "json" };
 
 // Using a Map to store the options
 const options = new Map([
