@@ -2,9 +2,9 @@ import { Query, Router } from "@effect/ui";
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import type { Store } from "tinybase";
-import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
+import { beforeEach, describe } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { AppRoute } from "@/app/routes.ts";
@@ -19,7 +19,6 @@ import type { CustomQuestionDraft } from "@/lib/db/types";
 import type { Category, Catego } from "@/lib/quiz-types";
 
 import { App } from "../../App.ts";
-import { QuizComplete } from "./QuizComplete.ts";
 import { QuizPage } from "./QuizPage.ts";
 
 const quizLayer = (store: Store, corpus: Catego, url = "/") =>
@@ -30,6 +29,22 @@ const quizLayer = (store: Store, corpus: Catego, url = "/") =>
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Router.memory({ routes: AppRoute, url })
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+
+const mediaLayer = (store: Store, corpus: Catego, mediaUrl: string) =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    ThemeService.layerFor(createTheme()),
+    Layer.effect(
+      UserData,
+      Effect.gen(function* overridesMediaUrl() {
+        const service = yield* UserData;
+        return { ...service, mediaUrl: () => Stream.succeed(mediaUrl) };
+      })
+    ).pipe(Layer.provide(UserData.layerFor(store))),
+    Query.layer(),
+    LoadCategoria.toLayer(() => Effect.succeed(corpus)),
+    Router.memory({ routes: AppRoute, url: "/" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const failingLayer = (store: Store, url = "/") =>
@@ -259,7 +274,7 @@ describe(QuizPage, () => {
     }).pipe(Effect.scoped, Effect.provide(quizLayer(store, tenQuestions)));
   });
 
-  it.effect("renders the finished screen at and past the last question", () => {
+  it.effect("renders the finished card at and past the last question", () => {
     const store = createUserStore();
     const layer = quizLayer(store, twoQuestions);
 
@@ -267,13 +282,20 @@ describe(QuizPage, () => {
       const atEnd = yield* HtmlPlay.make(QuizPage, {
         location: questionAt("a", 2),
       });
-      yield* atEnd.expect(Locator.text("ai terminat runda")).toExist();
-      yield* atEnd.expect(Locator.text("A · Seturi")).toExist();
+      yield* atEnd
+        .expect(Locator.text("ai răspuns corect la toate întrebările"))
+        .toExist();
+      yield* atEnd.expect(Locator.text("Felicitări")).toExist();
+      yield* atEnd
+        .expect(HtmlLocator.role("link", { name: "acasă" }))
+        .toHaveAttribute("href", "/");
 
       const pastEnd = yield* HtmlPlay.make(QuizPage, {
         location: questionAt("a", 3),
       });
-      yield* pastEnd.expect(Locator.text("ai terminat runda")).toExist();
+      yield* pastEnd
+        .expect(Locator.text("ai răspuns corect la toate întrebările"))
+        .toExist();
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
@@ -346,18 +368,6 @@ describe(QuizPage, () => {
       yield* play.expect(check()).toBeAbsent();
     }).pipe(Effect.scoped, Effect.provide(quizLayer(store, {})));
   });
-
-  it.effect("renders the temporary finished card on its own", () =>
-    Effect.gen(function* rendersFinishedCard() {
-      const play = yield* HtmlPlay.make(QuizComplete, {
-        language: "ro",
-        categoria: "a",
-      });
-
-      yield* play.expect(Locator.text("ai terminat runda")).toExist();
-      yield* play.expect(Locator.text("Felicitări")).toExist();
-    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
-  );
 
   it.effect("compares a multi-answer selection as a set", () => {
     const store = createUserStore();
@@ -440,52 +450,13 @@ describe(QuizPage, () => {
       const past = yield* HtmlPlay.make(QuizPage, {
         location: questionAt("a", 2),
       });
-      yield* past.expect(Locator.text("ai terminat runda")).toExist();
+      yield* past
+        .expect(Locator.text("ai răspuns corect la toate întrebările"))
+        .toExist();
     }).pipe(Effect.scoped, Effect.provide(quizLayer(store, oneQuestion)));
   });
 
   describe("answer images", () => {
-    const createObjectURL = vi.fn<() => string>();
-    const revokeObjectURL = vi.fn<(url: string) => void>();
-    const originalCreate = Object.getOwnPropertyDescriptor(
-      URL,
-      "createObjectURL"
-    );
-    const originalRevoke = Object.getOwnPropertyDescriptor(
-      URL,
-      "revokeObjectURL"
-    );
-
-    beforeEach(() => {
-      createObjectURL.mockReset();
-      revokeObjectURL.mockReset();
-      createObjectURL.mockReturnValue("blob:answer-image");
-      Object.defineProperty(URL, "createObjectURL", {
-        value: createObjectURL,
-        configurable: true,
-        writable: true,
-      });
-      Object.defineProperty(URL, "revokeObjectURL", {
-        value: revokeObjectURL,
-        configurable: true,
-        writable: true,
-      });
-    });
-
-    afterEach(() => {
-      if (originalCreate === undefined) {
-        Reflect.deleteProperty(URL, "createObjectURL");
-      } else {
-        Object.defineProperty(URL, "createObjectURL", originalCreate);
-      }
-      if (originalRevoke === undefined) {
-        Reflect.deleteProperty(URL, "revokeObjectURL");
-      } else {
-        Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
-      }
-      vi.restoreAllMocks();
-    });
-
     it.effect("renders an answer image from the media stream", () => {
       const store = createUserStore();
       const blob = new Blob([Uint8Array.from([137, 80, 78, 71])], {
@@ -512,7 +483,10 @@ describe(QuizPage, () => {
         yield* play
           .expect(Locator.attr("src", "blob:answer-image"))
           .toHaveAttribute("alt", "");
-      }).pipe(Effect.scoped, Effect.provide(quizLayer(store, {})));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(mediaLayer(store, {}, "blob:answer-image"))
+      );
     });
   });
 });

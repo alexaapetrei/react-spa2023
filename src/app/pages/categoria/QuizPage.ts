@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 import type { AsyncResult as AsyncResultValue } from "effect/reactivity/AsyncResult";
 
+import { CategoryFinishedCard } from "@/app/components/FinishedCard.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import {
   AppRoute,
@@ -27,7 +28,6 @@ import { LANGUAGES, isRecord } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 import type { Catego, Category } from "@/lib/quiz-types";
 
-import { QuizComplete } from "./QuizComplete.ts";
 import { TestView, correctKeysOf } from "./TestView.ts";
 
 const isStoredCustomQuestions = (
@@ -291,9 +291,9 @@ const QuizPageBase = Html.component({
     }
 
     if (question === undefined || isPastLastQuestion(nr, total)) {
-      return QuizComplete(h, {
-        key: "complete",
-        props: { language, categoria },
+      return CategoryFinishedCard(h, {
+        key: "finished",
+        props: { language, categoria, total },
       });
     }
 
