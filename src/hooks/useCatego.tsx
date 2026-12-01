@@ -1,25 +1,8 @@
 import { useState, useEffect } from "react";
 import ro from "../data/catego.json";
-import type { LocalizedContent } from "../lib/custom-questions-store";
+import type { Catego } from "@/lib/quiz-types";
 
-export type QuizContent = string | LocalizedContent;
-
-export type Ans = {
-  [key: string]: QuizContent;
-};
-
-export type Category = {
-  id: string;
-  q: QuizContent;
-  ans: Ans;
-  v: string;
-  i?: number;
-};
-
-export type LangKeys = "ro" | "en" | "de" | "hu";
-export type Catego = {
-  [key: string]: Category[];
-};
+export type { Ans, Catego, Category, LangKeys, QuizContent } from "@/lib/quiz-types";
 
 const useCatego = (lang: string | undefined | null): Catego => {
   const [currentCatego, setCurrentCatego] = useState<Catego>(ro);
