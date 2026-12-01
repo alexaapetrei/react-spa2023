@@ -156,11 +156,77 @@ describe("readLegacySnapshot", () => {
     expect(snapshot.progress).toEqual({ corecte: ["a-1"], gresite: [] });
     expect(snapshot.drafts).toHaveLength(1);
     expect(snapshot.drafts[0]).toEqual({
+      id: "x-custom-1",
       categoria: "x",
       correct: ["a", "c"],
       q: { text: { ro: "Intrebare" } },
       ans: { a: { text: { ro: "Da" } }, c: { text: { ro: "Nu" } } },
     });
+  });
+
+  it("carries a legacy id and createdAt onto the draft", async () => {
+    vi.stubGlobal(
+      "localStorage",
+      memoryStorage({
+        "custom-questions": JSON.stringify([
+          {
+            ...legacyQuestion("dan-custom-abc", "dan", "a", "Intrebare", { a: "Da" }),
+            createdAt: 1_700_000_000_000,
+          },
+        ]),
+      }),
+    );
+
+    const snapshot = await readLegacySnapshot();
+
+    expect(snapshot.drafts).toHaveLength(1);
+    expect(snapshot.drafts[0].id).toBe("dan-custom-abc");
+    expect(snapshot.drafts[0].createdAt).toBe(1_700_000_000_000);
+  });
+
+  it("keeps only the first draft for a duplicate id", async () => {
+    vi.stubGlobal(
+      "localStorage",
+      memoryStorage({
+        "custom-questions": JSON.stringify([
+          {
+            ...legacyQuestion("dup-custom-1", "dan", "a", "First", { a: "Da" }),
+            createdAt: 1,
+          },
+          {
+            ...legacyQuestion("dup-custom-1", "dan", "a", "Second", { a: "Da" }),
+            createdAt: 2,
+          },
+        ]),
+      }),
+    );
+
+    const snapshot = await readLegacySnapshot();
+
+    expect(snapshot.drafts).toHaveLength(1);
+    expect(snapshot.drafts[0].id).toBe("dup-custom-1");
+    expect(snapshot.drafts[0].createdAt).toBe(1);
+    expect(snapshot.drafts[0].q.text).toEqual({ ro: "First" });
+  });
+
+  it("leaves questions without an id or createdAt id-less", async () => {
+    vi.stubGlobal(
+      "localStorage",
+      memoryStorage({
+        "custom-questions": JSON.stringify([
+          { categoria: "x", v: "a", q: "First", ans: { a: "Da" } },
+          { categoria: "x", v: "a", q: "Second", ans: { a: "Da" } },
+        ]),
+      }),
+    );
+
+    const snapshot = await readLegacySnapshot();
+
+    expect(snapshot.drafts).toHaveLength(2);
+    for (const draft of snapshot.drafts) {
+      expect(draft.id).toBeUndefined();
+      expect(draft.createdAt).toBeUndefined();
+    }
   });
 });
 
@@ -196,11 +262,14 @@ describe("migrateLegacy", () => {
     const drafts = draftsOf(writer);
     expect(drafts).toHaveLength(2);
     expect(drafts[0]).toEqual({
+      id: "x-custom-1",
       categoria: "x",
       correct: ["a", "c"],
       q: { text: { ro: "Intrebare veche" } },
       ans: { a: { text: { ro: "Da" } }, c: { text: { ro: "Nu" } } },
     });
+    expect(drafts[1].id).toBe("y-custom-1");
+    expect(drafts[1].createdAt).toBeUndefined();
     expect(drafts[1].correct).toEqual(["b"]);
     expect(drafts[1].q.text).toEqual({ ro: "Intrebare", en: "Question" });
     expect(drafts[1].q.image?.type).toBe("image/png");

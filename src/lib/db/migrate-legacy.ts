@@ -183,11 +183,10 @@ const normalizeDraft = async (value: unknown): Promise<CustomQuestionDraft | und
   if (!isRecord(value)) {
     return undefined;
   }
-  if (
-    typeof value.id !== "string" ||
-    typeof value.categoria !== "string" ||
-    typeof value.v !== "string"
-  ) {
+  if (value.id !== undefined && typeof value.id !== "string") {
+    return undefined;
+  }
+  if (typeof value.categoria !== "string" || typeof value.v !== "string") {
     return undefined;
   }
   if (!isRecord(value.ans)) {
@@ -205,16 +204,36 @@ const normalizeDraft = async (value: unknown): Promise<CustomQuestionDraft | und
     }
     ans[key] = normalized;
   }
-  return { categoria: value.categoria, correct: correctAnswerKeys(value.v), q, ans };
+  const draft: CustomQuestionDraft = {
+    categoria: value.categoria,
+    correct: correctAnswerKeys(value.v),
+    q,
+    ans,
+  };
+  if (typeof value.id === "string" && value.id.length > 0) {
+    draft.id = value.id;
+  }
+  if (typeof value.createdAt === "number" && Number.isFinite(value.createdAt)) {
+    draft.createdAt = value.createdAt;
+  }
+  return draft;
 };
 
 const normalizeDrafts = async (values: readonly unknown[]): Promise<CustomQuestionDraft[]> => {
   const drafts: CustomQuestionDraft[] = [];
+  const collectedIds = new Set<string>();
   for (const value of values) {
     const draft = await normalizeDraft(value).catch(() => undefined);
-    if (draft !== undefined) {
-      drafts.push(draft);
+    if (draft === undefined) {
+      continue;
     }
+    if (draft.id !== undefined) {
+      if (collectedIds.has(draft.id)) {
+        continue;
+      }
+      collectedIds.add(draft.id);
+    }
+    drafts.push(draft);
   }
   return drafts;
 };
