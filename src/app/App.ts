@@ -21,6 +21,11 @@ const AppMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
 });
 
+const titled = (label: string): string =>
+  label.length === 0
+    ? label
+    : `${label[0]?.toUpperCase() ?? ""}${label.slice(1)}`;
+
 const documentTitle = (language: Language, route: AppRoute): string => {
   switch (route._tag) {
     case "Home": {
@@ -30,19 +35,19 @@ const documentTitle = (language: Language, route: AppRoute): string => {
       return `${translate(language, "nav.sets")} · UrsSur`;
     }
     case "Categoria": {
-      return `${translate(language, "common.category")} · UrsSur`;
+      return `${titled(translate(language, "common.category"))} · UrsSur`;
     }
     case "Retake": {
-      return `${translate(language, "nav.retake")} · UrsSur`;
+      return `${titled(translate(language, "nav.retake"))} · UrsSur`;
     }
     case "CustomQuestions": {
-      return `${translate(language, "nav.myQuestions")} · UrsSur`;
+      return `${titled(translate(language, "nav.myQuestions"))} · UrsSur`;
     }
     case "Search": {
-      return `${translate(language, "search.title")} · UrsSur`;
+      return `${titled(translate(language, "search.title"))} · UrsSur`;
     }
     default: {
-      return `${translate(language, "errorPage.heading")} · UrsSur`;
+      return `${titled(translate(language, "errorPage.heading"))} · UrsSur`;
     }
   }
 };

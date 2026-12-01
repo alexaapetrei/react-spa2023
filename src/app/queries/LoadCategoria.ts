@@ -17,11 +17,16 @@ export class LoadCategoria extends Query.Service<LoadCategoria>()(
   {
     args: { language: Schema.Literals(LANGUAGES) },
     success: Categoria,
+    error: Schema.String,
     staleTime: Duration.infinity,
   }
 ) {
   static readonly layer = this.toLayer(
     ({ language }: { readonly language: Language }) =>
-      Effect.promise(() => loadCategoria(language))
+      Effect.tryPromise({
+        try: () => loadCategoria(language),
+        catch: (cause) =>
+          cause instanceof Error ? cause.message : String(cause),
+      })
   );
 }
