@@ -174,7 +174,7 @@ The store spine landed in `src/lib/db/` and is the only surface later tasks impo
 
 - Plain `Store`, not `MergeableStore`. The IndexedDB persister snapshots whole content and
   a mergeable store merges nothing without a synchronizer; two tabs would still be last-write-wins.
-  Multi-tab handling is an explicit Wave 4 task (locks or reload), not a false sense of merging.
+  Multi-tab handling is an explicit integration task (locks or reload), not a false sense of merging.
 - `ready` is a **function** that returns a promise, so it can restart after `dispose()`.
   Boot gate must `await ready()`.
 - TinyBase **drops invalid cells instead of rejecting rows** (`setRow` never throws). Every writer
@@ -191,7 +191,7 @@ Tasks are sized for one subagent each and own disjoint files. Anything that edit
 `src/router.tsx`, `src/main.tsx`, or a shared UI component is coordinator-only in Wave 3, so no two
 delegates ever touch the same file.
 
-### Wave 0 — Coordinator (sequential, blocks everything)
+### Phase 1 — Foundation (sequential)
 
 **W0-1a — Vite+ 1.8.0 upgrade** (M)
 - Files: `package.json`, `pnpm-lock.yaml`, `vite.config.ts`, `AGENTS.md` (review only),
@@ -242,10 +242,10 @@ delegates ever touch the same file.
 - Acceptance: `vp test` runs, `fake-indexeddb` is wired, the existing progress test passes.
 - Verification: `vp test`.
 
-**Checkpoint 0:** `vp check && vp test && vp build` green on Vite+ 1.8.0 + TS 7.0.2; contract
+**Checkpoint 1:** `vp check && vp test && vp build` green on Vite+ 1.8.0 + TS 7.0.2; contract
 reviewed; delegates unblocked.
 
-### Wave 1 — Parallel (3 delegates)
+### Phase 2 — Storage slices (parallel)
 
 **W1-1 — Corpus ingest and search query** (M)
 - Files (exclusive): `src/lib/db/corpus/seed.ts`, `src/lib/db/corpus/adapter.ts`,
@@ -275,10 +275,10 @@ reviewed; delegates unblocked.
   stats match the old `categoryStats` for a fixed fixture; no array scans of the corpus.
 - Depends: W0-3. Verification: `vp test src/lib/db/progress`.
 
-**Checkpoint 1:** the three slices merge independently; `vp check && vp test` green; app still on
+**Checkpoint 2:** the three slices merge independently; `vp check && vp test` green; app still on
 the old stores (nothing wired).
 
-### Wave 2 — Parallel (3 delegates)
+### Phase 3 — Authoring and migration (parallel)
 
 **W2-1 — Custom questions CRUD** (M)
 - Files (exclusive): `src/lib/db/custom-questions.ts`, `src/lib/db/custom-question-codec.ts`,
@@ -305,9 +305,9 @@ the old stores (nothing wired).
   logs and continues; no legacy key is deleted.
 - Depends: W0-3, W1-2. Verification: `vp test src/lib/db/migrate-legacy`.
 
-**Checkpoint 2:** all domain modules done and tested; no UI edits yet.
+**Checkpoint 3:** all domain modules done and tested; no UI edits yet.
 
-### Wave 3 — Coordinator integration (sequential)
+### Phase 4 — Integration (sequential)
 
 **W3-1 — Search route and UI** (M)
 - Files: `src/components/search-panel.tsx`, `src/hooks/use-search.ts`, `src/router.tsx`,
