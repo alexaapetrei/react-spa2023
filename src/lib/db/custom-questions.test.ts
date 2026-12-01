@@ -1,6 +1,4 @@
 import "fake-indexeddb/auto";
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
 import {
   afterEach,
   beforeEach,
@@ -18,7 +16,6 @@ import {
   removeCustomQuestion,
   searchCustom,
   updateCustomQuestion,
-  useCustomQuestions,
 } from "./custom-questions.ts";
 import type { StoredCustomQuestion } from "./custom-questions.ts";
 import { customContentRowId } from "./keys.ts";
@@ -28,10 +25,6 @@ import { recordAnswer } from "./progress.ts";
 import { createUserStore, userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft } from "./types.ts";
-
-(
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true;
 
 const nodeBuffer = (await vi.importActual("node:buffer")) as {
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
@@ -540,39 +533,21 @@ describe("custom questions integration", () => {
     });
   });
 
-  describe(useCustomQuestions, () => {
+  describe(customQuestionsSnapshot, () => {
     it("keeps a stable snapshot until the custom tables change", async () => {
       const store = createUserStore();
       await addCustomQuestion(baseDraft(), store);
 
-      const snapshots: (readonly StoredCustomQuestion[])[] = [];
+      const initial = customQuestionsSnapshot(store);
 
-      const Probe = (): null => {
-        snapshots.push(useCustomQuestions(store));
-        return null;
-      };
+      store.setValue("lang", "de");
+      expect(customQuestionsSnapshot(store)).toBe(initial);
 
-      const root = createRoot(document.createElement("div"));
+      await addCustomQuestion(baseDraft({ categoria: "b" }), store);
 
-      act(() => root.render(createElement(Probe)));
-      const initial = snapshots.at(-1)!;
-
-      act(() => {
-        store.setValue("lang", "de");
-      });
-      act(() => root.render(createElement(Probe)));
-
-      expect(snapshots.at(-1)).toBe(initial);
-
-      await act(async () => {
-        await addCustomQuestion(baseDraft({ categoria: "b" }), store);
-      });
-
-      const updated = snapshots.at(-1)!;
+      const updated = customQuestionsSnapshot(store);
       expect(updated).not.toBe(initial);
       expect(updated).toHaveLength(2);
-
-      act(() => root.unmount());
     });
   });
 

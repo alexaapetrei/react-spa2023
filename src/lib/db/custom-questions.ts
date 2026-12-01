@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import type { Row, Store } from "tinybase";
 
 import {
@@ -145,41 +144,6 @@ export const customQuestionsSnapshot = (
   const cache = cacheFor(store);
   cache.questions ??= deriveQuestions(store);
   return cache.questions;
-};
-
-interface QuestionAccessors {
-  subscribe: (listener: () => void) => () => void;
-  snapshot: () => readonly StoredCustomQuestion[];
-}
-
-const accessors = new WeakMap<Store, QuestionAccessors>();
-
-const accessorsFor = (store: Store): QuestionAccessors => {
-  const existing = accessors.get(store);
-  if (existing !== undefined) {
-    return existing;
-  }
-  const { listeners } = cacheFor(store);
-  const next: QuestionAccessors = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    snapshot: () => customQuestionsSnapshot(store),
-  };
-  accessors.set(store, next);
-  return next;
-};
-
-const emptySnapshot = (): readonly StoredCustomQuestion[] => EMPTY;
-
-export const useCustomQuestions = (
-  store: Store = userStore()
-): readonly StoredCustomQuestion[] => {
-  const { subscribe, snapshot } = accessorsFor(store);
-  return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
 };
 
 const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {

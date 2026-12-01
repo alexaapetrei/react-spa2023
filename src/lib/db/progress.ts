@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import type { Row, Store } from "tinybase";
 
 import { userStore } from "./store.ts";
@@ -90,45 +89,6 @@ export const progressSnapshot = (store: Store = userStore()): QuizProgress => {
   return cache.progress;
 };
 
-const subscribeProgress = (
-  store: Store,
-  listener: () => void
-): (() => void) => {
-  const { listeners } = cacheFor(store);
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-interface ProgressAccessors {
-  subscribe: (listener: () => void) => () => void;
-  snapshot: () => QuizProgress;
-}
-
-const accessors = new WeakMap<Store, ProgressAccessors>();
-
-const accessorsFor = (store: Store): ProgressAccessors => {
-  const existing = accessors.get(store);
-  if (existing !== undefined) {
-    return existing;
-  }
-
-  const next: ProgressAccessors = {
-    subscribe: (listener) => subscribeProgress(store, listener),
-    snapshot: () => progressSnapshot(store),
-  };
-  accessors.set(store, next);
-  return next;
-};
-
-const emptySnapshot = (): QuizProgress => EMPTY;
-
-export const useProgress = (store: Store = userStore()): QuizProgress => {
-  const { subscribe, snapshot } = accessorsFor(store);
-  return useSyncExternalStore(subscribe, snapshot, emptySnapshot);
-};
-
 export const recordAnswer = (
   id: string,
   correct: boolean,
@@ -207,9 +167,3 @@ export const categoryStats = (
         : null,
   };
 };
-
-export const useCategoryStats = (
-  categoria: string,
-  total: number | null = null,
-  store: Store = userStore()
-): CategoryStats => categoryStats(useProgress(store), categoria, total);

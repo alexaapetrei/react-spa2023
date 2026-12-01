@@ -1,10 +1,8 @@
 import "fake-indexeddb/auto";
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createStorePersistence } from "./persist.ts";
-import type { CategoryStats, QuizProgress } from "./progress.ts";
+import type { QuizProgress } from "./progress.ts";
 import {
   categoryOf,
   categoryStats,
@@ -12,14 +10,8 @@ import {
   clearCategory,
   progressSnapshot,
   recordAnswer,
-  useCategoryStats,
-  useProgress,
 } from "./progress.ts";
 import { createUserStore } from "./store.ts";
-
-(
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true;
 
 const asType = <T>(value: string | number | boolean | undefined): T =>
   value as T;
@@ -273,62 +265,27 @@ describe("progress store", () => {
     });
   });
 
-  describe(useProgress, () => {
-    it("keeps a stable snapshot and recomputes only when progress changes", () => {
+  describe(progressSnapshot, () => {
+    it("keeps a stable snapshot until progress changes", () => {
       const store = createUserStore();
-      const snapshots: QuizProgress[] = [];
-      const stats: CategoryStats[] = [];
+      const initial = progressSnapshot(store);
 
-      const Probe = (): null => {
-        snapshots.push(useProgress(store));
-        stats.push(useCategoryStats("a", 4, store));
-        return null;
-      };
+      store.setValue("lang", "de");
+      expect(progressSnapshot(store)).toBe(initial);
 
-      const root = createRoot(document.createElement("div"));
+      recordAnswer("a-1", true, store);
 
-      act(() => root.render(createElement(Probe)));
-      const initial = snapshots.at(-1)!;
-      act(() => root.render(createElement(Probe)));
-
-      expect({ stableSnapshot: snapshots.at(-1) === initial }).toStrictEqual({
-        stableSnapshot: true,
+      const answered = progressSnapshot(store);
+      expect(answered).not.toBe(initial);
+      expect(answered).toStrictEqual({ corecte: ["a-1"], gresite: [] });
+      expect(categoryStats(answered, "a", 4)).toStrictEqual({
+        correct: 1,
+        wrong: 0,
+        answered: 1,
+        total: 4,
+        accuracy: 100,
+        coverage: 25,
       });
-
-      act(() => {
-        store.setValue("lang", "de");
-      });
-      act(() => root.render(createElement(Probe)));
-
-      expect({
-        stableSnapshot: snapshots.at(-1) === initial,
-        stats: stats.at(-1),
-      }).toStrictEqual({
-        stableSnapshot: true,
-        stats: categoryStats(initial, "a", 4),
-      });
-
-      act(() => recordAnswer("a-1", true, store));
-
-      const answered = snapshots.at(-1)!;
-      expect({
-        replacedSnapshot: answered !== initial,
-        answered,
-        stats: stats.at(-1),
-      }).toStrictEqual({
-        replacedSnapshot: true,
-        answered: { corecte: ["a-1"], gresite: [] },
-        stats: {
-          correct: 1,
-          wrong: 0,
-          answered: 1,
-          total: 4,
-          accuracy: 100,
-          coverage: 25,
-        },
-      });
-
-      act(() => root.unmount());
     });
   });
 

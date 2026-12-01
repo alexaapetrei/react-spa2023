@@ -1,7 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vite-plus";
 import type { Plugin } from "vite-plus";
@@ -44,10 +43,7 @@ export default defineConfig(({ command, mode }) => ({
   },
   build: {
     rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL("index.html", import.meta.url)),
-        effect: fileURLToPath(new URL("effect.html", import.meta.url)),
-      },
+      input: fileURLToPath(new URL("index.html", import.meta.url)),
       output: {
         manualChunks: undefined,
       },
@@ -66,7 +62,6 @@ export default defineConfig(({ command, mode }) => ({
   },
   plugins: [
     tailwindcss(),
-    react(),
     ...(command === "serve" ? [disablePwaInDev] : []),
     ...(command === "build" && mode === "production"
       ? [
