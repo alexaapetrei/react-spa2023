@@ -13,14 +13,22 @@ import {
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-const pngBytes = Uint8Array.from(atob(PNG_BASE64), (character) =>
-  character.charCodeAt(0)
+const pngBytes = Uint8Array.from(
+  atob(PNG_BASE64),
+  (character) => character.codePointAt(0) ?? 0
 );
 
-const png = (type = "image/png"): Blob => new Blob([[...pngBytes]], { type });
+const png = (type = "image/png"): Blob => new Blob([pngBytes], { type });
 
 const bytesOf = async (blob: Blob): Promise<Uint8Array> =>
   new Uint8Array(await blob.arrayBuffer());
+
+const zipBytes = async (
+  drafts: readonly CustomQuestionDraft[]
+): Promise<Uint8Array> => {
+  const blob = await buildQuestionSetZip(drafts);
+  return new Uint8Array(await blob.arrayBuffer());
+};
 
 const makeDraft = (): CustomQuestionDraft => ({
   categoria: "a",
@@ -35,9 +43,27 @@ const makeDraft = (): CustomQuestionDraft => ({
   },
 });
 
-const makeQuestion = (
-  overrides: Record<string, unknown> = {}
-): Record<string, unknown> => ({
+interface ContentFixture {
+  text?: Record<string, string>;
+  image?: string;
+}
+
+interface QuestionFixture {
+  categoria?: string;
+  v?: string;
+  q?: ContentFixture;
+  ans?: Record<string, ContentFixture>;
+  id?: string;
+  createdAt?: number;
+}
+
+interface QuestionSetFixture {
+  format: string;
+  version: number;
+  questions: QuestionFixture[];
+}
+
+const makeQuestion = (overrides: QuestionFixture = {}): QuestionFixture => ({
   categoria: "a",
   v: "a",
   q: { text: { en: "Question" } },
@@ -63,19 +89,14 @@ const encodeQuestions = (
     extra
   );
 
-const readSet = (bytes: Uint8Array): Record<string, unknown> =>
-  JSON.parse(strFromU8(unzipSync(bytes)["set.json"])) as Record<
-    string,
-    unknown
-  >;
+const readSet = (bytes: Uint8Array): QuestionSetFixture =>
+  JSON.parse(strFromU8(unzipSync(bytes)["set.json"])) as QuestionSetFixture;
 
 describe(buildQuestionSetZip, () => {
   it("emits the frozen question-set document", async () => {
-    const archive = new Uint8Array(
-      await (await buildQuestionSetZip([makeDraft()])).arrayBuffer()
-    );
+    const archive = await zipBytes([makeDraft()]);
 
-    expect(readSet(archive)).toEqual({
+    expect(readSet(archive)).toStrictEqual({
       format: "first-principles-question-set",
       version: 1,
       questions: [
@@ -104,29 +125,25 @@ describe(buildQuestionSetZip, () => {
   });
 
   it("uses deterministic image names for the same drafts", async () => {
-    const first = new Uint8Array(
-      await (await buildQuestionSetZip([makeDraft()])).arrayBuffer()
-    );
-    const second = new Uint8Array(
-      await (await buildQuestionSetZip([makeDraft()])).arrayBuffer()
-    );
+    const first = await zipBytes([makeDraft()]);
+    const second = await zipBytes([makeDraft()]);
 
-    expect(Object.keys(unzipSync(first)).toSorted()).toEqual([
+    expect(Object.keys(unzipSync(first)).toSorted()).toStrictEqual([
       "images/1-ans-a.png",
       "images/1-q.png",
       "set.json",
     ]);
-    expect(Object.keys(unzipSync(second)).toSorted()).toEqual(
+    expect(Object.keys(unzipSync(second)).toSorted()).toStrictEqual(
       Object.keys(unzipSync(first)).toSorted()
     );
     expect(strFromU8(unzipSync(first)["set.json"])).toBe(
       strFromU8(unzipSync(second)["set.json"])
     );
-    expect(first).toEqual(second);
+    expect(first).toStrictEqual(second);
   });
 
   it("derives the extension from the blob mime", async () => {
-    const extensions: Record<string, string> = {
+    const extensions = {
       "image/jpeg": "jpg",
       "image/jpg": "jpg",
       "image/png": "png",
@@ -135,16 +152,22 @@ describe(buildQuestionSetZip, () => {
       "image/svg+xml": "svg",
       "image/avif": "avif",
     };
-    for (const [mime, extension] of Object.entries(extensions)) {
-      const draft = makeDraft();
-      draft.q = { text: { en: "Question" }, image: png(mime) };
-      const archive = new Uint8Array(
-        await (await buildQuestionSetZip([draft])).arrayBuffer()
-      );
-      expect(Object.keys(unzipSync(archive))).toContain(
-        `images/1-q.${extension}`
-      );
-    }
+    const checked = await Promise.all(
+      Object.entries(extensions).map(async ([mime, extension]) => {
+        const draft = makeDraft();
+        draft.q = { text: { en: "Question" }, image: png(mime) };
+        const archive = await zipBytes([draft]);
+        return {
+          extension,
+          files: Object.keys(unzipSync(archive)),
+        };
+      })
+    );
+    const mismatches = checked.filter(
+      ({ extension, files }) => !files.includes(`images/1-q.${extension}`)
+    );
+
+    expect(mismatches).toStrictEqual([]);
   });
 
   it("rejects an unsupported image mime", async () => {
@@ -158,39 +181,46 @@ describe(buildQuestionSetZip, () => {
 
 describe(parseQuestionSetZip, () => {
   it("round-trips text and image bytes in all four languages", async () => {
-    const { drafts } = parseQuestionSetZip(
-      new Uint8Array(
-        await (await buildQuestionSetZip([makeDraft()])).arrayBuffer()
-      )
-    );
+    const { drafts } = parseQuestionSetZip(await zipBytes([makeDraft()]));
 
-    expect(drafts).toHaveLength(1);
+    expect(
+      drafts.map((draft) => ({
+        categoria: draft.categoria,
+        correct: draft.correct,
+        q: { text: draft.q.text, image: draft.q.image?.type },
+        ans: {
+          a: { text: draft.ans.a.text, image: draft.ans.a.image?.type },
+          b: { text: draft.ans.b.text, image: draft.ans.b.image },
+        },
+      }))
+    ).toStrictEqual([
+      {
+        categoria: "a",
+        correct: ["a"],
+        q: {
+          text: { ro: "Întrebare", en: "Question", de: "Frage", hu: "Kérdés" },
+          image: "image/png",
+        },
+        ans: {
+          a: {
+            text: { ro: "Da", en: "Yes", de: "Ja", hu: "Igen" },
+            image: "image/png",
+          },
+          b: {
+            text: { ro: "Nu", en: "No", de: "Nein", hu: "Nem" },
+            image: undefined,
+          },
+        },
+      },
+    ]);
+
     const [draft] = drafts;
-    expect(draft.categoria).toBe("a");
-    expect(draft.correct).toEqual(["a"]);
-    expect(draft.q.text).toEqual({
-      ro: "Întrebare",
-      en: "Question",
-      de: "Frage",
-      hu: "Kérdés",
-    });
-    expect(draft.q.image?.type).toBe("image/png");
-    await expect(bytesOf(draft.q.image as Blob)).resolves.toEqual(pngBytes);
-    expect(draft.ans.a.text).toEqual({
-      ro: "Da",
-      en: "Yes",
-      de: "Ja",
-      hu: "Igen",
-    });
-    expect(draft.ans.a.image?.type).toBe("image/png");
-    await expect(bytesOf(draft.ans.a.image as Blob)).resolves.toEqual(pngBytes);
-    expect(draft.ans.b.text).toEqual({
-      ro: "Nu",
-      en: "No",
-      de: "Nein",
-      hu: "Nem",
-    });
-    expect(draft.ans.b.image).toBeUndefined();
+    await expect(bytesOf(draft.q.image as Blob)).resolves.toStrictEqual(
+      pngBytes
+    );
+    await expect(bytesOf(draft.ans.a.image as Blob)).resolves.toStrictEqual(
+      pngBytes
+    );
   });
 
   it("imports a hand-built zip without images", () => {
@@ -205,7 +235,7 @@ describe(parseQuestionSetZip, () => {
       ])
     );
 
-    expect(drafts).toEqual([
+    expect(drafts).toStrictEqual([
       {
         categoria: "b",
         correct: ["b"],
@@ -215,7 +245,7 @@ describe(parseQuestionSetZip, () => {
     ]);
   });
 
-  it("imports the shape the current page exports", async () => {
+  it("imports the shape the current page exports", () => {
     const archive = encode(
       {
         format: QUESTION_SET_FORMAT,
@@ -249,17 +279,27 @@ describe(parseQuestionSetZip, () => {
 
     const { drafts } = parseQuestionSetZip(archive);
 
-    expect(drafts).toHaveLength(1);
-    const [draft] = drafts;
-    expect(draft.categoria).toBe("a");
-    expect(draft.correct).toEqual(["a", "c"]);
-    expect(draft.q.image?.type).toBe("image/png");
-    expect(draft.ans.a.image?.type).toBe("image/webp");
-    expect(draft.ans.c.text).toEqual({ en: "Three" });
+    expect(
+      drafts.map((draft) => ({
+        categoria: draft.categoria,
+        correct: draft.correct,
+        qImage: draft.q.image?.type,
+        aImage: draft.ans.a.image?.type,
+        cText: draft.ans.c.text,
+      }))
+    ).toStrictEqual([
+      {
+        categoria: "a",
+        correct: ["a", "c"],
+        qImage: "image/png",
+        aImage: "image/webp",
+        cText: { en: "Three" },
+      },
+    ]);
   });
 
   it("accepts every supported image extension", () => {
-    const mimes: Record<string, string> = {
+    const mimes = {
       jpg: "image/jpeg",
       jpeg: "image/jpeg",
       png: "image/png",
@@ -268,7 +308,7 @@ describe(parseQuestionSetZip, () => {
       svg: "image/svg+xml",
       avif: "image/avif",
     };
-    for (const [extension, mime] of Object.entries(mimes)) {
+    const parsed = Object.entries(mimes).map(([extension, mime]) => {
       const path = `images/1-q.${extension}`;
       const { drafts } = parseQuestionSetZip(
         encodeQuestions(
@@ -278,8 +318,12 @@ describe(parseQuestionSetZip, () => {
           }
         )
       );
-      expect(drafts[0].q.image?.type).toBe(mime);
-    }
+      return { mime, type: drafts[0].q.image?.type };
+    });
+
+    expect(parsed).toStrictEqual(
+      Object.entries(mimes).map(([, mime]) => ({ mime, type: mime }))
+    );
   });
 
   it("imports image-only content", () => {
@@ -298,7 +342,7 @@ describe(parseQuestionSetZip, () => {
         { [path]: pngBytes }
       )
     );
-    expect(drafts[0].q.text).toEqual({});
+    expect(drafts[0].q.text).toStrictEqual({});
     expect(drafts[0].q.image).toBeDefined();
     expect(drafts[0].ans.a.image).toBeDefined();
   });
