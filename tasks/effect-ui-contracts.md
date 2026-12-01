@@ -59,15 +59,22 @@ Component side, unchanged pattern:
 subscriptions: () => [
   Subscription.make(
     "progress",
-    UserData.progress.pipe(
+    Stream.fromEffect(UserData).pipe(
+      Stream.flatMap((userData) => userData.progress),
       Stream.map((progress) => Message.ProgressChanged({ progress }))
     )
   )
 ]
 ```
 
-`UserData.subscription(...)` is not part of the API; map the stream yourself. Two components reading
-progress both subscribe; the service shares the underlying TinyBase listener.
+A `Context.Service` class exposes only its key and Layer, so `UserData.progress` is not a static
+value; go through the service with `Stream.fromEffect`. Two components reading progress both
+subscribe; the service shares the underlying TinyBase listener.
+
+**Model handlers replace, they do not merge.** A handler that returns `{ language }` drops every
+other field of the Model. Use `$.evolve({ language })` whenever the Model holds more than one field.
+This bit M3 in a real browser and it will bite every page that mixes route, language and progress
+state in one Model.
 
 ## Corpus projection
 
@@ -138,20 +145,49 @@ Icon(h, { icon, class, strokeWidth, label })
 - Assertions go through `HtmlLocator` and `Locator`, not `document`: `TestHost` builds an in-memory
   tree, so `document.querySelector` finds nothing.
 
+## Layer wiring
+
+`Layer.provide([A, layerThatNeedsA])` does not work: the array is provided as a unit, so the second
+layer cannot see the first. Provide services into the layers that need them and merge the results:
+
+```text
+Layer.mergeAll(
+  I18n.layer,
+  ThemeService.layer,
+  UserData.layer,
+  LoadCategoria.layer.pipe(Layer.provide(Query.layer()))
+)
+```
+
+`main.ts` provides all four; M5 owns that wiring now that M1 is closed.
+
 ## File ownership
 
 | Area | Owner | May edit |
 | --- | --- | --- |
-| `src/app/main.ts`, `src/app/App.ts`, `src/app/routes.ts`, `src/app/services/boot.ts` | M1 | only M1 |
+| `src/app/main.ts` | M5, after M1 closed | M5 only |
+| `src/app/App.ts`, `src/app/routes.ts`, `src/app/services/boot.ts` | M1 (closed) | M5 for titles only |
 | `src/app/services/user-data.ts`, `src/app/queries/**` | M2 | only M2 |
-| `src/app/services/i18n.ts`, `src/app/services/theme.ts` | M3 | only M3 |
-| `src/app/ui/**` except `icon.ts` | M4 | only M4 |
+| `src/app/services/i18n.ts`, `src/app/services/theme.ts` | M3 (closed) | M5 for wiring only |
+| `src/app/ui/**` except `icon.ts` | M4 (closed) | M5 for new parts only |
 | `src/app/ui/icon.ts` | M4 | M4; M1/M2 never |
 | `src/app/components/**` | M5 | only M5 |
 | `src/app/pages/<own route>/**` | M6-M11 | their own folder |
 | `src/lib/**` | unchanged | nobody without coordinator approval |
 
 `routes.ts` is read-only for everyone but M1. A page that needs a route change asks M1.
+
+## Language and theme keys
+
+Both are read by the React app today, so the services must not invent new ones.
+
+| Setting | Key | Values |
+| --- | --- | --- |
+| Language | `i18nLanguage` | `ro`, `en`, `de`, `hu`; fallback `ro` |
+| Theme | `theme` | `light`, `dark`, `system` |
+
+The theme is applied twice on purpose: a synchronous inline script in `effect.html` before the module
+loads (no flash), and `ThemeService` when its layer builds (so the service and the DOM agree).
 
 ## M9 split
 

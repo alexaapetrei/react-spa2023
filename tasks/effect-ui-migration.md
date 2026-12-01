@@ -99,7 +99,7 @@ the corpus Query, route normalization, the icon wrapper, file ownership and the 
 | ID | Task | Files | Done when |
 | --- | --- | --- | --- |
 | M4 | Design primitives | `src/app/ui/*.ts` | Button, Badge, Card, Input, Textarea, Skeleton, Breadcrumb, StoredImage render the same markup and classes as today |
-| M5 | Shell | `src/app/components/AppShell.ts`, `AppSidebarLeft.ts`, `AppSidebarRight.ts`, `SettingsPanel.ts`, `Social.ts`, `ErrorPage.ts` | Sidebar, theme toggle, language menu, share, restart and mobile behaviour match the React shell |
+| M5 | Shell | `src/app/main.ts`, `src/app/App.ts` (titles), `src/app/components/AppShell.ts`, `AppSidebarLeft.ts`, `AppSidebarRight.ts`, `SettingsPanel.ts`, `Social.ts`, `ErrorPage.ts`, `src/locales` wiring | Sidebar, theme toggle, language menu, share, restart and mobile behaviour match the React shell; the four layers are provided; titles follow the language; the Effect entry loads the app stylesheet |
 | M6 | Home + Sets | `src/app/pages/HomePage.ts`, `src/app/pages/SetsPage.ts` | Cards show live correct/wrong counts and open the right question |
 | M7 | Quiz | `src/app/pages/categoria/QuizPage.ts`, `src/app/components/TestView.ts` | Answer, verify, next, images, progress bar and resume-by-`nr` all work |
 | M8 | Retake + finish | `src/app/pages/retake/RetakePage.ts`, `src/app/components/FinishedCard.ts` | Wrong-only pass, completion card and confetti behave as today |
