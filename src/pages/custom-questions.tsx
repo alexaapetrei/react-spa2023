@@ -253,8 +253,8 @@ const ImageField = ({
   processingLabel,
   removeImageLabel,
 }: {
-  image?: Blob;
-  onChange: (value?: Blob) => void;
+  image?: Blob | undefined;
+  onChange: (value: Blob | undefined) => void;
   label: string;
   errorLabel: string;
   processingLabel: string;

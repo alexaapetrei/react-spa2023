@@ -44,6 +44,10 @@ export default defineConfig(({ command, mode }) => ({
   },
   build: {
     rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("index.html", import.meta.url)),
+        effect: fileURLToPath(new URL("effect.html", import.meta.url)),
+      },
       output: {
         manualChunks: undefined,
       },

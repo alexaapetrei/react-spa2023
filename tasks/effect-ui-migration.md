@@ -1,0 +1,140 @@
+# Migrating to Effect UI
+
+Goal: replace React with `@effect/ui` in this app, keeping TinyBase as the persistence layer
+and the existing offline/PWA behaviour intact.
+
+Ground truth for implementation is the version-matched guide shipped inside the package:
+`node_modules/@effect/ui/AGENTS.md`. Read it before writing any component. The website article
+is an overview, not the API reference.
+
+## Constraints that shape the plan
+
+- `@effect/ui` is not on npm. Install snapshots from pkg.pr.new pinned to one commit SHA:
+  `9a74c8278e18`. Every `@effect/*` package must use the same SHA.
+- `effect` v4 is required. Current latest is `4.1.7`; the package peer range is `^4.1.4`.
+- `tsconfig` needs `strict` (already on) **and** `exactOptionalPropertyTypes` (off before M0).
+  Without the second one, mounting components fails to type-check. **M0 turned it on globally**;
+  it cost three edits, so no second tsconfig project is needed.
+- Views are builder functions (`h.div.class(...)`), not JSX. All ported files become `.ts`.
+- Routing is `Route.union` + `BrowserRouter.layer` + `Router.subscription`. TanStack Router goes.
+- `next-themes`, `react-i18next`, `radix-ui`, `lucide-react` are all React-bound and get replaced.
+- `@effect/ui-kit` covers Dialog, Drawer, Menu, Select, Tooltip, Collapsible, ScrollArea,
+  Progress, Separator, Input, Field, Switch, Tabs, Toast, NavigationLinks and more.
+  It has **no** Textarea, Badge, Card, Sidebar, Breadcrumb, Skeleton or Image module: those stay
+  hand-rolled view functions with the same Tailwind classes.
+- `@effect/ui-devtools` gives a message log, element picker and an MCP server. Use it in dev; it
+  is the fastest way for an agent to verify behaviour without a browser script.
+- Effect UI requires no DOM until mount, so the corpus seed and `ready()` stay where they are.
+
+## Architecture decision: strangler entry
+
+Do not rewrite in place. The React app keeps working while the Effect UI app is built next to it.
+
+```text
+src/lib/db/**      unchanged, framework-agnostic (only the 3 use-* hooks are React)
+src/lib/*.ts       unchanged
+
+src/app/           new Effect UI app, mounted from effect.html
+├── main.ts        Layer.launch(BrowserHost.mount(...))
+├── App.ts         root component, route switch
+├── routes.ts      AppRoute union
+├── services/      tinybase, i18n, theme, media
+├── components/    shell, sidebars, settings, quiz view, finished card
+├── pages/         one file per route
+└── ui/            primitives with no ui-kit module
+
+effect.html        second Vite entry during migration, deleted at cutover
+
+src/main.tsx       untouched until the cutover task
+```
+
+Both entries share `src/lib`, so there is one TinyBase database, one corpus, one media store.
+Preview on 3031 stays the verification surface.
+
+## Tasks
+
+Sizes are for one subagent. `Gate` means `ultracite check`, `vp check --no-fmt --no-lint`,
+`vp test run` and `vp build` all pass before handback.
+
+### Wave 0 — de-risk (blocking, sequential)
+
+| ID | Task | Files | Done when |
+| --- | --- | --- | --- |
+| M0 | Spike: pin snapshots, prove the toolchain | `package.json`, `tsconfig.json`, `effect.html`, `src/app/main.ts`, `vite.config.ts` | **Done.** See "M0 result" below |
+
+### M0 result
+
+Pinned `9a74c8278e18`. `effect@4.1.7`, `@effect/ui`, `@effect/ui-kit` and `@effect/ui-devtools`
+install and build under Vite+ 1.8 and TypeScript 7.0.2.
+
+- `exactOptionalPropertyTypes` is on for the whole repo. Three edits: `CustomQuestionContent.image`,
+  `ImageField`, and `ContentParts.imageId` now carry `| undefined`.
+- `effect.html` is a second Vite entry (`build.rollupOptions.input`), so the spike app and the React
+  app build together. Precache went from 617 to 620 entries.
+- A counter mounts, increments, and the dev build loads the DevTools inspector: timeline entries,
+  causal chain (`"click"` → `ClickedAdd`), Model diff and Time travel all work.
+- `vp check` 0 errors (82 files), `vp test run` 147 passed, `ultracite check` clean.
+
+Operational note: the PWA service worker on a preview origin falls back to `index.html`, so
+`/effect.html` shows the React app until the old worker and its caches are cleared. Unregister and
+delete `caches.keys()` on the origin before any preview-based check.
+
+Notes: keep `exactOptionalPropertyTypes` on from here. If `vp` and `@effect/vitest` disagree,
+report it instead of working around it.
+
+### Wave 1 — foundation (sequential, blocks pages)
+
+| ID | Task | Files | Done when |
+| --- | --- | --- | --- |
+| M1 | Router, mount, boot gate | `src/app/main.ts`, `src/app/routes.ts`, `src/app/App.ts`, `src/app/services/boot.ts` | All 6 routes resolve, titles set via `Head`, `ready()` + `migrateLegacy` run before mount, unknown paths hit the error page |
+| M2 | TinyBase bridge | `src/app/services/tinybase.ts`, `src/app/services/*.test.ts` | Progress, custom questions, media and corpus readiness reach the Model through Subscriptions; cross-tab writes re-render; no React import |
+| M3 | i18n + theme services | `src/app/services/i18n.ts`, `src/app/services/theme.ts` | Language switch and light/dark/system work, persisted, and every subscribed view re-renders |
+
+### Wave 2 — pages (parallel, disjoint files)
+
+| ID | Task | Files | Done when |
+| --- | --- | --- | --- |
+| M4 | Design primitives | `src/app/ui/*.ts` | Button, Badge, Card, Input, Textarea, Skeleton, Breadcrumb, StoredImage render the same markup and classes as today |
+| M5 | Shell | `src/app/components/AppShell.ts`, `AppSidebarLeft.ts`, `AppSidebarRight.ts`, `SettingsPanel.ts`, `Social.ts`, `ErrorPage.ts` | Sidebar, theme toggle, language menu, share, restart and mobile behaviour match the React shell |
+| M6 | Home + Sets | `src/app/pages/HomePage.ts`, `src/app/pages/SetsPage.ts` | Cards show live correct/wrong counts and open the right question |
+| M7 | Quiz | `src/app/pages/categoria/QuizPage.ts`, `src/app/components/TestView.ts` | Answer, verify, next, images, progress bar and resume-by-`nr` all work |
+| M8 | Retake + finish | `src/app/pages/retake/RetakePage.ts`, `src/app/components/FinishedCard.ts` | Wrong-only pass, completion card and confetti behave as today |
+| M9 | Custom questions | `src/app/pages/custom-questions/CustomQuestionsPage.ts`, plus `QuestionForm.ts`, `QuestionList.ts` | Create, edit, delete, per-language content, image upload, draft persistence |
+| M10 | Import/export | `src/app/pages/custom-questions/ZipPanel.ts` | Round-trip with `src/lib/db/zip.ts` unchanged, including images |
+| M11 | Search | `src/app/pages/search/SearchPage.ts` | Debounced query, grouped results, deep links, empty states |
+
+### Wave 3 — cutover and proof
+
+| ID | Task | Files | Done when |
+| --- | --- | --- | --- |
+| M12 | Cutover | `index.html`, `src/main.ts`, delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**` | App boots from `src/main.ts`, `effect.html` gone, no React in the bundle |
+| M13 | Dependency and lint cleanup | `package.json`, `oxlint.config.ts`, `oxfmt.config.ts`, `vite.config.ts` | React, TanStack, Radix, next-themes, react-i18next and lucide-react removed; icons use a non-React source; tailwind and PWA plugins intact |
+| M14 | Test port | `src/lib/db/progress.test.ts`, `src/lib/db/custom-questions.test.ts`, `src/app/**/*.test.ts` | React render helpers replaced by Story/Scene/Play; suite is at least as large as today's 147 |
+| M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors |
+
+## Order and ownership
+
+```text
+M0 -> M1 -> M2, M3
+          -> M4 -> M5
+          -> M6, M7, M8, M9 -> M10
+          -> M11
+M12 after M5..M11    M13 after M12    M14 after M12    M15 last
+```
+
+M1 replaces the spike counter in `src/app/main.ts`; nothing else from M0 is throwaway.
+
+M1 owns the route union; every page task reads `routes.ts` and must not edit it. If a route needs
+to change, M1 or the coordinator changes it.
+
+## Open risks
+
+- ~~Snapshot packages under Vite+ and TypeScript 7.0.2 are unproven.~~ M0 passed: both install,
+  type-check and build. The remaining risk is API drift inside the preview, which pinning a SHA
+  contains.
+- `exactOptionalPropertyTypes` is now repo-wide, so new code must be written for it from the start.
+- Effect UI measured 4.12x vanilla JavaScript time against React's 6.44x, but its bundle is 52.8 kB
+  against React's 51.4 kB. No performance win is assumed until M15 measures it.
+- `lucide-react` has no drop-in: the non-React `lucide` package returns SVG strings, which is the
+  likely replacement in M13.
+- Public preview means APIs move. One SHA per migration branch, never `@main`.

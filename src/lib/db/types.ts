@@ -79,7 +79,7 @@ export interface SearchResult {
 
 export interface CustomQuestionContent {
   text: Partial<Record<Language, string>>;
-  image?: Blob;
+  image?: Blob | undefined;
 }
 
 export interface CustomQuestionDraft {

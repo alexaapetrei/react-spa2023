@@ -21,7 +21,7 @@ interface TestViewProps {
 
 interface ContentParts {
   text: string;
-  imageId?: MediaId;
+  imageId?: MediaId | undefined;
 }
 
 const scrollToTop = () => window.scrollTo({ top: 0, behavior: "instant" });
