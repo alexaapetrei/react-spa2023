@@ -62,4 +62,6 @@ export interface CustomQuestionDraft {
   correct: string[];
   q: CustomQuestionContent;
   ans: Record<string, CustomQuestionContent>;
+  id?: string;
+  createdAt?: number;
 }
