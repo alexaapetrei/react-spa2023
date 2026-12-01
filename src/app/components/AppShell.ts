@@ -1,0 +1,322 @@
+import { Component, Mount, Subscription, UiSchema } from "@effect/ui";
+import { Html, HtmlSubscription } from "@effect/ui/html";
+import { PanelLeft, PanelRight } from "@lucide/icons";
+import { cn } from "cn";
+import { Effect, Schema, Stream } from "effect";
+
+import { AppRoute } from "@/app/routes.ts";
+import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
+import {
+  RESOLVED_THEMES,
+  THEMES,
+  ThemeService,
+  currentResolvedTheme,
+  currentTheme,
+} from "@/app/services/theme.ts";
+import { Button } from "@/app/ui/button.ts";
+import { Icon } from "@/app/ui/icon.ts";
+import { categoryLabel } from "@/lib/categories";
+import { LANGUAGES } from "@/lib/db/types";
+import type { Language } from "@/lib/db/types";
+
+import { AppSidebarLeft } from "./AppSidebarLeft.ts";
+import { AppSidebarRight } from "./AppSidebarRight.ts";
+import { ChangeLanguage } from "./ChangeLanguage.ts";
+import { ChangeTheme } from "./ChangeTheme.ts";
+
+const AppShellMessage = UiSchema.TaggedEnum({
+  ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  ChangedTheme: { theme: Schema.Literals(THEMES) },
+  ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
+  ToggledSidebar: {},
+  ToggledRightRail: {},
+  RequestedLanguageSidebarLeft: { language: Schema.Literals(LANGUAGES) },
+  RequestedThemeSidebarLeft: { theme: Schema.Literals(THEMES) },
+  DismissedNavigationSidebarLeft: {},
+  RequestedToggleSidebarLeft: {},
+  DismissedNavigationSidebarRight: {},
+});
+
+const LockPageScroll = Mount.make("LockPageScroll", {}, () =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const { scrollY } = window;
+      const { style } = document.body;
+      const previous = {
+        position: style.position,
+        top: style.top,
+        left: style.left,
+        right: style.right,
+        width: style.width,
+        overflow: style.overflow,
+      };
+      Object.assign(style, {
+        position: "fixed",
+        top: `-${scrollY}px`,
+        left: "0",
+        right: "0",
+        width: "100%",
+        overflow: "hidden",
+      });
+      return { previous, scrollY };
+    }),
+    ({ previous, scrollY }) =>
+      Effect.sync(() => {
+        Object.assign(document.body.style, previous);
+        window.scrollTo(0, scrollY);
+      })
+  ).pipe(Effect.as(Component.noop))
+);
+
+const questionOf = (
+  route: AppRoute
+): { readonly categoria: string; readonly nr: number } | undefined => {
+  if (route._tag === "Retake" || route._tag === "Categoria") {
+    return {
+      categoria: route.params.categoria.toLowerCase(),
+      nr: Number(route.params.nr),
+    };
+  }
+  return undefined;
+};
+
+const glowEdgeOf = (
+  leftOpen: boolean,
+  rightOpen: boolean
+): "left" | "right" | undefined => {
+  if (leftOpen) {
+    return "left";
+  }
+  if (rightOpen) {
+    return "right";
+  }
+  return undefined;
+};
+
+const headerTitle = (language: Language, route: AppRoute): string => {
+  if (route._tag === "Retake") {
+    return `${categoryLabel(route.params.categoria)} · ${translate(
+      language,
+      "nav.retake"
+    )}`;
+  }
+  if (route._tag === "Categoria") {
+    return `${categoryLabel(route.params.categoria)} · ${translate(
+      language,
+      "common.question"
+    )} ${Number(route.params.nr) + 1}`;
+  }
+  if (route._tag === "CustomQuestions") {
+    return translate(language, "nav.myQuestions");
+  }
+  if (route._tag === "Sets") {
+    return translate(language, "nav.sets");
+  }
+  return translate(language, "common.home");
+};
+
+const AppShellBase = Html.component({
+  name: "AppShell",
+  props: Schema.Struct({ route: AppRoute }),
+  model: Schema.Struct({
+    language: Schema.Literals(LANGUAGES),
+    theme: Schema.Literals(THEMES),
+    resolved: Schema.Literals(RESOLVED_THEMES),
+    leftCollapsed: Schema.Boolean,
+    rightCollapsed: Schema.Boolean,
+    leftMobileOpen: Schema.Boolean,
+    rightMobileOpen: Schema.Boolean,
+  }),
+  message: AppShellMessage,
+  slots: ["content"],
+}).make({
+  init: () => ({
+    language: currentLanguage(),
+    theme: currentTheme(),
+    resolved: currentResolvedTheme(),
+    leftCollapsed: false,
+    rightCollapsed: false,
+    leftMobileOpen: false,
+    rightMobileOpen: false,
+  }),
+  update: ($, message) =>
+    AppShellMessage.match(message, {
+      ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ChangedTheme: ({ theme }) => $.evolve({ theme }),
+      ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
+      ToggledSidebar: () =>
+        $.evolve({
+          leftCollapsed: (collapsed) => !collapsed,
+          leftMobileOpen: (open) => !open,
+          rightMobileOpen: () => false,
+        }),
+      ToggledRightRail: () =>
+        $.evolve({
+          rightCollapsed: (collapsed) => !collapsed,
+          rightMobileOpen: (open) => !open,
+          leftMobileOpen: () => false,
+        }),
+      RequestedLanguageSidebarLeft: ({ language }) =>
+        language === $.model.language
+          ? $.model
+          : $.run(ChangeLanguage.make({ language })),
+      RequestedThemeSidebarLeft: ({ theme }) =>
+        theme === $.model.theme ? $.model : $.run(ChangeTheme.make({ theme })),
+      DismissedNavigationSidebarLeft: () => $.evolve({ leftMobileOpen: false }),
+      RequestedToggleSidebarLeft: () =>
+        $.evolve({
+          leftCollapsed: (collapsed) => !collapsed,
+          leftMobileOpen: (open) => !open,
+        }),
+      DismissedNavigationSidebarRight: () =>
+        $.evolve({ rightMobileOpen: false }),
+    }),
+  subscriptions: () => [
+    Subscription.make(
+      "language",
+      Stream.fromEffect(I18n).pipe(
+        Stream.flatMap((i18n) => i18n.language),
+        Stream.map((language) => AppShellMessage.ChangedLanguage({ language }))
+      )
+    ),
+    Subscription.make(
+      "theme",
+      Stream.fromEffect(ThemeService).pipe(
+        Stream.flatMap((service) => service.theme),
+        Stream.map((theme) => AppShellMessage.ChangedTheme({ theme }))
+      )
+    ),
+    Subscription.make(
+      "resolvedTheme",
+      Stream.fromEffect(ThemeService).pipe(
+        Stream.flatMap((service) => service.resolved),
+        Stream.map((resolved) =>
+          AppShellMessage.ChangedResolvedTheme({ resolved })
+        )
+      )
+    ),
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key, ctrl, meta, defaultPrevented }) =>
+        defaultPrevented || key.toLowerCase() !== "b" || (!ctrl && !meta)
+          ? undefined
+          : AppShellMessage.ToggledSidebar(),
+      { preventDefault: true }
+    ),
+  ],
+  view: (h, model) => {
+    const { language, resolved, leftCollapsed, rightCollapsed } = model;
+    const question = questionOf(h.props.route);
+    const mobileOpenLeft = model.leftMobileOpen;
+    const mobileOpenRight = model.rightMobileOpen;
+    const mobileOpen = mobileOpenLeft || mobileOpenRight;
+    const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
+    const contentClass = question
+      ? "min-w-0 flex-1 md:px-4 md:pt-4"
+      : "min-w-0 flex-1 px-4 py-6";
+
+    return h.div
+      .class(
+        "group/sidebar-wrapper relative flex min-h-svh w-full overflow-x-clip"
+      )
+      .children(
+        AppSidebarLeft(h, {
+          key: "left",
+          props: {
+            language,
+            resolvedTheme: resolved,
+            collapsed: leftCollapsed,
+            mobileOpen: mobileOpenLeft,
+            routeTag: h.props.route._tag,
+          },
+          onEmit: {
+            RequestedLanguage: ({ language: next }) =>
+              AppShellMessage.RequestedLanguageSidebarLeft({ language: next }),
+            RequestedTheme: ({ theme }) =>
+              AppShellMessage.RequestedThemeSidebarLeft({ theme }),
+            DismissedNavigation: () =>
+              AppShellMessage.DismissedNavigationSidebarLeft(),
+            RequestedToggleSidebar: () =>
+              AppShellMessage.RequestedToggleSidebarLeft(),
+          },
+        }),
+        h.main
+          .class(
+            cn(
+              "bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:transition-[transform,filter,box-shadow] max-md:duration-200 max-md:ease-out",
+              !mobileOpen && "max-md:translate-x-0",
+              mobileOpenLeft && "max-md:translate-x-72 max-md:blur-[2px]",
+              mobileOpenRight && "max-md:-translate-x-72 max-md:blur-[2px]"
+            )
+          )
+          .attr("data-slot", "sidebar-inset")
+          .attr("data-glow-edge", glowEdge)
+          .style({
+            paddingInline:
+              "env(safe-area-inset-left) env(safe-area-inset-right)",
+            boxShadow: mobileOpen
+              ? "var(--sidebar-overlay-shadow, 0 0 2rem rgb(0 0 0 / 32%))"
+              : "none",
+          })
+          .children(
+            h.header
+              .class(
+                "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur"
+              )
+              .children(
+                Button(h, {
+                  variant: "ghost",
+                  size: "icon-sm",
+                  class: "-ml-1",
+                  onPress: AppShellMessage.ToggledSidebar(),
+                })
+                  .attr("data-sidebar", "trigger")
+                  .attr("aria-label", translate(language, "common.menu"))
+                  .children(Icon(h, { icon: PanelLeft })),
+                h.h1
+                  .class("truncate text-sm font-medium")
+                  .children(headerTitle(language, h.props.route)),
+                question === undefined
+                  ? undefined
+                  : Button(h, {
+                      variant: "ghost",
+                      size: "icon-sm",
+                      class: "ml-auto",
+                      onPress: AppShellMessage.ToggledRightRail(),
+                    })
+                      .attr(
+                        "aria-label",
+                        translate(language, "nav.toggleProgress")
+                      )
+                      .attr("title", translate(language, "nav.toggleProgress"))
+                      .children(Icon(h, { icon: PanelRight }))
+              ),
+            h.div.class(contentClass).children(h.slots.content),
+            mobileOpen
+              ? h.div.class("hidden").onMount(LockPageScroll({}))
+              : undefined
+          ),
+        question === undefined
+          ? undefined
+          : AppSidebarRight(h, {
+              key: "right",
+              props: {
+                language,
+                categoria: question.categoria,
+                nr: question.nr,
+                collapsed: rightCollapsed,
+                mobileOpen: mobileOpenRight,
+              },
+              onEmit: {
+                DismissedNavigation: () =>
+                  AppShellMessage.DismissedNavigationSidebarRight(),
+              },
+            })
+      );
+  },
+});
+
+export const AppShell = Component.provide(AppShellBase, [
+  ChangeLanguage.layer,
+  ChangeTheme.layer,
+]);
