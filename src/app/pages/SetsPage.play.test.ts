@@ -1,0 +1,169 @@
+import { Query, Router } from "@effect/ui";
+import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
+import { Locator, TestHost } from "@effect/ui/testing";
+import { it } from "@effect/vitest";
+import { Effect, Layer } from "effect";
+import { createStore } from "tinybase";
+import type { Store } from "tinybase";
+import { beforeEach, describe } from "vite-plus/test";
+
+import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { AppRoute } from "@/app/routes.ts";
+import { I18n, createI18n } from "@/app/services/i18n.ts";
+import { UserData } from "@/app/services/user-data.ts";
+import { addCustomQuestions } from "@/lib/db/custom-questions";
+import { recordAnswer } from "@/lib/db/progress";
+import type { CustomQuestionDraft } from "@/lib/db/types";
+import type { Category, Catego } from "@/lib/quiz-types";
+
+import { SetsPage } from "./SetsPage.ts";
+
+const category = (id: string): Category => ({
+  id,
+  q: `Question ${id}`,
+  ans: { a: "Answer A", b: "Answer B" },
+  v: "a",
+});
+
+const customDraft = (categoria: string, text: string): CustomQuestionDraft => ({
+  categoria,
+  correct: ["a"],
+  q: { text: { ro: text } },
+  ans: {
+    a: { text: { ro: "Answer A" } },
+    b: { text: { ro: "Answer B" } },
+  },
+});
+
+const makeLayer = (store: Store, questions: Catego) =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    Query.layer(),
+    LoadCategoria.toLayer(() => Effect.succeed(questions)),
+    Router.memory({ routes: AppRoute, url: "/sets" })
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+
+const makeFailingLayer = (store: Store) =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    Query.layer(),
+    LoadCategoria.toLayer(() =>
+      Effect.fail(new Error("The corpus query failed") as never)
+    ),
+    Router.memory({ routes: AppRoute, url: "/sets" })
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+
+const cardAt = (href: string) => Locator.attr("href", href);
+
+describe(SetsPage, () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it.effect("renders one card per category", () => {
+    const questions: Catego = {
+      a: [category("a-1"), category("a-2")],
+      b: [category("b-1")],
+      c: [category("c-1"), category("c-2"), category("c-3")],
+    };
+
+    return Effect.gen(function* rendersCategories() {
+      const play = yield* HtmlPlay.make(SetsPage, {});
+
+      yield* play.expect(Locator.attr("data-slot", "card")).toHaveCount(3);
+
+      yield* play
+        .expect(
+          Locator.inside(
+            cardAt("/categoria/a/0"),
+            Locator.attr("data-slot", "card-title")
+          )
+        )
+        .toHaveText("A");
+      yield* play
+        .expect(
+          Locator.inside(
+            cardAt("/categoria/b/0"),
+            Locator.attr("data-slot", "card-title")
+          )
+        )
+        .toHaveText("B");
+      yield* play
+        .expect(
+          Locator.inside(
+            cardAt("/categoria/c/0"),
+            Locator.attr("data-slot", "card-title")
+          )
+        )
+        .toHaveText("C");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer(createStore(), questions)));
+  });
+
+  it.effect("shows the answered counts and counts custom questions", () => {
+    const store = createStore();
+    recordAnswer("a-1", true, store);
+    recordAnswer("a-2", false, store);
+
+    return Effect.gen(function* countsProgressAndCustom() {
+      yield* Effect.promise(() =>
+        addCustomQuestions(
+          [customDraft("a", "Custom one"), customDraft("a", "Custom two")],
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(SetsPage, {});
+      const card = cardAt("/categoria/a/2");
+
+      yield* play
+        .expect(Locator.inside(card, Locator.className("text-green-600")))
+        .toHaveText("1");
+      yield* play
+        .expect(Locator.inside(card, Locator.className("text-red-600")))
+        .toHaveText("1");
+      yield* play
+        .expect(Locator.inside(card, HtmlLocator.role("progressbar")))
+        .toHaveAttribute("aria-valuenow", "50");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        makeLayer(store, { a: [category("a-1"), category("a-2")] })
+      )
+    );
+  });
+
+  it.effect("renders a category with no questions as its empty state", () => {
+    const questions: Catego = { a: [], b: [category("b-1")] };
+
+    return Effect.gen(function* rendersEmptyCategory() {
+      const play = yield* HtmlPlay.make(SetsPage, {});
+      const card = cardAt("/categoria/a/0");
+
+      yield* play
+        .expect(Locator.inside(card, Locator.attr("data-slot", "card")))
+        .toHaveAttribute("data-empty", "true");
+      yield* play
+        .expect(Locator.inside(card, HtmlLocator.role("progressbar")))
+        .toHaveAttribute("aria-valuenow", "0");
+      yield* play
+        .expect(Locator.inside(card, Locator.className("text-green-600")))
+        .toHaveText("0");
+      yield* play
+        .expect(Locator.inside(card, Locator.className("text-red-600")))
+        .toHaveText("0");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer(createStore(), questions)));
+  });
+
+  it.effect("renders the error state when the corpus query fails", () =>
+    Effect.gen(function* rendersQueryFailure() {
+      const play = yield* HtmlPlay.make(SetsPage, {});
+
+      yield* play.expect(Locator.text("Ceva nu a funcționat")).toExist();
+      yield* play
+        .expect(Locator.text("Reîncearcă sau întoarce-te acasă."))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(makeFailingLayer(createStore())))
+  );
+});
