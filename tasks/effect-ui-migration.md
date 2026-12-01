@@ -165,7 +165,8 @@ the second from then on.
 1. `index.html` points at `src/main.ts`; delete `effect.html` and the `servedFromEffectEntry` base predicate.
 2. Delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**`.
 3. Delete `useProgress` and `useCustomQuestions` from `src/lib/db`, which is what removes React from the import graph.
-4. Restore `beforeinstallprompt` capture so the install prompt still works.
+4. ~~Restore `beforeinstallprompt` capture.~~ Dropped: the only capture lived in `SettingsPanel`,
+   which the React app never rendered. Nothing user-facing is lost by leaving it out.
 5. Confirm the bundle has no React: inspect the built output, not a grep.
 6. Confirm the service worker precaches the new entry and that offline still works from a cold start.
 
