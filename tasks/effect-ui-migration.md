@@ -96,12 +96,16 @@ the corpus Query, route normalization, the icon wrapper, file ownership and the 
 
 ### Wave 2 — pages (parallel, disjoint files)
 
+M7 establishes the interactive patterns (subscription-driven Model, Query + stream join, button
+state machine, navigation). Review its shape before starting M8 and M9, and copy it rather than
+inventing a second one.
+
 | ID | Task | Files | Done when |
 | --- | --- | --- | --- |
 | M4 | Design primitives | `src/app/ui/*.ts` | Button, Badge, Card, Input, Textarea, Skeleton, Breadcrumb, StoredImage render the same markup and classes as today |
 | M5 | Shell | `src/app/main.ts`, `src/app/App.ts` (titles), `src/app/components/AppShell.ts`, `AppSidebarLeft.ts`, `AppSidebarRight.ts`, `SettingsPanel.ts`, `Social.ts`, `ErrorPage.ts`, `src/locales` wiring | Sidebar, theme toggle, language menu, share, restart and mobile behaviour match the React shell; the four layers are provided; titles follow the language; the Effect entry loads the app stylesheet |
 | M6 | Home + Sets | `src/app/pages/HomePage.ts`, `src/app/pages/SetsPage.ts` | Cards show live correct/wrong counts and open the right question |
-| M7 | Quiz | `src/app/pages/categoria/QuizPage.ts`, `src/app/components/TestView.ts` | Answer, verify, next, images, progress bar and resume-by-`nr` all work |
+| M7 | Quiz | `src/app/pages/categoria/QuizPage.ts`, `TestView.ts`, `QuizComplete.ts` | Answer, verify, next, images, progress bar and resume-by-`nr` all work |
 | M8 | Retake + finish | `src/app/pages/retake/RetakePage.ts`, `src/app/components/FinishedCard.ts` | Wrong-only pass, completion card and confetti behave as today |
 | M9a | Custom questions list | `src/app/pages/custom-questions/QuestionList.ts` | Lists, filters and deletes; shares validation with M9b |
 | M9b | Custom question form | `src/app/pages/custom-questions/QuestionForm.ts` | Create, edit, per-language content, image upload, draft persistence |
@@ -113,7 +117,7 @@ the corpus Query, route normalization, the icon wrapper, file ownership and the 
 
 | ID | Task | Files | Done when |
 | --- | --- | --- | --- |
-| M12 | Cutover | `index.html`, `src/main.ts`, `src/app/main.ts`, delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**` | App boots from `src/main.ts`, `effect.html` gone, the temporary `servedFromEffectEntry` base predicate removed, no React in the bundle |
+| M12 | Cutover | `index.html`, `src/main.ts`, `src/app/main.ts`, delete `src/main.tsx`, `src/router.tsx`, `src/components/**`, `src/pages/**`, `src/error-page.tsx`, `src/hooks/**` | App boots from `src/main.ts`, `effect.html` gone, the temporary `servedFromEffectEntry` base predicate removed, no React in the bundle; `beforeinstallprompt` capture restored so PWA install still works |
 | M13 | Dependency and lint cleanup | `package.json`, `oxlint.config.ts`, `oxfmt.config.ts`, `vite.config.ts` | React, TanStack, Radix, next-themes, react-i18next and lucide-react removed; icons use a non-React source; tailwind and PWA plugins intact |
 | M14 | Test port | `src/lib/db/progress.test.ts`, `src/lib/db/custom-questions.test.ts`, `src/app/**/*.test.ts` | React render helpers replaced by Story/Scene/Play; suite is at least as large as today's 147 |
 | M15 | Verification | none (reports into this file) | Offline cold start, corpus seed, answer + reload, custom question with image, two-tab sync, 50-image quota, 617-ish precache entries, no console errors; router: param defaults, invalid URLs, back/forward history, hard-reload on deep links |
