@@ -59,7 +59,11 @@ const createFakeChannel = (): FakeChannel => {
   };
 };
 
-const progressRow = (questionId: string, verdict: string, answeredAt: number) => ({
+const progressRow = (
+  questionId: string,
+  verdict: string,
+  answeredAt: number
+) => ({
   questionId,
   categoria: "a",
   verdict,
@@ -222,7 +226,10 @@ describe("cross-tab sync", () => {
     channel.emit({ type: "changed", at: Date.now() });
     await tick();
 
-    expect({ loads: sync.stats.loads, broadcasts: sync.stats.broadcasts }).toStrictEqual({ loads, broadcasts: 0 });
+    expect({
+      loads: sync.stats.loads,
+      broadcasts: sync.stats.broadcasts,
+    }).toStrictEqual({ loads, broadcasts: 0 });
     expect(channel.messages).toHaveLength(0);
 
     await persistence.destroy();
