@@ -60,28 +60,15 @@ const ended = (x: number, t: number, pointerId = 1): ShellMessage =>
 const cancelled = (pointerId = 1): ShellMessage =>
   AppShellMessage.CancelledSwipe({ pointerId });
 
-const springFrame = (t: number): ShellMessage =>
-  AppShellMessage.SpringFrame({ t });
+const settled = (t: number): ShellMessage =>
+  AppShellMessage.SettledSwipe({ t });
 
-const runSpring = (
-  s: Story.Steps<typeof AppShell>,
-  from: number,
-  step = 16,
-  limit = 400
-): number => {
-  let t = from;
-  for (let i = 0; i < limit && s.model.spring !== null; i += 1) {
-    t += step;
-    s.send(springFrame(t));
-  }
-  return t;
-};
-
-const openLeftRail = (s: Story.Steps<typeof AppShell>) => {
-  s.send(pressed(10, 0)).send(moved(200, 1000)).send(ended(200, 1000));
-  runSpring(s, 1000);
-  return s;
-};
+const openLeftRail = (s: Story.Steps<typeof AppShell>) =>
+  s
+    .send(pressed(10, 0))
+    .send(moved(200, 1000))
+    .send(ended(200, 1000))
+    .send(settled(1400));
 
 const gestureTags = [
   "pressed",
@@ -89,7 +76,7 @@ const gestureTags = [
   "ended",
   "cancelled",
   "pressedOnPanel",
-  "spring",
+  "settled",
 ] as const;
 
 const gestureOf = {
@@ -114,8 +101,7 @@ const gestureOf = {
       y,
       t,
     }),
-  spring: (_pointer: number, _x: number, _y: number, t: number) =>
-    springFrame(t),
+  settled: (_pointer: number, _x: number, _y: number, t: number) => settled(t),
 } satisfies Record<
   (typeof gestureTags)[number],
   (pointer: number, x: number, y: number, t: number) => ShellMessage
@@ -151,7 +137,7 @@ const pointerOf = (message: ShellMessage): number | undefined =>
   "pointerId" in message ? message.pointerId : undefined;
 
 const invariant = (model: ShellModel): void => {
-  const { swipe, spring, drag, leftMobileOpen, rightMobileOpen } = model;
+  const { swipe, drag, leftMobileOpen, rightMobileOpen } = model;
   const panelWidth = mobilePanelWidth();
   if (
     swipe !== null &&
@@ -165,13 +151,16 @@ const invariant = (model: ShellModel): void => {
       `swipe progress ${swipe.progress} is outside 0..${panelWidth}`
     );
   }
-  if (spring !== null && spring.target !== 0 && spring.target !== panelWidth) {
+  if (
+    swipe?.settling === true &&
+    swipe.progress !== 0 &&
+    swipe.progress !== panelWidth
+  ) {
     throw new Error(
-      `spring has no target: ${String(spring.target)} of ${panelWidth}`
+      `settling swipe has no target: progress ${swipe.progress} of ${panelWidth}`
     );
   }
   if (
-    spring === null &&
     !leftMobileOpen &&
     !rightMobileOpen &&
     drag === null &&
@@ -233,10 +222,10 @@ describe("AppShell drawer", () => {
       s.send(ended(170, 1000));
       assert.strictEqual(s.model.drag, null);
       assert.isTrue(s.model.leftMobileOpen);
-      assert.isNotNull(s.model.spring);
-      assert.strictEqual(s.model.spring?.target, width);
+      assert.isTrue(s.model.swipe?.settling);
+      assert.strictEqual(s.model.swipe?.progress, width);
 
-      runSpring(s, 1400);
+      s.send(settled(1400));
       assert.strictEqual(s.model.swipe, null);
       assert.isTrue(s.model.leftMobileOpen);
     })
@@ -260,10 +249,10 @@ describe("AppShell drawer", () => {
 
       s.send(ended(100, 2500, 2));
       assert.isFalse(s.model.leftMobileOpen);
-      assert.isNotNull(s.model.spring);
-      assert.strictEqual(s.model.spring?.target, 0);
+      assert.isTrue(s.model.swipe?.settling);
+      assert.strictEqual(s.model.swipe?.progress, 0);
 
-      runSpring(s, 3000);
+      s.send(settled(3000));
       assert.strictEqual(s.model.swipe, null);
       assert.isFalse(s.model.leftMobileOpen);
     })
@@ -279,8 +268,8 @@ describe("AppShell drawer", () => {
 
       s.send(ended(70, 45));
       assert.isTrue(s.model.leftMobileOpen);
-      assert.strictEqual(s.model.spring?.target, width);
-      assert.isTrue((s.model.spring?.vel ?? 0) > 0);
+      assert.strictEqual(s.model.swipe?.progress, width);
+      assert.strictEqual(s.model.swipe?.settleMs, 120);
     })
   );
 
@@ -293,14 +282,14 @@ describe("AppShell drawer", () => {
       s.send(ended(70, 900));
 
       assert.isFalse(s.model.leftMobileOpen);
-      assert.isNotNull(s.model.spring);
-      assert.strictEqual(s.model.spring?.target, 0);
+      assert.isTrue(s.model.swipe?.settling);
+      assert.strictEqual(s.model.swipe?.progress, 0);
       assert.strictEqual(s.model.drag, null);
 
-      s.send(springFrame(1000));
-      assert.isNotNull(s.model.spring);
+      s.send(settled(1000));
+      assert.isTrue(s.model.swipe?.settling);
 
-      runSpring(s, 1020);
+      s.send(settled(1220));
       assert.strictEqual(s.model.swipe, null);
       assert.isFalse(s.model.leftMobileOpen);
     })

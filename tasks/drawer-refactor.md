@@ -1,5 +1,10 @@
 # Drawer re-architecture
 
+**Outcome: reverted.** The frame-driven spring (D1) and the subscription rewrite (D2/D3) were built
+and tested, then abandoned: driving the settle through messages at 60 fps made the drawer visibly
+slower than the CSS transition it replaced, in every measurement. The drawer keeps its CSS
+transition settle. The findings below are kept because they are still true and still useful.
+
 Rebuild the drawer on Effect UI primitives: pointer input and viewport as subscriptions, the
 release as an animation-frame spring, and the in-flight offset outside the component Model so the
 shell does not re-render on every `pointermove`.

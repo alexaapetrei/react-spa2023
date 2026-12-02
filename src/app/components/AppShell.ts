@@ -25,7 +25,6 @@ import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
-import { springSettled, springStep } from "./drawer/spring.ts";
 import {
   PARALLAX,
   SWIPE_THRESHOLD,
@@ -78,7 +77,7 @@ export const AppShellMessage = UiSchema.TaggedEnum({
     y: Schema.Number,
     t: Schema.Number,
   },
-  SpringFrame: { t: Schema.Number },
+  SettledSwipe: { t: Schema.Number },
 });
 
 type ShellMessage = typeof AppShellMessage.Type;
@@ -130,35 +129,46 @@ const pointerHandlerFor =
     offerCancel(queue, event);
   };
 
+const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* settleAfterTransition() {
+      yield* Effect.sleep(`${ms} millis`);
+      Queue.offerUnsafe(queue, AppShellMessage.SettledSwipe({ t: Date.now() }));
+      yield* Effect.never;
+    })
+  );
+
 interface SwipeState {
   readonly side: "left" | "right";
   readonly offset: number;
   readonly progress: number;
+  readonly settling: boolean;
+  readonly settleMs: number;
 }
 
-interface SpringMotion {
-  readonly side: "left" | "right";
-  readonly target: number;
-  readonly x: number;
-  readonly vel: number;
-  readonly last: number;
-}
-
-const liveOffsetOf = (
-  swipe: SwipeState | null,
-  spring: SpringMotion | null
-): number | undefined => spring?.x ?? swipe?.offset;
+const settleDuration = (velocity: number): number =>
+  Math.round(Math.min(420, Math.max(120, 320 - Math.abs(velocity) * 180)));
 
 const drawerProgressOf = (
   swipe: SwipeState | null,
-  spring: SpringMotion | null,
   mobileOpen: boolean
 ): number => {
-  const offset = liveOffsetOf(swipe, spring);
-  if (offset !== undefined) {
-    return offset / mobilePanelWidth();
+  if (swipe !== null) {
+    return swipe.progress / mobilePanelWidth();
   }
   return mobileOpen ? 1 : 0;
+};
+
+const swipePanelOffset = (
+  swipe: SwipeState | null,
+  side: "left" | "right"
+): number | null => {
+  if (swipe === null || swipe.side !== side) {
+    return null;
+  }
+  const width = mobilePanelWidth();
+  const distance = width * PARALLAX * (1 - swipe.offset / width);
+  return side === "left" ? -distance : distance;
 };
 
 const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
@@ -307,7 +317,9 @@ const ShellHeader = (
 const MobileOverlay = (
   h: Html.H<ShellMessage>,
   leftOpen: boolean,
-  progress: number
+  progress: number,
+  settling: boolean,
+  settleMs: number
 ) =>
   h.div
     .class(
@@ -319,7 +331,12 @@ const MobileOverlay = (
         progress >= 1 ? "pointer-events-auto" : "pointer-events-none"
       )
     )
-    .style({ opacity: String(progress) })
+    .style({
+      opacity: String(progress),
+      transition: settling
+        ? `opacity ${settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+        : "none",
+    })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
       AppShellMessage.PressedSwipe({
@@ -348,20 +365,17 @@ const MobileOverlay = (
 const drawerOverlayOf = (
   h: Html.H<ShellMessage>,
   swipe: SwipeState | null,
-  spring: SpringMotion | null,
   mobileOpenLeft: boolean,
   mobileOpenRight: boolean
 ) => {
-  const progress = drawerProgressOf(
-    swipe,
-    spring,
-    mobileOpenLeft || mobileOpenRight
-  );
-  if (progress > 0 || swipe !== null || spring !== null) {
+  const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
+  if (progress > 0 || swipe !== null) {
     return MobileOverlay(
       h,
-      mobileOpenLeft || (swipe ?? spring)?.side === "left",
-      progress
+      mobileOpenLeft || swipe?.side === "left",
+      progress,
+      swipe?.settling === true,
+      swipe?.settleMs ?? 0
     );
   }
 };
@@ -382,15 +396,10 @@ const AppShellBase = Html.component({
         side: Schema.Literals(["left", "right"]),
         offset: Schema.Number,
         progress: Schema.Number,
-      })
-    ),
-    spring: Schema.NullOr(
-      Schema.Struct({
-        side: Schema.Literals(["left", "right"]),
-        target: Schema.Number,
-        x: Schema.Number,
-        vel: Schema.Number,
-        last: Schema.Number,
+        settling: Schema.Boolean,
+        settledAt: Schema.Number,
+        velocity: Schema.Number,
+        settleMs: Schema.Number,
       })
     ),
     drag: Schema.NullOr(
@@ -427,7 +436,6 @@ const AppShellBase = Html.component({
     leftMobileOpen: false,
     rightMobileOpen: false,
     swipe: null,
-    spring: null,
     drag: null,
   }),
   update: ($, message) =>
@@ -526,6 +534,10 @@ const AppShellBase = Html.component({
             side,
             offset,
             progress: Math.min(panelWidth, Math.max(0, offset)),
+            settling: false,
+            settledAt: 0,
+            velocity: 0,
+            settleMs: 0,
           }),
         });
       },
@@ -556,12 +568,14 @@ const AppShellBase = Html.component({
 
         return $.evolve({
           drag: () => null,
-          spring: () => ({
+          swipe: () => ({
             side,
-            target: nextOpen ? width : 0,
-            x: offset,
-            vel: travelVelocity * 1000,
-            last: t,
+            offset: nextOpen ? width : 0,
+            progress: nextOpen ? width : 0,
+            settling: true,
+            settledAt: t,
+            velocity: travelVelocity,
+            settleMs: settleDuration(travelVelocity),
           }),
           leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
@@ -596,43 +610,28 @@ const AppShellBase = Html.component({
             side,
             offset: width,
             progress: width,
+            settling: false,
+            settledAt: 0,
+            velocity: 0,
+            settleMs: 0,
           }),
         });
       },
-      SpringFrame: ({ t }) => {
-        const { spring } = $.model;
-        if (spring === null) {
+      SettledSwipe: ({ t }) => {
+        const { swipe } = $.model;
+        if (swipe?.settling !== true || t - swipe.settledAt < swipe.settleMs) {
           return $.model;
         }
-        const step = springStep(
-          { x: spring.x, vel: spring.vel },
-          spring.target,
-          (t - spring.last) / 1000
-        );
-        if (springSettled(step, spring.target)) {
-          return $.evolve({ spring: () => null, swipe: () => null });
-        }
-        return $.evolve({
-          spring: () => ({
-            ...spring,
-            x: step.x,
-            vel: step.vel,
-            last: t,
-          }),
-        });
+        return $.evolve({ swipe: () => null });
       },
     }),
   subscriptions: ({ model }) => [
     ...(model.drag === null
       ? []
       : [Subscription.make("swipe", swipePointerEvents())]),
-    ...(model.spring === null
-      ? []
-      : [
-          HtmlSubscription.onAnimationFrame((t) =>
-            AppShellMessage.SpringFrame({ t })
-          ),
-        ]),
+    ...(model.swipe?.settling === true
+      ? [Subscription.make("settle", settleEvents(model.swipe.settleMs))]
+      : []),
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
@@ -666,29 +665,22 @@ const AppShellBase = Html.component({
     ),
   ],
   view: (h, model) => {
-    const { language, resolved, leftCollapsed, rightCollapsed, swipe, spring } =
-      model;
-    const live = liveOffsetOf(swipe, spring);
-    const liveSide = (swipe ?? spring)?.side;
+    const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const question = questionOf(h.props.route);
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
-    const panelOffset = (side: "left" | "right"): number | null => {
-      if (live === undefined || liveSide !== side) {
-        return null;
-      }
-      const width = mobilePanelWidth();
-      const trail = width * PARALLAX * (1 - live / width);
-      return side === "left" ? -trail : trail;
-    };
+    const panelOffset = (side: "left" | "right"): number | null =>
+      swipePanelOffset(swipe, side);
     const swipeStyle =
-      live === undefined
+      swipe === null
         ? {}
         : {
-            translate: `${liveSide === "left" ? "" : "-"}${live}px 0`,
-            transition: "none",
+            translate: `${swipe.side === "left" ? "" : "-"}${swipe.offset}px 0`,
+            transition: swipe.settling
+              ? `translate ${swipe.settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+              : "none",
           };
     const contentClass = question
       ? "min-w-0 flex-1 md:px-4 md:pt-4"
@@ -705,8 +697,9 @@ const AppShellBase = Html.component({
             language,
             resolvedTheme: resolved,
             collapsed: leftCollapsed,
-            mobileOpen: mobileOpenLeft || liveSide === "left",
+            mobileOpen: mobileOpenLeft || swipe?.side === "left",
             mobileOffset: panelOffset("left"),
+            settling: swipe?.settling === true,
             routeTag: h.props.route._tag,
           },
           onEmit: {
@@ -775,7 +768,7 @@ const AppShellBase = Html.component({
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
-        drawerOverlayOf(h, swipe, spring, mobileOpenLeft, mobileOpenRight),
+        drawerOverlayOf(h, swipe, mobileOpenLeft, mobileOpenRight),
         question === undefined
           ? undefined
           : AppSidebarRight(h, {
@@ -785,8 +778,9 @@ const AppShellBase = Html.component({
                 categoria: question.categoria,
                 nr: question.nr,
                 collapsed: rightCollapsed,
-                mobileOpen: mobileOpenRight || liveSide === "right",
+                mobileOpen: mobileOpenRight || swipe?.side === "right",
                 mobileOffset: panelOffset("right"),
+                settling: swipe?.settling === true,
               },
               onEmit: {
                 DismissedNavigation: () =>

@@ -60,6 +60,7 @@ export const AppSidebarRight = Html.component({
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
     mobileOffset: Schema.NullOr(Schema.Number),
+    settling: Schema.Boolean,
   }),
   model: Schema.Struct({
     retakeInfoOpen: Schema.Boolean,
@@ -95,8 +96,15 @@ export const AppSidebarRight = Html.component({
         $.emit(AppSidebarRightEvents.DismissedNavigation()),
     }),
   view: (h, model) => {
-    const { language, categoria, nr, collapsed, mobileOpen, mobileOffset } =
-      h.props;
+    const {
+      language,
+      categoria,
+      nr,
+      collapsed,
+      mobileOpen,
+      mobileOffset,
+      settling,
+    } = h.props;
     const progress = progressOf(h.queries.progress);
     const customCounts = countByCategory(
       customQuestionsOf(h.queries.customQuestions)
@@ -125,7 +133,9 @@ export const AppSidebarRight = Html.component({
     const offsetStyle: Record<string, string> = {};
     if (mobileOffset !== null) {
       offsetStyle.translate = `${mobileOffset}px 0`;
-      offsetStyle.transition = "none";
+      offsetStyle.transition = settling
+        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
+        : "none";
     }
 
     return h.aside
