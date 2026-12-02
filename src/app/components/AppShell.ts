@@ -25,6 +25,8 @@ import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import {
+  FLICK_VELOCITY,
+  PARALLAX,
   SWIPE_THRESHOLD,
   isClosingSwipe,
   isMobileViewport,
@@ -174,6 +176,16 @@ interface SwipeState {
   readonly progress: number;
 }
 
+const drawerProgressOf = (
+  swipe: SwipeState | null,
+  mobileOpen: boolean
+): number => {
+  if (swipe !== null) {
+    return swipe.progress / mobilePanelWidth();
+  }
+  return mobileOpen ? 1 : 0;
+};
+
 const swipePanelOffset = (
   swipe: SwipeState | null,
   side: "left" | "right"
@@ -181,12 +193,10 @@ const swipePanelOffset = (
   if (swipe === null || swipe.side !== side) {
     return null;
   }
-  const distance = mobilePanelWidth() - swipe.progress;
+  const width = mobilePanelWidth();
+  const distance = width * PARALLAX * (1 - swipe.progress / width);
   return side === "left" ? -distance : distance;
 };
-
-const swipeBlur = (swipe: SwipeState): number =>
-  Math.max(0, 1 - swipe.progress / mobilePanelWidth()) * 2;
 
 const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
@@ -324,13 +334,22 @@ const ShellHeader = (
         : undefined
     );
 
-const MobileOverlay = (h: Html.H<ShellMessage>, leftOpen: boolean) =>
+const MobileOverlay = (
+  h: Html.H<ShellMessage>,
+  leftOpen: boolean,
+  progress: number
+) =>
   h.div
     .class(
-      leftOpen
-        ? "fixed inset-y-0 right-0 left-72 z-30 md:hidden"
-        : "fixed inset-y-0 right-72 left-0 z-30 md:hidden"
+      cn(
+        "z-30 bg-black/25 md:hidden",
+        leftOpen
+          ? "fixed inset-y-0 right-0 left-72"
+          : "fixed inset-y-0 right-72 left-0",
+        progress >= 1 ? "pointer-events-auto" : "pointer-events-none"
+      )
     )
+    .style({ opacity: String(progress) })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
       AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
@@ -378,6 +397,9 @@ const AppShellBase = Html.component({
         closing: Schema.Boolean,
         moved: Schema.Boolean,
         fromPanel: Schema.Boolean,
+        lastX: Schema.Number,
+        lastTime: Schema.Number,
+        velocity: Schema.Number,
       })
     ),
   }),
@@ -438,6 +460,9 @@ const AppShellBase = Html.component({
                 closing: false,
                 moved: false,
                 fromPanel: false,
+                lastX: x,
+                lastTime: Date.now(),
+                velocity: 0,
               }),
             })
           : $.model,
@@ -470,8 +495,19 @@ const AppShellBase = Html.component({
         const closing = openSide !== undefined;
         const panelWidth = mobilePanelWidth();
         const travel = swipeTravel(dx, side, closing);
+        const now = Date.now();
+        const elapsed = now - drag.lastTime;
+        const velocity =
+          elapsed >= 8 ? (x - drag.lastX) / elapsed : drag.velocity;
         return $.evolve({
-          drag: () => ({ ...drag, side, closing }),
+          drag: () => ({
+            ...drag,
+            side,
+            closing,
+            lastX: x,
+            lastTime: now,
+            velocity,
+          }),
           swipe: () => ({
             side,
             progress: swipeProgress(travel, closing, panelWidth),
@@ -491,10 +527,12 @@ const AppShellBase = Html.component({
         }
 
         const dx = x - drag.x;
-        const commits = swipeCommits(
-          swipeTravel(dx, side, drag.closing),
-          mobilePanelWidth()
-        );
+        const travel = swipeTravel(dx, side, drag.closing);
+        const travelVelocity = drag.velocity * (side === "left" ? 1 : -1);
+        const commits =
+          Math.abs(travelVelocity) > FLICK_VELOCITY
+            ? travelVelocity > 0
+            : swipeCommits(travel, mobilePanelWidth());
         const nextOpen = drag.closing ? !commits : commits;
 
         return $.evolve({
@@ -525,6 +563,9 @@ const AppShellBase = Html.component({
             closing: true,
             moved: false,
             fromPanel: true,
+            lastX: x,
+            lastTime: Date.now(),
+            velocity: 0,
           }),
         });
       },
@@ -577,13 +618,13 @@ const AppShellBase = Html.component({
     ),
   ],
   view: (h, model) => {
-    const { language, resolved, leftCollapsed, rightCollapsed } = model;
+    const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const question = questionOf(h.props.route);
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
+    const drawerProgress = drawerProgressOf(swipe, mobileOpen);
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
-    const { swipe } = model;
     const panelOffset = (side: "left" | "right"): number | null =>
       swipePanelOffset(swipe, side);
     const swipeStyle =
@@ -591,9 +632,8 @@ const AppShellBase = Html.component({
         ? {}
         : {
             translate: `${swipe.side === "left" ? "" : "-"}${swipe.progress}px 0`,
-            filter: `blur(${swipeBlur(swipe)}px)`,
             transition: swipe.settling
-              ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease"
+              ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
               : "none",
           };
     const contentClass = question
@@ -632,8 +672,8 @@ const AppShellBase = Html.component({
             cn(
               "bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:touch-pan-y max-md:transition-[transform,filter,box-shadow] max-md:duration-200 max-md:ease-out",
               !mobileOpen && "max-md:translate-x-0",
-              mobileOpenLeft && "max-md:translate-x-72 max-md:blur-[2px]",
-              mobileOpenRight && "max-md:-translate-x-72 max-md:blur-[2px]"
+              mobileOpenLeft && "max-md:translate-x-72",
+              mobileOpenRight && "max-md:-translate-x-72"
             )
           )
           .attr("data-slot", "sidebar-inset")
@@ -670,7 +710,9 @@ const AppShellBase = Html.component({
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
-        mobileOpen ? MobileOverlay(h, mobileOpenLeft) : undefined,
+        drawerProgress > 0
+          ? MobileOverlay(h, mobileOpenLeft, drawerProgress)
+          : undefined,
         question === undefined
           ? undefined
           : AppSidebarRight(h, {

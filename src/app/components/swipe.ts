@@ -2,6 +2,10 @@ export const MOBILE_PANEL_REM = 18;
 
 export const SWIPE_THRESHOLD = 12;
 
+export const FLICK_VELOCITY = 0.4;
+
+export const PARALLAX = 0.3;
+
 export const MOBILE_BREAKPOINT_QUERY = "(max-width: 767px)";
 
 export type SwipeSide = "left" | "right";
