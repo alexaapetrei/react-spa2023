@@ -203,6 +203,9 @@ service worker.
 | Precache | 613 entries (was 621 with the second entry and React) |
 | Gate | ultracite 0, types 0 (115 files), 37 files / 254 tests, build green |
 
-Known, accepted differences from the React app: swipe gestures, drag progress and haptics are gone;
+Known, accepted differences from the React app: haptics are gone;
 the quiz progress bar lives only in the right rail, as in React; there is no install prompt, because
 the React component that captured `beforeinstallprompt` was never rendered.
+
+Swipe gestures are back: a touch drag on the content moves the left or right rail with the finger and
+opens it past the midpoint, and dragging the other way closes it.

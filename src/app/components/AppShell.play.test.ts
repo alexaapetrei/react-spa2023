@@ -29,9 +29,32 @@ const makeLayer = (url = "/") =>
 
 const props = { route: AppRoute.Home() };
 
+const touch = (x: number, y: number) => ({
+  button: 0,
+  pointerId: 1,
+  pointerType: "touch",
+  x,
+  y,
+});
+
+const inset = Locator.attr("data-slot", "sidebar-inset");
+
 describe("App shell", () => {
   beforeEach(() => {
     localStorage.clear();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("767"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        onchange: null,
+        dispatchEvent: () => false,
+      }),
+    });
   });
 
   it.effect("switches the theme and the language from the left rail", () =>
@@ -93,6 +116,45 @@ describe("App shell", () => {
       yield* play
         .expect(Locator.attr("class", /max-md:translate-x-72/u))
         .toBeAbsent();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("opens the left rail when a touch drag crosses the midpoint", () =>
+    Effect.gen(function* opensRail() {
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
+
+      yield* play.expect(inset).toHaveAttribute("class", /translate-x-72/u);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("leaves the rail closed when the drag is short", () =>
+    Effect.gen(function* staysClosed() {
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(80, 204));
+      yield* play.fire(inset, "pointerup", touch(80, 204));
+
+      yield* play.expect(Locator.attr("class", /translate-x-72/u)).toBeAbsent();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("ignores a mouse drag", () =>
+    Effect.gen(function* ignoresMouse() {
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", {
+        ...touch(10, 200),
+        pointerType: "mouse",
+      });
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
+
+      yield* play.expect(Locator.attr("class", /translate-x-72/u)).toBeAbsent();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 });

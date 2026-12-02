@@ -23,6 +23,16 @@ import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
+import {
+  isClosingSwipe,
+  isMobileViewport,
+  openSideOf,
+  mobilePanelWidth,
+  swipeCommits,
+  swipeProgress,
+  swipeSideOf,
+  swipeTravel,
+} from "./swipe.ts";
 
 const AppShellMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
@@ -35,6 +45,15 @@ const AppShellMessage = UiSchema.TaggedEnum({
   DismissedNavigationSidebarLeft: {},
   RequestedToggleSidebarLeft: {},
   DismissedNavigationSidebarRight: {},
+  PressedSwipe: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+    pointerType: Schema.String,
+  },
+  MovedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
+  EndedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
+  CancelledSwipe: { pointerId: Schema.Number },
 });
 
 const LockPageScroll = Mount.make("LockPageScroll", {}, () =>
@@ -126,6 +145,21 @@ const AppShellBase = Html.component({
     rightCollapsed: Schema.Boolean,
     leftMobileOpen: Schema.Boolean,
     rightMobileOpen: Schema.Boolean,
+    swipe: Schema.NullOr(
+      Schema.Struct({
+        side: Schema.Literals(["left", "right"]),
+        progress: Schema.Number,
+      })
+    ),
+    drag: Schema.NullOr(
+      Schema.Struct({
+        pointerId: Schema.Number,
+        x: Schema.Number,
+        y: Schema.Number,
+        side: Schema.NullOr(Schema.Literals(["left", "right"])),
+        closing: Schema.Boolean,
+      })
+    ),
   }),
   message: AppShellMessage,
   slots: ["content"],
@@ -138,6 +172,8 @@ const AppShellBase = Html.component({
     rightCollapsed: false,
     leftMobileOpen: false,
     rightMobileOpen: false,
+    swipe: null,
+    drag: null,
   }),
   update: ($, message) =>
     AppShellMessage.match(message, {
@@ -170,6 +206,71 @@ const AppShellBase = Html.component({
         }),
       DismissedNavigationSidebarRight: () =>
         $.evolve({ rightMobileOpen: false }),
+      PressedSwipe: ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch" && isMobileViewport()
+          ? $.evolve({
+              drag: () => ({ pointerId, x, y, side: null, closing: false }),
+            })
+          : $.model,
+      MovedSwipe: ({ pointerId, x, y }) => {
+        const { drag } = $.model;
+        if (drag === null || drag.pointerId !== pointerId) {
+          return $.model;
+        }
+
+        const dx = x - drag.x;
+        const dy = y - drag.y;
+        const openSide = openSideOf(
+          $.model.leftMobileOpen,
+          $.model.rightMobileOpen
+        );
+        const side = openSide ?? drag.side ?? swipeSideOf(dx, dy);
+        if (
+          side === undefined ||
+          (side === "right" && questionOf($.props.route) === undefined)
+        ) {
+          return $.model;
+        }
+        if (openSide !== undefined && !isClosingSwipe(openSide, dx)) {
+          return $.model;
+        }
+
+        const closing = openSide !== undefined;
+        const panelWidth = mobilePanelWidth();
+        const travel = swipeTravel(dx, side, closing);
+        return $.evolve({
+          drag: () => ({ ...drag, side, closing }),
+          swipe: () => ({
+            side,
+            progress: swipeProgress(travel, closing, panelWidth),
+          }),
+        });
+      },
+      EndedSwipe: ({ pointerId, x }) => {
+        const { drag } = $.model;
+        if (drag === null || drag.pointerId !== pointerId) {
+          return $.model;
+        }
+        const { side } = drag;
+        if (side === null) {
+          return $.evolve({ drag: () => null, swipe: () => null });
+        }
+
+        const dx = x - drag.x;
+        const commits = swipeCommits(
+          swipeTravel(dx, side, drag.closing),
+          mobilePanelWidth()
+        );
+        const nextOpen = drag.closing ? !commits : commits;
+
+        return $.evolve({
+          drag: () => null,
+          swipe: () => null,
+          leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
+          rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
+        });
+      },
+      CancelledSwipe: () => $.evolve({ drag: () => null, swipe: () => null }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -211,6 +312,14 @@ const AppShellBase = Html.component({
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
+    const { swipe } = model;
+    const swipeStyle =
+      swipe === null
+        ? {}
+        : {
+            transform: `translateX(${swipe.side === "left" ? "" : "-"}${swipe.progress}px)`,
+            transition: "none",
+          };
     const contentClass = question
       ? "min-w-0 flex-1 md:px-4 md:pt-4"
       : "min-w-0 flex-1 px-4 py-6";
@@ -251,12 +360,25 @@ const AppShellBase = Html.component({
           )
           .attr("data-slot", "sidebar-inset")
           .attr("data-glow-edge", glowEdge)
+          .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
+            AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
+          )
+          .on("pointermove", ({ pointerId, x, y }) =>
+            AppShellMessage.MovedSwipe({ pointerId, x, y })
+          )
+          .on("pointerup", ({ pointerId, x, y }) =>
+            AppShellMessage.EndedSwipe({ pointerId, x, y })
+          )
+          .on("pointercancel", ({ pointerId }) =>
+            AppShellMessage.CancelledSwipe({ pointerId })
+          )
           .style({
             paddingInline:
               "env(safe-area-inset-left) env(safe-area-inset-right)",
             boxShadow: mobileOpen
               ? "var(--sidebar-overlay-shadow, 0 0 2rem rgb(0 0 0 / 32%))"
               : "none",
+            ...swipeStyle,
           })
           .children(
             h.header
