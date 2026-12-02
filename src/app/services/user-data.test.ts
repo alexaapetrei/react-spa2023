@@ -1,0 +1,231 @@
+import "fake-indexeddb/auto";
+import { assert, it } from "@effect/vitest";
+import { Effect, Stream } from "effect";
+import type { MergeableStore } from "tinybase";
+import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
+
+import type { CustomQuestions } from "@/app/queries/CustomQuestions";
+import type { Progress } from "@/app/queries/Progress";
+import { UserData } from "@/app/services/user-data";
+import type { UserDataShape } from "@/app/services/user-data";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import { createMediaStore } from "@/lib/db/media";
+import { progressSnapshot } from "@/lib/db/progress";
+import { createUserStore, userStore } from "@/lib/db/store";
+import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
+import { parseQuestionSetZip } from "@/lib/db/zip";
+
+const withUserData = <A, E, R>(
+  store: MergeableStore,
+  body: (service: UserDataShape) => Effect.Effect<A, E, R>
+): Effect.Effect<A, E, Exclude<R, UserData | Progress | CustomQuestions>> =>
+  Effect.gen(function* loadsUserData() {
+    const service = yield* UserData;
+    return yield* body(service);
+  }).pipe(Effect.provide(UserData.layerFor(store)));
+
+const draft = (
+  overrides: Partial<CustomQuestionDraft> = {}
+): CustomQuestionDraft => ({
+  categoria: "a",
+  correct: ["a"],
+  q: { text: { ro: "Intrebare" } },
+  ans: {
+    a: { text: { ro: "Raspuns A" } },
+    b: { text: { ro: "Raspuns B" } },
+  },
+  ...overrides,
+});
+
+const createObjectURL = vi.fn<() => string>();
+const revokeObjectURL = vi.fn<(url: string) => void>();
+
+const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+
+const installObjectUrls = (): void => {
+  createObjectURL.mockReset();
+  revokeObjectURL.mockReset();
+  createObjectURL.mockReturnValue("blob:user-data-test");
+  Object.defineProperty(URL, "createObjectURL", {
+    value: createObjectURL,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(URL, "revokeObjectURL", {
+    value: revokeObjectURL,
+    configurable: true,
+    writable: true,
+  });
+};
+
+const restoreObjectUrls = (): void => {
+  if (originalCreate === undefined) {
+    Reflect.deleteProperty(URL, "createObjectURL");
+  } else {
+    Object.defineProperty(URL, "createObjectURL", originalCreate);
+  }
+  if (originalRevoke === undefined) {
+    Reflect.deleteProperty(URL, "revokeObjectURL");
+  } else {
+    Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+  }
+};
+
+describe("UserData reads", () => {
+  describe("mediaUrl", () => {
+    beforeEach(installObjectUrls);
+
+    afterEach(() => {
+      restoreObjectUrls();
+      vi.restoreAllMocks();
+    });
+
+    it.effect(
+      "creates the object URL at subscribe and revokes it at close",
+      () => {
+        const store = createUserStore();
+
+        return withUserData(store, (service) =>
+          Effect.gen(function* readsMediaUrl() {
+            const blob = new Blob([Uint8Array.from([137, 80, 78, 71])], {
+              type: "image/png",
+            });
+            const id = yield* Effect.promise(() =>
+              createMediaStore(store).put(blob)
+            );
+
+            const urls = yield* service
+              .mediaUrl(id)
+              .pipe(Stream.take(1), Stream.runCollect);
+
+            assert.deepStrictEqual(urls, ["blob:user-data-test"]);
+            assert.deepStrictEqual(revokeObjectURL.mock.calls, [
+              ["blob:user-data-test"],
+            ]);
+          })
+        );
+      }
+    );
+
+    it.effect("emits undefined when no media is stored for the id", () => {
+      const store = createUserStore();
+
+      return withUserData(store, (service) =>
+        Effect.gen(function* readsMissingMedia() {
+          const urls = yield* service
+            .mediaUrl("missing-media-id" as MediaId)
+            .pipe(Stream.take(1), Stream.runCollect);
+
+          assert.deepStrictEqual(urls, [undefined]);
+          assert.strictEqual(createObjectURL.mock.calls.length, 0);
+        })
+      );
+    });
+  });
+});
+
+describe("UserData writes", () => {
+  it.effect("records answers and resets one category", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* writesProgress() {
+        yield* service.recordAnswer({ id: "a-1", correct: true });
+        yield* service.recordAnswer({ id: "b-1", correct: false });
+
+        assert.deepStrictEqual(progressSnapshot(store), {
+          corecte: ["a-1"],
+          gresite: ["b-1"],
+        });
+
+        yield* service.resetProgress("a");
+
+        assert.deepStrictEqual(progressSnapshot(store), {
+          corecte: [],
+          gresite: ["b-1"],
+        });
+      })
+    );
+  });
+
+  it.effect("saves, updates and deletes one custom question", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* writesCustomQuestion() {
+        const created = yield* service.saveCustomQuestion(draft());
+        assert.deepStrictEqual(
+          customQuestionsSnapshot(store).map((question) => question.id),
+          [created.id]
+        );
+
+        const edited = yield* service.saveCustomQuestion(
+          draft({ id: created.id, q: { text: { ro: "Editata" } } })
+        );
+        assert.strictEqual(edited.id, created.id);
+        assert.strictEqual(customQuestionsSnapshot(store).length, 1);
+        assert.strictEqual(
+          customQuestionsSnapshot(store)[0].content.ro?.q.text,
+          "Editata"
+        );
+
+        yield* service.deleteCustomQuestion(created.id);
+        assert.deepStrictEqual(customQuestionsSnapshot(store), []);
+      })
+    );
+  });
+
+  it.effect(
+    "writes media rows into the injected store, not the global store",
+    () => {
+      const store = createUserStore();
+      const global = userStore();
+      const image = new Blob([Uint8Array.from([137, 80, 78, 71])], {
+        type: "image/png",
+      });
+
+      return withUserData(store, (service) =>
+        Effect.gen(function* savesImageWithQuestion() {
+          yield* service.saveCustomQuestion(
+            draft({ q: { text: { ro: "Cu imagine" }, image } })
+          );
+
+          const [question] = customQuestionsSnapshot(store);
+          const imageId = question?.content.ro?.q.imageId;
+
+          assert.isDefined(imageId);
+          assert.isTrue(store.hasRow("media", imageId!));
+          assert.isFalse(global.hasRow("media", imageId!));
+        })
+      );
+    }
+  );
+
+  it.effect("imports a set and exports the same questions back", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* transfersSet() {
+        const imported = yield* service.importSet([
+          draft(),
+          draft({
+            categoria: "b",
+            correct: ["b"],
+            q: { text: { ro: "A doua" } },
+          }),
+        ]);
+        assert.strictEqual(imported, 2);
+
+        const blob = yield* service.exportSet();
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const { drafts } = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.deepStrictEqual(
+          drafts.map((entry) => entry.categoria).toSorted(),
+          ["a", "b"]
+        );
+      })
+    );
+  });
+});

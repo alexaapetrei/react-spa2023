@@ -116,5 +116,17 @@
   "home": {
     "welcome": "Bun venit la UrsSur",
     "intro": "Învață teoria pentru permis prin seturi de exerciții. Alege o categorie, răspunde în ritmul tău și revino la întrebările pe care vrei să le aprofundezi."
+  },
+  "search": {
+    "title": "Căutare",
+    "subtitle": "Găsește o întrebare în orice categorie.",
+    "label": "Caută întrebări",
+    "placeholder": "Caută întrebări…",
+    "hint": "Scrie un cuvânt pentru a căuta în setul inclus și în întrebările tale.",
+    "noResults": "Nicio întrebare nu corespunde cu „{{query}}”.",
+    "pending": "Se caută…",
+    "results_one": "{{count}} rezultat",
+    "results_few": "{{count}} rezultate",
+    "results_other": "{{count}} rezultate"
   }
 }

@@ -116,5 +116,16 @@
   "home": {
     "welcome": "Üdvözöl az UrsSur",
     "intro": "Gyakorold a közlekedési elméletet feladatsorokkal. Válassz kategóriát, haladj a saját tempódban, és térj vissza azokhoz a kérdésekhez, amelyeket még gyakorolnál."
+  },
+  "search": {
+    "title": "Keresés",
+    "subtitle": "Keress kérdést bármelyik kategóriában.",
+    "label": "Kérdések keresése",
+    "placeholder": "Kérdések keresése…",
+    "hint": "Írj be egy szót a beépített készlet és a saját kérdéseid kereséséhez.",
+    "noResults": "Nincs a(z) „{{query}}” keresésnek megfelelő kérdés.",
+    "pending": "Keresés…",
+    "results_one": "{{count}} találat",
+    "results_other": "{{count}} találat"
   }
 }

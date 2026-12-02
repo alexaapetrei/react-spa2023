@@ -10,4 +10,5 @@ import catego from "@/data/catego.json";
 export const CATEGORY_IDS: readonly string[] = Object.keys(catego);
 
 /** Display label for a category key — the key itself, uppercased. */
-export const categoryLabel = (categoria: string): string => categoria.toUpperCase();
+export const categoryLabel = (categoria: string): string =>
+  categoria.toUpperCase();

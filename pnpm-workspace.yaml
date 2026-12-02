@@ -1,0 +1,7 @@
+onlyBuiltDependencies:
+  - esbuild
+overrides:
+  serialize-javascript: ">=7.0.4"
+  vite: "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+  workbox-build: 7.4.1
+  workbox-window: 7.4.1

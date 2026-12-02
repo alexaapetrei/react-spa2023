@@ -1,0 +1,251 @@
+import type { Row, Store } from "tinybase";
+
+import {
+  collectDraftImages,
+  contentFromRow,
+  contentRow,
+  metaFromRow,
+  questionRow,
+  storedFromDraft,
+  validateDraft,
+} from "./custom-question-codec.ts";
+import type { StoredCustomQuestion } from "./custom-question-codec.ts";
+import { customContentRowId } from "./keys.ts";
+import { putMedia } from "./media.ts";
+import { LANGUAGES } from "./types.ts";
+import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
+
+export { searchCustom } from "./custom-search.ts";
+export { toQuizQuestion } from "./custom-question-codec.ts";
+export type { StoredCustomQuestion } from "./custom-question-codec.ts";
+
+const EMPTY: readonly StoredCustomQuestion[] = Object.freeze([]);
+
+const randomSuffix = (): string => Math.random().toString(36).slice(2, 8);
+
+const newQuestionId = (
+  categoria: string,
+  createdAt: number,
+  index: number
+): string =>
+  `${categoria}-custom-${createdAt.toString(36)}-${index}-${randomSuffix()}`;
+
+const rekeyedQuestionId = (categoria: string, at: number): string =>
+  `${categoria}-custom-${at.toString(36)}-${randomSuffix()}`;
+
+const explicitId = (draft: CustomQuestionDraft): string | undefined =>
+  typeof draft.id === "string" && draft.id.length > 0 ? draft.id : undefined;
+
+const explicitCreatedAt = (value: number | undefined): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const assertNoIdConflicts = (
+  drafts: readonly CustomQuestionDraft[],
+  store: Store
+): void => {
+  const claimed = new Set<string>();
+  for (const draft of drafts) {
+    const id = explicitId(draft);
+    if (id === undefined) {
+      continue;
+    }
+    if (claimed.has(id)) {
+      throw new Error(
+        `The question id "${id}" is used more than once in this batch.`
+      );
+    }
+    if (store.hasRow("customQuestions", id)) {
+      throw new Error(`A question with the id "${id}" already exists.`);
+    }
+    claimed.add(id);
+  }
+};
+
+const resolveMedia = async (
+  drafts: readonly CustomQuestionDraft[],
+  store: Store
+): Promise<Map<Blob, MediaId>> => {
+  const images = collectDraftImages(drafts);
+  const entries = await Promise.all(
+    images.map(async (image) => [image, await putMedia(image, store)] as const)
+  );
+  return new Map(entries);
+};
+
+const compareQuestions = (
+  left: StoredCustomQuestion,
+  right: StoredCustomQuestion
+): number => {
+  if (left.createdAt !== right.createdAt) {
+    return left.createdAt - right.createdAt;
+  }
+  if (left.id === right.id) {
+    return 0;
+  }
+  return left.id < right.id ? -1 : 1;
+};
+
+const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
+  const questions = new Map<string, StoredCustomQuestion>();
+  for (const [rowId, row] of Object.entries(
+    store.getTable("customQuestions")
+  )) {
+    const meta = metaFromRow(row);
+    if (meta === undefined) {
+      continue;
+    }
+    questions.set(rowId, { id: rowId, ...meta, content: {} });
+  }
+  if (questions.size === 0) {
+    return EMPTY;
+  }
+  for (const [rowId, row] of Object.entries(store.getTable("customContent"))) {
+    const decoded = contentFromRow(rowId, row);
+    if (decoded === undefined) {
+      continue;
+    }
+    const question = questions.get(decoded.questionId);
+    if (question === undefined) {
+      continue;
+    }
+    question.content[decoded.lang] = decoded.content;
+  }
+  return [...questions.values()].toSorted(compareQuestions);
+};
+
+export const customQuestionsSnapshot = (
+  store: Store
+): readonly StoredCustomQuestion[] => deriveQuestions(store);
+
+const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
+  store.setRow("customQuestions", question.id, questionRow(question));
+  for (const lang of LANGUAGES) {
+    const content = question.content[lang];
+    if (content === undefined) {
+      continue;
+    }
+    store.setRow(
+      "customContent",
+      customContentRowId(question.id, lang),
+      contentRow(question.id, lang, content)
+    );
+  }
+};
+
+const deleteQuestion = (store: Store, id: string): void => {
+  store.delRow("customQuestions", id);
+  for (const lang of LANGUAGES) {
+    store.delRow("customContent", customContentRowId(id, lang));
+  }
+};
+
+const isVerdict = (value: unknown): value is Verdict =>
+  value === "correct" || value === "wrong";
+
+const moveProgress = (
+  store: Store,
+  from: string,
+  to: string,
+  categoria: string
+): void => {
+  if (!store.hasRow("progress", from)) {
+    return;
+  }
+  const row = store.getRow("progress", from);
+  const next: Row = { questionId: to, categoria };
+  if (isVerdict(row.verdict)) {
+    next.verdict = row.verdict;
+  }
+  if (typeof row.answeredAt === "number") {
+    next.answeredAt = row.answeredAt;
+  }
+  if (typeof row.attempts === "number") {
+    next.attempts = row.attempts;
+  }
+  store.setRow("progress", to, next);
+  store.delRow("progress", from);
+};
+
+export const addCustomQuestion = async (
+  draft: CustomQuestionDraft,
+  store: Store
+): Promise<StoredCustomQuestion> => {
+  const [question] = await addCustomQuestions([draft], store);
+  return question;
+};
+
+export const addCustomQuestions = async (
+  drafts: readonly CustomQuestionDraft[],
+  store: Store
+): Promise<StoredCustomQuestion[]> => {
+  for (const draft of drafts) {
+    validateDraft(draft);
+  }
+  assertNoIdConflicts(drafts, store);
+  const mediaIds = await resolveMedia(drafts, store);
+  const now = Date.now();
+  const questions = drafts.map((draft, index) => {
+    const createdAt = explicitCreatedAt(draft.createdAt) ?? now;
+    return storedFromDraft({
+      id: explicitId(draft) ?? newQuestionId(draft.categoria, createdAt, index),
+      draft,
+      createdAt,
+      updatedAt: createdAt,
+      mediaIds,
+    });
+  });
+  if (questions.length === 0) {
+    return questions;
+  }
+  store.transaction(() => {
+    for (const question of questions) {
+      writeQuestion(store, question);
+    }
+  });
+  return questions;
+};
+
+export const updateCustomQuestion = async (
+  id: string,
+  draft: CustomQuestionDraft,
+  store: Store
+): Promise<StoredCustomQuestion | undefined> => {
+  validateDraft(draft);
+  const existing = customQuestionsSnapshot(store).find(
+    (question) => question.id === id
+  );
+  if (existing === undefined) {
+    return undefined;
+  }
+  const mediaIds = await resolveMedia([draft], store);
+  const updatedAt = Date.now();
+  const nextId =
+    existing.categoria === draft.categoria
+      ? id
+      : rekeyedQuestionId(draft.categoria, updatedAt);
+  const updated = storedFromDraft({
+    id: nextId,
+    draft,
+    createdAt: existing.createdAt,
+    updatedAt,
+    mediaIds,
+  });
+  store.transaction(() => {
+    if (nextId !== id) {
+      moveProgress(store, id, nextId, draft.categoria);
+    }
+    deleteQuestion(store, id);
+    writeQuestion(store, updated);
+  });
+  return updated;
+};
+
+export const removeCustomQuestion = (
+  id: string,
+  store: Store
+): Promise<void> => {
+  store.transaction(() => {
+    deleteQuestion(store, id);
+  });
+  return Promise.resolve();
+};

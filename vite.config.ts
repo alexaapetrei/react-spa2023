@@ -1,9 +1,10 @@
-import { defineConfig } from "vite-plus";
-import react from "@vitejs/plugin-react";
+import { fileURLToPath, URL } from "node:url";
+
+import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import type { Plugin } from "vite";
-import { fileURLToPath, URL } from "node:url";
+import { defineConfig } from "vite-plus";
+import type { Plugin } from "vite-plus";
 
 const disablePwaInDev: Plugin = {
   name: "disable-pwa-in-dev",
@@ -20,13 +21,16 @@ const disablePwaInDev: Plugin = {
     });
   },
   transformIndexHtml(html) {
-    return html.replace(/\s*<link\b[^>]*\brel=["']manifest["'][^>]*>\s*/i, "");
+    return html.replace(/\s*<link\b[^>]*\brel=["']manifest["'][^>]*>\s*/iu, "");
   },
 };
 
 export default defineConfig(({ command, mode }) => ({
+  lint: {
+    options: { typeAware: true, typeCheck: true },
+  },
   staged: {
-    "*": "vp check --fix",
+    "*": "ultracite fix",
   },
   server: {
     port: 3030,
@@ -35,8 +39,12 @@ export default defineConfig(({ command, mode }) => ({
       allow: [".."],
     },
   },
+  preview: {
+    port: 3031,
+  },
   build: {
     rollupOptions: {
+      input: fileURLToPath(new URL("index.html", import.meta.url)),
       output: {
         manualChunks: undefined,
       },
@@ -46,26 +54,38 @@ export default defineConfig(({ command, mode }) => ({
     // Native tsconfig path resolution — replaces the vite-tsconfig-paths plugin
     tsconfigPaths: true,
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@": fileURLToPath(new URL("src", import.meta.url)),
     },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["src/test/setup.ts"],
   },
   plugins: [
     tailwindcss(),
-    react(),
-    ...(command === "serve" ? [disablePwaInDev] : []),
+    ...(command === "serve"
+      ? [DevToolsVite.plugin({ dispatch: true }), disablePwaInDev]
+      : []),
     ...(command === "build" && mode === "production"
       ? [
           VitePWA({
             registerType: "autoUpdate",
-            includeAssets: ["favicon.ico", "apple-touch-icon.png", "mask-icon.svg"],
+            injectRegister: null,
+            includeAssets: [
+              "favicon.ico",
+              "apple-touch-icon.png",
+              "mask-icon.svg",
+            ],
             workbox: {
               // Precache everything: app shell + all 576 question images.
               // Offline-first means the full dataset must be available at install time.
-              globPatterns: ["**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt}"],
+              globPatterns: [
+                "**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt,woff2}",
+              ],
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
               // SPA fallback for offline deep-links
               navigateFallback: "/index.html",
-              navigateFallbackDenylist: [/^\/__/],
+              navigateFallbackDenylist: [/^\/__/u],
             },
             manifest: {
               name: "UrsSur",

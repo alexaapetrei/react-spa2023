@@ -1,12 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="ro">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <title>SPA URSSUR 2023</title>
 
     <!-- Theme / tile colors -->
-    <meta name="theme-color" content="#82ff89" />
+    <meta name="theme-color" content="#82ff89" data-eui />
     <meta name="msapplication-TileColor" content="#82ff89" />
     <meta name="apple-mobile-web-app-title" content="UrsSur" />
     <meta name="application-name" content="UrsSur" />
@@ -17,9 +20,54 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#555555" />
+
+    <script>
+      (() => {
+        const root = document.documentElement;
+
+        let storedTheme = "system";
+        try {
+          storedTheme = localStorage.getItem("theme") ?? "system";
+        } catch {
+          storedTheme = "system";
+        }
+        const theme = ["light", "dark", "system"].includes(storedTheme)
+          ? storedTheme
+          : "system";
+        let resolved = theme;
+        if (theme === "system") {
+          resolved =
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+        }
+
+        root.classList.remove("light", "dark");
+        root.classList.add(resolved);
+        root.style.colorScheme = resolved;
+
+        let storedLanguage = "ro";
+        try {
+          storedLanguage = localStorage.getItem("i18nLanguage") ?? "ro";
+        } catch {
+          storedLanguage = "ro";
+        }
+        root.lang = ["ro", "en", "de", "hu"].includes(storedLanguage)
+          ? storedLanguage
+          : "ro";
+
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.setAttribute(
+            "content",
+            resolved === "dark" ? "#000000" : "#82ff89"
+          );
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>
