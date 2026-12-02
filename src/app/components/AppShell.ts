@@ -6,6 +6,7 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import type * as Cause from "effect/Cause";
 
 import { AppRoute } from "@/app/routes.ts";
+import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import {
   RESOLVED_THEMES,
@@ -388,17 +389,19 @@ const AppShellBase = Html.component({
       ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
       ToggledSidebar: () =>
         isMobileViewport()
-          ? $.evolve({
+          ? ($.model.leftMobileOpen ? drawerClosed() : drawerOpened(),
+            $.evolve({
               leftMobileOpen: (open) => !open,
               rightMobileOpen: () => false,
-            })
+            }))
           : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
       ToggledRightRail: () =>
         isMobileViewport()
-          ? $.evolve({
+          ? ($.model.rightMobileOpen ? drawerClosed() : drawerOpened(),
+            $.evolve({
               rightMobileOpen: (open) => !open,
               leftMobileOpen: () => false,
-            })
+            }))
           : $.evolve({ rightCollapsed: (collapsed) => !collapsed }),
       RequestedLanguageSidebarLeft: ({ language }) =>
         language === $.model.language
@@ -495,6 +498,15 @@ const AppShellBase = Html.component({
           velocityOver(drag.samples, Date.now()) * (side === "left" ? 1 : -1);
         const projected = offset + travelVelocity * PROJECT_MS;
         const nextOpen = projected > width / 2;
+        const wasOpen =
+          side === "left" ? $.model.leftMobileOpen : $.model.rightMobileOpen;
+        if (nextOpen !== wasOpen) {
+          if (nextOpen) {
+            drawerOpened();
+          } else {
+            drawerClosed();
+          }
+        }
 
         return $.evolve({
           drag: () => null,

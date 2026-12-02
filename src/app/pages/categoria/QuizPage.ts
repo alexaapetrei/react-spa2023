@@ -11,6 +11,7 @@ import {
   QuestionLocation,
   isPastLastQuestion,
 } from "@/app/routes.ts";
+import { tick } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { buttonVariants } from "@/app/ui/button.ts";
@@ -179,12 +180,13 @@ const QuizPageBase = Html.component({
       ToggledAnswer: ({ key }) =>
         $.model.checked
           ? $.model
-          : $.evolve({
+          : (tick(),
+            $.evolve({
               selected: (keys) =>
                 keys.includes(key)
                   ? keys.filter((candidate) => candidate !== key)
                   : [...keys, key],
-            }),
+            })),
       RequestedVerify: () => {
         const question = selectedQuestionOf(
           $.props.location,

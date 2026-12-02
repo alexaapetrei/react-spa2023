@@ -4,7 +4,7 @@ import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { createStore } from "tinybase";
-import { beforeEach, describe } from "vite-plus/test";
+import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { AppRoute } from "@/app/routes.ts";
@@ -59,6 +59,11 @@ describe("App shell", () => {
   beforeEach(() => {
     localStorage.clear();
     defineMatchMedia(false);
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "vibrate");
+    vi.restoreAllMocks();
   });
 
   it.effect("switches the theme and the language from the left rail", () =>
@@ -198,6 +203,26 @@ describe("App shell", () => {
       yield* play.expect(inset).toHaveAttribute("inert", "");
 
       yield* play.expect(inset).toHaveAttribute("class", /translate-x-72/u);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("buzzes when the drawer opens", () =>
+    Effect.gen(function* buzzesOnOpen() {
+      defineMatchMedia(true);
+      const vibrate = vi.fn<(pattern: number | number[]) => boolean>(
+        () => true
+      );
+      Object.defineProperty(navigator, "vibrate", {
+        configurable: true,
+        writable: true,
+        value: vibrate,
+      });
+
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
+
+      assert.isTrue(vibrate.mock.calls.length > 0);
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
