@@ -139,7 +139,7 @@ export const AppSidebarRight = Html.component({
           "bg-sidebar text-sidebar-foreground fixed inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col overflow-hidden border-l transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh",
           collapsed ? "md:w-0 md:border-0" : "md:w-80",
           mobileOpen
-            ? "visible"
+            ? "visible max-md:z-40"
             : "pointer-events-none invisible md:pointer-events-auto md:visible"
         )
       )

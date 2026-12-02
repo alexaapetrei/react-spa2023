@@ -208,4 +208,7 @@ the quiz progress bar lives only in the right rail, as in React; there is no ins
 the React component that captured `beforeinstallprompt` was never rendered.
 
 Swipe gestures are back: a touch drag on the content moves the left or right rail with the finger and
-opens it past the midpoint, and dragging the other way closes it.
+opens it past the midpoint, and dragging the other way closes it. While a rail is open the content is
+`inert` and an overlay covers it, so a tap anywhere outside the rail closes the drawer instead of
+answering a question. The overlay and the inert attribute only exist below the md breakpoint, so a
+collapsed desktop rail stays interactive.

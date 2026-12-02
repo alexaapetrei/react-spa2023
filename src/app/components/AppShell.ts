@@ -24,6 +24,7 @@ import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import {
+  SWIPE_THRESHOLD,
   isClosingSwipe,
   isMobileViewport,
   openSideOf,
@@ -158,6 +159,7 @@ const AppShellBase = Html.component({
         y: Schema.Number,
         side: Schema.NullOr(Schema.Literals(["left", "right"])),
         closing: Schema.Boolean,
+        moved: Schema.Boolean,
       })
     ),
   }),
@@ -181,17 +183,19 @@ const AppShellBase = Html.component({
       ChangedTheme: ({ theme }) => $.evolve({ theme }),
       ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
       ToggledSidebar: () =>
-        $.evolve({
-          leftCollapsed: (collapsed) => !collapsed,
-          leftMobileOpen: (open) => !open,
-          rightMobileOpen: () => false,
-        }),
+        isMobileViewport()
+          ? $.evolve({
+              leftMobileOpen: (open) => !open,
+              rightMobileOpen: () => false,
+            })
+          : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
       ToggledRightRail: () =>
-        $.evolve({
-          rightCollapsed: (collapsed) => !collapsed,
-          rightMobileOpen: (open) => !open,
-          leftMobileOpen: () => false,
-        }),
+        isMobileViewport()
+          ? $.evolve({
+              rightMobileOpen: (open) => !open,
+              leftMobileOpen: () => false,
+            })
+          : $.evolve({ rightCollapsed: (collapsed) => !collapsed }),
       RequestedLanguageSidebarLeft: ({ language }) =>
         language === $.model.language
           ? $.model
@@ -200,16 +204,22 @@ const AppShellBase = Html.component({
         theme === $.model.theme ? $.model : $.run(ChangeTheme.make({ theme })),
       DismissedNavigationSidebarLeft: () => $.evolve({ leftMobileOpen: false }),
       RequestedToggleSidebarLeft: () =>
-        $.evolve({
-          leftCollapsed: (collapsed) => !collapsed,
-          leftMobileOpen: (open) => !open,
-        }),
+        isMobileViewport()
+          ? $.evolve({ leftMobileOpen: (open) => !open })
+          : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
       DismissedNavigationSidebarRight: () =>
         $.evolve({ rightMobileOpen: false }),
       PressedSwipe: ({ pointerId, x, y, pointerType }) =>
         pointerType === "touch" && isMobileViewport()
           ? $.evolve({
-              drag: () => ({ pointerId, x, y, side: null, closing: false }),
+              drag: () => ({
+                pointerId,
+                x,
+                y,
+                side: null,
+                closing: false,
+                moved: false,
+              }),
             })
           : $.model,
       MovedSwipe: ({ pointerId, x, y }) => {
@@ -224,12 +234,15 @@ const AppShellBase = Html.component({
           $.model.leftMobileOpen,
           $.model.rightMobileOpen
         );
+        const moved = drag.moved || Math.hypot(dx, dy) > SWIPE_THRESHOLD;
         const side = openSide ?? drag.side ?? swipeSideOf(dx, dy);
         if (
           side === undefined ||
           (side === "right" && questionOf($.props.route) === undefined)
         ) {
-          return $.model;
+          return drag.moved === moved
+            ? $.model
+            : $.evolve({ drag: () => ({ ...drag, moved }) });
         }
         if (openSide !== undefined && !isClosingSwipe(openSide, dx)) {
           return $.model;
@@ -360,6 +373,7 @@ const AppShellBase = Html.component({
           )
           .attr("data-slot", "sidebar-inset")
           .attr("data-glow-edge", glowEdge)
+          .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
             AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
           )
@@ -418,6 +432,28 @@ const AppShellBase = Html.component({
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
+        mobileOpen
+          ? h.div
+              .class("fixed inset-0 z-30 md:hidden")
+              .attr("data-slot", "sidebar-overlay")
+              .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
+                AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
+              )
+              .on("pointermove", ({ pointerId, x, y }) =>
+                AppShellMessage.MovedSwipe({ pointerId, x, y })
+              )
+              .on("pointerup", ({ pointerId, x, y }) =>
+                AppShellMessage.EndedSwipe({ pointerId, x, y })
+              )
+              .on("pointercancel", ({ pointerId }) =>
+                AppShellMessage.CancelledSwipe({ pointerId })
+              )
+              .on("click", () =>
+                mobileOpenLeft
+                  ? AppShellMessage.DismissedNavigationSidebarLeft()
+                  : AppShellMessage.DismissedNavigationSidebarRight()
+              )
+          : undefined,
         question === undefined
           ? undefined
           : AppSidebarRight(h, {
