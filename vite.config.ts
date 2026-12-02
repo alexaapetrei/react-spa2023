@@ -70,6 +70,7 @@ export default defineConfig(({ command, mode }) => ({
       ? [
           VitePWA({
             registerType: "autoUpdate",
+            injectRegister: null,
             includeAssets: [
               "favicon.ico",
               "apple-touch-icon.png",

@@ -11,40 +11,36 @@ import { LoadCategoria } from "./queries/LoadCategoria.ts";
 import { AppRoute } from "./routes.ts";
 import { boot } from "./services/boot.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
+import {
+  installPreloadErrorHandler,
+  startServiceWorker,
+} from "./services/service-worker.ts";
 import { ThemeService } from "./services/theme.ts";
 import { UserData } from "./services/user-data.ts";
 import { UserStore } from "./services/user-store.ts";
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => null);
-  });
-} else if ("serviceWorker" in navigator) {
-  void (async () => {
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    const developmentWorkerUrl = new URL("/sw.js", window.location.href).href;
-    const appRegistrations = registrations.filter((registration) =>
-      [registration.active, registration.waiting, registration.installing].some(
-        (worker) => worker?.scriptURL === developmentWorkerUrl
-      )
-    );
-    if (appRegistrations.length === 0) {
-      return;
-    }
+installPreloadErrorHandler({
+  location: window.location,
+  storage: sessionStorage,
+  target: window,
+});
 
-    await Promise.all(
-      appRegistrations.map((registration) => registration.unregister())
-    );
+if ("serviceWorker" in navigator) {
+  const environment = {
+    isProduction: import.meta.env.PROD,
+    location: window.location,
+    serviceWorker: navigator.serviceWorker,
+    storage: sessionStorage,
+  };
+  const start = (): void => {
+    void startServiceWorker(environment).catch(() => null);
+  };
 
-    const reloadKey = "dev-service-worker-removed";
-    if (
-      navigator.serviceWorker.controller?.scriptURL === developmentWorkerUrl &&
-      !sessionStorage.getItem(reloadKey)
-    ) {
-      sessionStorage.setItem(reloadKey, "true");
-      window.location.reload();
-    }
-  })();
+  if (environment.isProduction) {
+    window.addEventListener("load", start, { once: true });
+  } else {
+    start();
+  }
 }
 
 const container = document.querySelector("#root");
