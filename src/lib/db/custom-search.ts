@@ -1,14 +1,15 @@
+import type { Store } from "tinybase";
+
 import { normalizeSearchText } from "./corpus/search-text.ts";
 import { contentFromRow } from "./custom-question-codec.ts";
-import { userStore } from "./store.ts";
 import { isLanguage } from "./types.ts";
 import type { Language, SearchResult } from "./types.ts";
 
-const resolveSearchLanguage = (lang?: Language): Language => {
+const resolveSearchLanguage = (store: Store, lang?: Language): Language => {
   if (lang !== undefined) {
     return lang;
   }
-  const stored = userStore().getValue("lang");
+  const stored = store.getValue("lang");
   return isLanguage(stored) ? stored : "ro";
 };
 
@@ -36,6 +37,7 @@ const matchPosition = (
 
 export const searchCustom = (
   query: string,
+  store: Store,
   lang?: Language,
   limit = 50
 ): SearchResult[] => {
@@ -47,9 +49,8 @@ export const searchCustom = (
   if (cap <= 0) {
     return [];
   }
-  const activeLang = resolveSearchLanguage(lang);
+  const activeLang = resolveSearchLanguage(store, lang);
   const terms = normalizedQuery.split(" ");
-  const store = userStore();
   const ranked: SearchResult[] = [];
 
   for (const rowId of store.getRowIds("customContent")) {

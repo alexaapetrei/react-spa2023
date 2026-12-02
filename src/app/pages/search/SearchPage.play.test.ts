@@ -4,7 +4,7 @@ import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { AppRoute } from "@/app/routes.ts";
@@ -60,31 +60,37 @@ const hits: readonly SearchHit[] = [
 
 const stubSearch = (
   query: string,
-  language: Language
+  language: Language,
+  store: MergeableStore
 ): readonly SearchHit[] => {
   const needle = normalizeSearchText(query);
   const corpus = hits.filter((hit) =>
     normalizeSearchText(hit.text).includes(needle)
   );
-  const custom = searchCustom(query, language, 40).map((result, index) => ({
-    ...result,
-    number: 2 + index,
-  }));
+  const custom = searchCustom(query, store, language, 40).map(
+    (result, index) => ({
+      ...result,
+      number: 2 + index,
+    })
+  );
   return [...corpus, ...custom];
 };
 
-const searchLayer = (store: Store, history = Router.memoryHistory("/search")) =>
+const searchLayer = (
+  store: MergeableStore,
+  history = Router.memoryHistory("/search")
+) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
     Query.layer(),
     SearchQuestions.toLayer(({ language, query }) =>
-      Effect.sync(() => stubSearch(query, language))
+      Effect.sync(() => stubSearch(query, language, store))
     ),
     Router.memory({ routes: AppRoute, history })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const failingLayer = (store: Store) =>
+const failingLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),

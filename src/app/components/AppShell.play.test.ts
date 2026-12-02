@@ -3,7 +3,6 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { createStore } from "tinybase";
 import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -11,21 +10,26 @@ import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { ThemeService, createTheme } from "@/app/services/theme.ts";
 import { UserData } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { createUserStore } from "@/lib/db/store.ts";
 import type { Catego } from "@/lib/quiz-types";
 
 import { App } from "../App.ts";
 
 const emptyCategoria: Catego = {};
 
-const makeLayer = (url = "/") =>
-  Layer.mergeAll(
+const makeLayer = (url = "/") => {
+  const store = createUserStore();
+  return Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
-    UserData.layerFor(createStore()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(emptyCategoria)),
     Router.memory({ routes: AppRoute, url })
   ).pipe(Layer.provideMerge(TestHost.layer()));
+};
 
 const props = { route: AppRoute.Home() };
 

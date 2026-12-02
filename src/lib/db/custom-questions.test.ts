@@ -19,12 +19,14 @@ import {
 } from "./custom-questions.ts";
 import type { StoredCustomQuestion } from "./custom-questions.ts";
 import { customContentRowId } from "./keys.ts";
-import { hasMedia, mediaStore } from "./media.ts";
+import { createMediaStore, hasMedia } from "./media.ts";
 import { createStorePersistence } from "./persist.ts";
 import { recordAnswer } from "./progress.ts";
 import { createUserStore, userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft } from "./types.ts";
+
+const mediaStore = createMediaStore(userStore());
 
 const nodeBuffer = (await vi.importActual("node:buffer")) as {
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
@@ -555,7 +557,7 @@ describe("custom questions integration", () => {
     it("matches content rows in the active language only", async () => {
       const created = await seedTranslated();
 
-      expect(searchCustom("animale")).toStrictEqual([
+      expect(searchCustom("animale", userStore())).toStrictEqual([
         {
           id: created.id,
           categoria: "a",
@@ -565,8 +567,8 @@ describe("custom questions integration", () => {
           position: expect.any(Number),
         },
       ]);
-      expect(searchCustom("animale", "en")).toStrictEqual([]);
-      expect(searchCustom("animals", "en")).toStrictEqual([
+      expect(searchCustom("animale", userStore(), "en")).toStrictEqual([]);
+      expect(searchCustom("animals", userStore(), "en")).toStrictEqual([
         {
           id: created.id,
           categoria: "a",
@@ -582,19 +584,19 @@ describe("custom questions integration", () => {
       const created = await seedTranslated();
 
       expect(
-        searchCustom("intrebare").map((result) => result.id)
+        searchCustom("intrebare", userStore()).map((result) => result.id)
       ).toStrictEqual([created.id]);
       expect(
-        searchCustom("ÎNTREBARE").map((result) => result.id)
+        searchCustom("ÎNTREBARE", userStore()).map((result) => result.id)
       ).toStrictEqual([created.id]);
-      expect(searchCustom("raspuns").map((result) => result.id)).toStrictEqual([
-        created.id,
-      ]);
+      expect(
+        searchCustom("raspuns", userStore()).map((result) => result.id)
+      ).toStrictEqual([created.id]);
     });
 
     it("returns nothing for empty or whitespace-only queries", () => {
-      expect(searchCustom("")).toStrictEqual([]);
-      expect(searchCustom("   ")).toStrictEqual([]);
+      expect(searchCustom("", userStore())).toStrictEqual([]);
+      expect(searchCustom("   ", userStore())).toStrictEqual([]);
     });
 
     it("caps results at the limit", async () => {
@@ -608,10 +610,10 @@ describe("custom questions integration", () => {
         userStore()
       );
 
-      expect(searchCustom("animal", "ro")).toHaveLength(3);
-      expect(searchCustom("animal", "ro", 2)).toHaveLength(2);
-      expect(searchCustom("animal", "ro", 0)).toStrictEqual([]);
-      expect(searchCustom("animal", "ro", -5)).toStrictEqual([]);
+      expect(searchCustom("animal", userStore(), "ro")).toHaveLength(3);
+      expect(searchCustom("animal", userStore(), "ro", 2)).toHaveLength(2);
+      expect(searchCustom("animal", userStore(), "ro", 0)).toStrictEqual([]);
+      expect(searchCustom("animal", userStore(), "ro", -5)).toStrictEqual([]);
     });
 
     it("skips content rows whose question metadata is gone", async () => {
@@ -630,7 +632,7 @@ describe("custom questions integration", () => {
       });
 
       expect(
-        searchCustom("animal", "ro").map((result) => result.id)
+        searchCustom("animal", userStore(), "ro").map((result) => result.id)
       ).toStrictEqual([created.id]);
     });
   });

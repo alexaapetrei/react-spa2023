@@ -6,12 +6,15 @@ import { Effect, Layer } from "effect";
 import { describe } from "vite-plus/test";
 
 import { AppRoute } from "@/app/routes.ts";
+import { UserData } from "@/app/services/user-data.ts";
+import { createUserStore } from "@/lib/db/store.ts";
 
 import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 
-const layer = Router.memory({ routes: AppRoute, url: "/" }).pipe(
-  Layer.provideMerge(TestHost.layer())
-);
+const layer = Layer.mergeAll(
+  UserData.layerFor(createUserStore()),
+  Router.memory({ routes: AppRoute, url: "/" })
+).pipe(Layer.provideMerge(TestHost.layer()));
 
 const props = {
   language: "ro" as const,
@@ -67,10 +70,18 @@ describe(AppSidebarLeft, () => {
 
       yield* play.click(HtmlLocator.role("button", { name: "restartează" }));
       yield* play.expect(Locator.text("Resetați progresul?")).toExist();
-      yield* play.expect(HtmlLocator.role("dialog")).toExist();
+      yield* play.expect(HtmlLocator.role("alertdialog")).toExist();
+      yield* play
+        .expect(
+          Locator.inside(
+            HtmlLocator.role("alertdialog"),
+            Locator.text("Anulează", { exact: true })
+          )
+        )
+        .toHaveAttribute("autofocus", "");
 
       yield* play.click(Locator.text("Anulează"));
-      yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+      yield* play.expect(HtmlLocator.role("alertdialog")).toBeAbsent();
     }).pipe(Effect.scoped, Effect.provide(layer))
   );
 });

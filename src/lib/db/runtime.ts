@@ -1,89 +1,63 @@
+import { Context, Effect, Layer } from "effect";
+import type { Scope } from "effect";
+import type { MergeableStore } from "tinybase";
+
 import { startCrossTabSync } from "./cross-tab.ts";
-import type { CrossTabSync } from "./cross-tab.ts";
+import type { CrossTabSync, CrossTabSyncOptions } from "./cross-tab.ts";
 import { createStorePersistence } from "./persist.ts";
 import type { StorePersistence } from "./persist.ts";
 import { userStore } from "./store.ts";
 
 export const USER_DB_NAME = "urssur-user-v1";
 
-const userPersistence = createStorePersistence(userStore(), USER_DB_NAME);
-
-interface StoreRuntime {
-  readonly ready: Promise<void>;
-  readonly dispose: () => Promise<void>;
+export interface StoreRuntimeShape {
+  readonly store: MergeableStore;
+  readonly persistence: StorePersistence;
+  readonly crossTab: CrossTabSync;
 }
 
-const ignoreError = (): undefined => undefined;
+export interface StoreRuntimeOptions {
+  readonly store?: MergeableStore;
+  readonly dbName?: string;
+  readonly crossTab?: CrossTabSyncOptions;
+  readonly createPersistence?: (store: MergeableStore) => StorePersistence;
+}
 
-let current: StoreRuntime | undefined;
+const openRuntime = (
+  options: StoreRuntimeOptions
+): Effect.Effect<StoreRuntimeShape, never, Scope.Scope> =>
+  Effect.gen(function* openStoreRuntime() {
+    const store = options.store ?? userStore();
+    const createPersistence =
+      options.createPersistence ??
+      ((target: MergeableStore) =>
+        createStorePersistence(target, options.dbName ?? USER_DB_NAME));
+    const persistence = yield* Effect.acquireRelease(
+      Effect.sync(() => createPersistence(store)),
+      (open) => Effect.promise(() => open.destroy())
+    );
+    yield* Effect.promise(() => persistence.ready);
+    const crossTab = yield* Effect.acquireRelease(
+      Effect.sync(() => startCrossTabSync(persistence, options.crossTab)),
+      (sync) =>
+        Effect.sync(() => {
+          sync.stop();
+        })
+    );
+    return { store, persistence, crossTab };
+  });
 
-const startRuntime = (): StoreRuntime => {
-  const persistences: StorePersistence[] = [];
-  let crossTab: CrossTabSync | undefined;
-  let disposePromise: Promise<void> | undefined;
+export class StoreRuntime extends Context.Service<
+  StoreRuntime,
+  StoreRuntimeShape
+>()("StoreRuntime") {
+  static readonly layer = Layer.effect(StoreRuntime, openRuntime({}));
 
-  const ready = (async (): Promise<void> => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    persistences.push(userPersistence);
-    await Promise.all(persistences.map((persistence) => persistence.ready));
-    crossTab = startCrossTabSync(userPersistence);
-  })();
-  void ready.catch(ignoreError);
-
-  const runtime: StoreRuntime = {
-    ready,
-    dispose: async () => {
-      disposePromise ??= (async () => {
-        await ready.catch(ignoreError);
-        crossTab?.stop();
-        crossTab = undefined;
-        await Promise.all(
-          persistences.map((persistence) => persistence.destroy())
-        );
-        if (current === runtime) {
-          current = undefined;
-        }
-      })();
-      await disposePromise;
-    },
-  };
-
-  return runtime;
-};
-
-const runtime = (): StoreRuntime => (current ??= startRuntime());
-
-export const ready = (): Promise<void> => runtime().ready;
-
-export const dispose = async (): Promise<void> => {
-  const active = current;
-  if (active === undefined) {
-    return;
+  static layerFor(
+    options: StoreRuntimeOptions = {}
+  ): Layer.Layer<StoreRuntime> {
+    return Layer.effect(StoreRuntime, openRuntime(options));
   }
-  await active.dispose();
-  if (current === active) {
-    current = undefined;
-  }
-};
-
-export const subscribeReady = (listener: () => void): (() => void) => {
-  let active = true;
-  const notify = async (): Promise<void> => {
-    try {
-      await ready();
-    } catch {
-      return;
-    }
-    if (active) {
-      listener();
-    }
-  };
-  void notify();
-  return () => {
-    active = false;
-  };
-};
+}
 
 export { userStore } from "./store.ts";

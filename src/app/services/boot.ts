@@ -1,14 +1,18 @@
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
+import type { MergeableStore } from "tinybase";
 
 import { validateDraft } from "@/lib/db/custom-question-codec";
 import { addCustomQuestions } from "@/lib/db/custom-questions";
 import { migrateLegacy } from "@/lib/db/migrate-legacy";
-import { ready } from "@/lib/db/runtime";
+import { StoreRuntime } from "@/lib/db/runtime";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 
-const ignoreFailure = (): undefined => undefined;
+export class BootError extends Data.TaggedError("BootError")<{
+  readonly reason: unknown;
+}> {}
 
 const writeLegacyDrafts = async (
+  store: MergeableStore,
   drafts: readonly CustomQuestionDraft[]
 ): Promise<void> => {
   const valid = drafts.filter((draft) => {
@@ -20,13 +24,20 @@ const writeLegacyDrafts = async (
     }
   });
   if (valid.length > 0) {
-    await addCustomQuestions(valid);
+    await addCustomQuestions(valid, store);
   }
 };
 
-export const boot: Effect.Effect<void> = Effect.gen(function* bootSequence() {
-  yield* Effect.promise(() => ready().catch(ignoreFailure));
-  yield* Effect.promise(() =>
-    migrateLegacy(writeLegacyDrafts).catch(ignoreFailure)
-  );
-});
+const migrate = (store: MergeableStore): Effect.Effect<void, BootError> =>
+  Effect.tryPromise({
+    try: () =>
+      migrateLegacy((drafts) => writeLegacyDrafts(store, drafts), store),
+    catch: (reason) => new BootError({ reason }),
+  }).pipe(Effect.asVoid);
+
+export const boot: Effect.Effect<void, BootError, StoreRuntime> = Effect.gen(
+  function* bootSequence() {
+    const { store } = yield* StoreRuntime;
+    yield* migrate(store);
+  }
+);

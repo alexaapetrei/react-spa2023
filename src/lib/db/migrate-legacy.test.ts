@@ -336,7 +336,7 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
 
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
 
       const drafts = draftsOf(writer);
       const store = userStore();
@@ -421,7 +421,7 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
 
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
       const drafts = draftsOf(writer);
 
       expect({
@@ -458,7 +458,7 @@ describe("legacy migration", () => {
       const writer = vi.fn<
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
 
       expect(result).toStrictEqual({
         migrated: true,
@@ -484,7 +484,7 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
 
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
 
       expect(result).toStrictEqual({
         migrated: true,
@@ -520,7 +520,7 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
 
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
 
       expect(open).toHaveBeenCalledWith(LEGACY_DB_NAME);
       expect(result).toStrictEqual({
@@ -544,7 +544,7 @@ describe("legacy migration", () => {
       const writer = vi.fn<
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
-      await migrateLegacy(writer);
+      await migrateLegacy(writer, userStore());
 
       const store = userStore();
       const progressWrites = vi.fn<() => void>();
@@ -559,7 +559,7 @@ describe("legacy migration", () => {
       );
       const before = store.getContent();
 
-      const second = await migrateLegacy(writer);
+      const second = await migrateLegacy(writer, userStore());
 
       expect(second).toStrictEqual({
         migrated: false,
@@ -595,7 +595,7 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(async () => {});
 
-      const result = await migrateLegacy(writer);
+      const result = await migrateLegacy(writer, userStore());
 
       expect(result.answers).toBe(1);
       expect({ ...store.getRow("progress", "a-1") }).toStrictEqual(existing);
@@ -626,7 +626,8 @@ describe("legacy migration", () => {
       await migrateLegacy(
         vi.fn<(drafts: readonly CustomQuestionDraft[]) => Promise<void>>(
           async () => {}
-        )
+        ),
+        userStore()
       );
 
       const saved = (await readLegacyDatabase()) ?? [];
@@ -663,7 +664,9 @@ describe("legacy migration", () => {
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
       >(() => Promise.reject(new Error("writer failed")));
 
-      await expect(migrateLegacy(writer)).rejects.toThrow("writer failed");
+      await expect(migrateLegacy(writer, userStore())).rejects.toThrow(
+        "writer failed"
+      );
       expect(userStore().getValue("legacyMigrationVersion")).toBe(0);
     });
   });

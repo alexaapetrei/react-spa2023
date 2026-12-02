@@ -12,7 +12,6 @@ import {
 import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
-import { userStore } from "./store.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
 
@@ -63,11 +62,12 @@ const assertNoIdConflicts = (
 };
 
 const resolveMedia = async (
-  drafts: readonly CustomQuestionDraft[]
+  drafts: readonly CustomQuestionDraft[],
+  store: Store
 ): Promise<Map<Blob, MediaId>> => {
   const images = collectDraftImages(drafts);
   const entries = await Promise.all(
-    images.map(async (image) => [image, await putMedia(image)] as const)
+    images.map(async (image) => [image, await putMedia(image, store)] as const)
   );
   return new Map(entries);
 };
@@ -139,7 +139,7 @@ const cacheFor = (store: Store): QuestionCache => {
 };
 
 export const customQuestionsSnapshot = (
-  store: Store = userStore()
+  store: Store
 ): readonly StoredCustomQuestion[] => {
   const cache = cacheFor(store);
   cache.questions ??= deriveQuestions(store);
@@ -197,7 +197,7 @@ const moveProgress = (
 
 export const addCustomQuestion = async (
   draft: CustomQuestionDraft,
-  store: Store = userStore()
+  store: Store
 ): Promise<StoredCustomQuestion> => {
   const [question] = await addCustomQuestions([draft], store);
   return question;
@@ -205,13 +205,13 @@ export const addCustomQuestion = async (
 
 export const addCustomQuestions = async (
   drafts: readonly CustomQuestionDraft[],
-  store: Store = userStore()
+  store: Store
 ): Promise<StoredCustomQuestion[]> => {
   for (const draft of drafts) {
     validateDraft(draft);
   }
   assertNoIdConflicts(drafts, store);
-  const mediaIds = await resolveMedia(drafts);
+  const mediaIds = await resolveMedia(drafts, store);
   const now = Date.now();
   const questions = drafts.map((draft, index) => {
     const createdAt = explicitCreatedAt(draft.createdAt) ?? now;
@@ -237,7 +237,7 @@ export const addCustomQuestions = async (
 export const updateCustomQuestion = async (
   id: string,
   draft: CustomQuestionDraft,
-  store: Store = userStore()
+  store: Store
 ): Promise<StoredCustomQuestion | undefined> => {
   validateDraft(draft);
   const existing = customQuestionsSnapshot(store).find(
@@ -246,7 +246,7 @@ export const updateCustomQuestion = async (
   if (existing === undefined) {
     return undefined;
   }
-  const mediaIds = await resolveMedia([draft]);
+  const mediaIds = await resolveMedia([draft], store);
   const updatedAt = Date.now();
   const nextId =
     existing.categoria === draft.categoria
@@ -271,7 +271,7 @@ export const updateCustomQuestion = async (
 
 export const removeCustomQuestion = (
   id: string,
-  store: Store = userStore()
+  store: Store
 ): Promise<void> => {
   store.transaction(() => {
     deleteQuestion(store, id);

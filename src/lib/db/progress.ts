@@ -1,6 +1,5 @@
 import type { Row, Store } from "tinybase";
 
-import { userStore } from "./store.ts";
 import type { Verdict } from "./types.ts";
 
 export interface QuizProgress {
@@ -83,7 +82,7 @@ const cacheFor = (store: Store): ProgressCache => {
   return cache;
 };
 
-export const progressSnapshot = (store: Store = userStore()): QuizProgress => {
+export const progressSnapshot = (store: Store): QuizProgress => {
   const cache = cacheFor(store);
   cache.progress ??= deriveProgress(store);
   return cache.progress;
@@ -92,7 +91,7 @@ export const progressSnapshot = (store: Store = userStore()): QuizProgress => {
 export const recordAnswer = (
   id: string,
   correct: boolean,
-  store: Store = userStore()
+  store: Store
 ): void => {
   if (
     typeof id !== "string" ||
@@ -117,10 +116,7 @@ export const recordAnswer = (
   });
 };
 
-export const clearCategory = (
-  categoria: string,
-  store: Store = userStore()
-): void => {
+export const clearCategory = (categoria: string, store: Store): void => {
   const rowIds = Object.entries(store.getTable("progress"))
     .filter(
       ([rowId, row]) => categoryOf(questionIdOf(rowId, row)) === categoria
@@ -138,7 +134,7 @@ export const clearCategory = (
   });
 };
 
-export const clearAllProgress = (store: Store = userStore()): void => {
+export const clearAllProgress = (store: Store): void => {
   store.delTable("progress");
 };
 

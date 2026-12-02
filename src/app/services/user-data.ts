@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
 import type { Scope } from "effect";
 import type * as Cause from "effect/Cause";
-import type { Store } from "tinybase";
+import type { MergeableStore, Store } from "tinybase";
 
 import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
@@ -12,16 +12,18 @@ import {
   updateCustomQuestion,
 } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
-import { getMedia } from "@/lib/db/media";
+import { getMedia, putMedia } from "@/lib/db/media";
 import {
+  clearAllProgress,
   clearCategory,
   progressSnapshot,
   recordAnswer,
 } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
-import { userStore } from "@/lib/db/store";
 import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
+
+import { UserStore } from "./user-store.ts";
 
 export interface AnswerInput {
   readonly id: string;
@@ -32,8 +34,10 @@ export interface UserDataShape {
   readonly progress: Stream.Stream<QuizProgress>;
   readonly customQuestions: Stream.Stream<readonly StoredCustomQuestion[]>;
   readonly mediaUrl: (id: MediaId) => Stream.Stream<string | undefined>;
+  readonly uploadImage: (blob: Blob) => Effect.Effect<MediaId>;
   readonly recordAnswer: (input: AnswerInput) => Effect.Effect<void>;
   readonly resetProgress: (categoria: string) => Effect.Effect<void>;
+  readonly resetAllProgress: () => Effect.Effect<void>;
   readonly saveCustomQuestion: (
     draft: CustomQuestionDraft
   ) => Effect.Effect<StoredCustomQuestion>;
@@ -156,6 +160,7 @@ const createUserData = (store: Store): UserDataShape => {
     progress,
     customQuestions,
     mediaUrl: createMediaUrl,
+    uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
     recordAnswer: (input) =>
       Effect.sync(() => {
         recordAnswer(input.id, input.correct, store);
@@ -163,6 +168,10 @@ const createUserData = (store: Store): UserDataShape => {
     resetProgress: (categoria) =>
       Effect.sync(() => {
         clearCategory(categoria, store);
+      }),
+    resetAllProgress: () =>
+      Effect.sync(() => {
+        clearAllProgress(store);
       }),
     saveCustomQuestion: (draft) => saveQuestion(store, draft),
     deleteCustomQuestion: (id) =>
@@ -185,11 +194,15 @@ const createUserData = (store: Store): UserDataShape => {
 export class UserData extends Context.Service<UserData, UserDataShape>()(
   "UserData"
 ) {
-  static readonly layer = Layer.sync(UserData, () =>
-    createUserData(userStore())
+  static readonly layer = Layer.effect(
+    UserData,
+    Effect.gen(function* createUserDataService() {
+      const store = yield* UserStore;
+      return createUserData(store);
+    })
   );
 
-  static layerFor(store: Store): Layer.Layer<UserData> {
-    return Layer.succeed(UserData, createUserData(store));
+  static layerFor(store: MergeableStore): Layer.Layer<UserData> {
+    return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }
 }

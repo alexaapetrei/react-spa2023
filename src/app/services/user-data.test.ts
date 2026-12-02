@@ -1,22 +1,22 @@
 import "fake-indexeddb/auto";
 import { assert, it } from "@effect/vitest";
 import { Effect, Stream } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
 import { UserData } from "@/app/services/user-data";
 import type { UserDataShape } from "@/app/services/user-data";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
-import { mediaStore } from "@/lib/db/media";
+import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot, recordAnswer } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
-import { createUserStore } from "@/lib/db/store";
+import { createUserStore, userStore } from "@/lib/db/store";
 import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { parseQuestionSetZip } from "@/lib/db/zip";
 
 const withUserData = <A, E, R>(
-  store: Store,
+  store: MergeableStore,
   body: (service: UserDataShape) => Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, Exclude<R, UserData>> =>
   Effect.gen(function* loadsUserData() {
@@ -276,7 +276,9 @@ describe("UserData reads", () => {
             const blob = new Blob([Uint8Array.from([137, 80, 78, 71])], {
               type: "image/png",
             });
-            const id = yield* Effect.promise(() => mediaStore.put(blob));
+            const id = yield* Effect.promise(() =>
+              createMediaStore(store).put(blob)
+            );
 
             const urls = yield* service
               .mediaUrl(id)
@@ -358,6 +360,32 @@ describe("UserData writes", () => {
       })
     );
   });
+
+  it.effect(
+    "writes media rows into the injected store, not the global store",
+    () => {
+      const store = createUserStore();
+      const global = userStore();
+      const image = new Blob([Uint8Array.from([137, 80, 78, 71])], {
+        type: "image/png",
+      });
+
+      return withUserData(store, (service) =>
+        Effect.gen(function* savesImageWithQuestion() {
+          yield* service.saveCustomQuestion(
+            draft({ q: { text: { ro: "Cu imagine" }, image } })
+          );
+
+          const [question] = customQuestionsSnapshot(store);
+          const imageId = question?.content.ro?.q.imageId;
+
+          assert.isDefined(imageId);
+          assert.isTrue(store.hasRow("media", imageId!));
+          assert.isFalse(global.hasRow("media", imageId!));
+        })
+      );
+    }
+  );
 
   it.effect("imports a set and exports the same questions back", () => {
     const store = createUserStore();

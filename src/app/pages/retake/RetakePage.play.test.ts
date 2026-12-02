@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -17,7 +17,7 @@ import type { Category, Catego } from "@/lib/quiz-types";
 
 import { RetakePage } from "./RetakePage.ts";
 
-const retakeLayer = (store: Store, corpus: Catego) =>
+const retakeLayer = (store: MergeableStore, corpus: Catego) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
@@ -26,7 +26,7 @@ const retakeLayer = (store: Store, corpus: Catego) =>
     Router.memory({ routes: AppRoute, url: "/" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const pendingLayer = (store: Store) =>
+const pendingLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),

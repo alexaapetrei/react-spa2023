@@ -3,8 +3,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { createStore } from "tinybase";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -13,6 +12,7 @@ import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { addCustomQuestions } from "@/lib/db/custom-questions";
 import { recordAnswer } from "@/lib/db/progress";
+import { createUserStore } from "@/lib/db/store.ts";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import type { Category, Catego } from "@/lib/quiz-types";
 
@@ -35,7 +35,7 @@ const customDraft = (categoria: string, text: string): CustomQuestionDraft => ({
   },
 });
 
-const makeLayer = (store: Store, questions: Catego) =>
+const makeLayer = (store: MergeableStore, questions: Catego) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
@@ -44,7 +44,7 @@ const makeLayer = (store: Store, questions: Catego) =>
     Router.memory({ routes: AppRoute, url: "/sets" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const makeFailingLayer = (store: Store) =>
+const makeFailingLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
@@ -98,11 +98,14 @@ describe(SetsPage, () => {
           )
         )
         .toHaveText("C");
-    }).pipe(Effect.scoped, Effect.provide(makeLayer(createStore(), questions)));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeLayer(createUserStore(), questions))
+    );
   });
 
   it.effect("shows the answered counts and counts custom questions", () => {
-    const store = createStore();
+    const store = createUserStore();
     recordAnswer("a-1", true, store);
     recordAnswer("a-2", false, store);
 
@@ -153,7 +156,10 @@ describe(SetsPage, () => {
       yield* play
         .expect(Locator.inside(card, Locator.className("text-red-600")))
         .toHaveText("0");
-    }).pipe(Effect.scoped, Effect.provide(makeLayer(createStore(), questions)));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeLayer(createUserStore(), questions))
+    );
   });
 
   it.effect("renders the error state when the corpus query fails", () =>
@@ -164,6 +170,6 @@ describe(SetsPage, () => {
       yield* play
         .expect(Locator.text("Reîncearcă sau întoarce-te acasă."))
         .toExist();
-    }).pipe(Effect.scoped, Effect.provide(makeFailingLayer(createStore())))
+    }).pipe(Effect.scoped, Effect.provide(makeFailingLayer(createUserStore())))
   );
 });

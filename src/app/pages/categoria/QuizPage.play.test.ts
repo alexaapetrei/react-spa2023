@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -12,6 +12,7 @@ import type { QuestionLocation } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { ThemeService, createTheme } from "@/app/services/theme.ts";
 import { UserData } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
 import { addCustomQuestion } from "@/lib/db/custom-questions";
 import { progressSnapshot } from "@/lib/db/progress";
 import { createUserStore } from "@/lib/db/store";
@@ -21,17 +22,18 @@ import type { Category, Catego } from "@/lib/quiz-types";
 import { App } from "../../App.ts";
 import { QuizPage } from "./QuizPage.ts";
 
-const quizLayer = (store: Store, corpus: Catego, url = "/") =>
+const quizLayer = (store: MergeableStore, corpus: Catego, url = "/") =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Router.memory({ routes: AppRoute, url })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const mediaLayer = (store: Store, corpus: Catego, mediaUrl: string) =>
+const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
@@ -47,11 +49,12 @@ const mediaLayer = (store: Store, corpus: Catego, mediaUrl: string) =>
     Router.memory({ routes: AppRoute, url: "/" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const failingLayer = (store: Store, url = "/") =>
+const failingLayer = (store: MergeableStore, url = "/") =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() =>
       Effect.fail(new Error("The corpus query failed") as never)
@@ -59,18 +62,19 @@ const failingLayer = (store: Store, url = "/") =>
     Router.memory({ routes: AppRoute, url })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const pendingLayer = (store: Store) =>
+const pendingLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.never),
     Router.memory({ routes: AppRoute, url: "/" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const appLayer = (
-  store: Store,
+  store: MergeableStore,
   corpus: Catego,
   history: ReturnType<typeof Router.memoryHistory>
 ) =>
@@ -78,6 +82,7 @@ const appLayer = (
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Router.memory({ routes: AppRoute, history })

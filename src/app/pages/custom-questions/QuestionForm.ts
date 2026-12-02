@@ -34,7 +34,7 @@ import {
   draftFromStored,
   validateDraft,
 } from "@/lib/db/custom-question-codec";
-import { getMedia, putMedia } from "@/lib/db/media";
+import { getMedia } from "@/lib/db/media";
 import { LANGUAGES, isRecord } from "@/lib/db/types";
 import type {
   CustomQuestionContent,
@@ -43,39 +43,14 @@ import type {
   MediaId,
 } from "@/lib/db/types";
 
-const MAX_IMAGE_WIDTH = 1024;
-const MAX_UNOPTIMIZED_BYTES = 256_000;
+import type { QuestionFields } from "./messages.ts";
+import { ContentFields, QuestionFormMessage } from "./messages.ts";
+import { UploadQuestionImage } from "./upload-image.ts";
+
 const FIRST_CATEGORY = CATEGORY_IDS[0] ?? "a";
 const QUESTION_TABS_LABEL = "Question content language";
 const ANSWER_TABS_LABEL = "Answers content language";
 const CATEGORY_CONTROL_ID = "custom-question-category";
-
-const isMediaId = (value: unknown): value is MediaId =>
-  typeof value === "string" && value.length > 0;
-
-const MediaIdSchema = Schema.declare(isMediaId);
-
-const LocalizedText = Schema.Record(Schema.Literals(LANGUAGES), Schema.String);
-
-const ContentFields = Schema.Struct({
-  text: LocalizedText,
-  imageId: Schema.NullOr(MediaIdSchema),
-});
-
-interface ContentFields {
-  readonly text: Record<Language, string>;
-  readonly imageId: MediaId | null;
-}
-
-const QuestionFields = Schema.Struct({
-  editingId: Schema.NullOr(Schema.String),
-  categoria: Schema.String,
-  question: ContentFields,
-  answers: Schema.Array(ContentFields),
-  correct: Schema.Array(Schema.String),
-});
-
-type QuestionFields = typeof QuestionFields.Type;
 
 const isDraft = (value: unknown): value is CustomQuestionDraft =>
   isRecord(value) &&
@@ -101,33 +76,7 @@ const SaveQuestionArgs = Schema.Struct({
 
 type SaveQuestionArgs = typeof SaveQuestionArgs.Type;
 
-const QuestionFormMessage = UiSchema.TaggedEnum({
-  ChangedUiLanguage: { language: Schema.Literals(LANGUAGES) },
-  PickedContentLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedOpenCategory: {},
-  RequestedCloseCategory: {},
-  PickedCategory: { categoria: Schema.String },
-  UpdatedQuestionText: { value: Schema.String },
-  UpdatedAnswerText: { index: Schema.Number, value: Schema.String },
-  PressedAddAnswer: {},
-  PressedRemoveAnswer: { index: Schema.Number },
-  ToggledCorrectAnswer: { key: Schema.String },
-  ChoseImage: {
-    slot: Schema.String,
-    files: Schema.Array(Schema.instanceOf(File)),
-  },
-  RemovedImage: { slot: Schema.String },
-  SucceededUploadImage: { slot: Schema.String, imageId: MediaIdSchema },
-  FailedUploadImage: { slot: Schema.String },
-  LoadedSource: { fields: QuestionFields },
-  FailedLoadSource: { reason: Schema.String },
-  SubmittedForm: {},
-  SucceededSaveQuestion: { id: Schema.String },
-  FailedSaveQuestion: { reason: Schema.String },
-  PressedCancelEdit: {},
-});
-
-export { QuestionFormMessage };
+export { QuestionFormMessage } from "./messages.ts";
 
 const QuestionFormEvents = UiSchema.TaggedEnum({
   Saved: { id: Schema.String },
@@ -198,43 +147,6 @@ const validationIssue = (draft: CustomQuestionDraft): string | null => {
   }
 };
 
-const optimizeImage = async (file: File): Promise<Blob> => {
-  if (typeof createImageBitmap !== "function") {
-    return file;
-  }
-  if (file.type === "image/gif" || file.type === "image/svg+xml") {
-    return file;
-  }
-
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    return file;
-  }
-  try {
-    const scale = Math.min(1, MAX_IMAGE_WIDTH / bitmap.width);
-    if (scale === 1 && file.size <= MAX_UNOPTIMIZED_BYTES) {
-      return file;
-    }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) {
-      return file;
-    }
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const { promise, resolve } = Promise.withResolvers<Blob | null>();
-    canvas.toBlob(resolve, "image/webp", 0.82);
-    const optimized = await promise;
-    return optimized ?? file;
-  } finally {
-    bitmap.close();
-  }
-};
-
 const imageBlob = (imageId: MediaId | null): Effect.Effect<Blob | null> =>
   imageId === null
     ? Effect.succeed(null)
@@ -246,22 +158,22 @@ const imageBlob = (imageId: MediaId | null): Effect.Effect<Blob | null> =>
         }
       });
 
-const imageIdOf = (image: Blob | undefined): Effect.Effect<MediaId | null> =>
+const imageIdOf = (
+  image: Blob | undefined,
+  userData: UserDataShape
+): Effect.Effect<MediaId | null> =>
   image === undefined
     ? Effect.succeed(null)
-    : Effect.promise(async () => {
-        try {
-          return await putMedia(image);
-        } catch {
-          return null;
-        }
-      });
+    : Effect.exit(userData.uploadImage(image)).pipe(
+        Effect.map((exit) => (Exit.isSuccess(exit) ? exit.value : null))
+      );
 
 const contentFields = (
-  content: CustomQuestionContent
+  content: CustomQuestionContent,
+  userData: UserDataShape
 ): Effect.Effect<ContentFields> =>
   Effect.gen(function* contentWithImage() {
-    const imageId = yield* imageIdOf(content.image);
+    const imageId = yield* imageIdOf(content.image, userData);
     return { text: fullText(content.text), imageId };
   });
 
@@ -279,7 +191,8 @@ const draftContent = (
 
 const fieldsFromDraft = (
   draft: CustomQuestionDraft,
-  editingId: string | null
+  editingId: string | null,
+  userData: UserDataShape
 ): Effect.Effect<QuestionFields> =>
   Effect.gen(function* draftFields() {
     const entries = Object.entries(draft.ans).toSorted(([left], [right]) =>
@@ -290,9 +203,9 @@ const fieldsFromDraft = (
     );
     const answers: ContentFields[] = [];
     for (const [, answer] of entries) {
-      answers.push(yield* contentFields(answer));
+      answers.push(yield* contentFields(answer, userData));
     }
-    const question = yield* contentFields(draft.q);
+    const question = yield* contentFields(draft.q, userData);
     const padding =
       answers.length >= MIN_ANSWERS
         ? []
@@ -359,36 +272,22 @@ class SaveCustomQuestion extends Command.Service<SaveCustomQuestion>()(
   );
 }
 
-const UploadQuestionImage = Command.make(
-  "customQuestions/UploadQuestionImage",
-  {
-    args: { slot: Schema.String, file: Schema.instanceOf(File) },
-    mode: "switch",
-  },
-  ({ slot, file }: { readonly slot: string; readonly file: File }) =>
-    Effect.promise(async () => {
-      try {
-        const optimized = await optimizeImage(file);
-        const imageId = await putMedia(optimized);
-        return QuestionFormMessage.SucceededUploadImage({ slot, imageId });
-      } catch {
-        return QuestionFormMessage.FailedUploadImage({ slot });
-      }
-    })
-);
-
 const loadSource = (
   props: QuestionFormProps
 ): Effect.Effect<QuestionFields, string, UserData> =>
   Effect.gen(function* loadFields() {
+    const userData = yield* UserData;
     if (props.draft !== undefined) {
-      return yield* fieldsFromDraft(props.draft, props.draft.id ?? null);
+      return yield* fieldsFromDraft(
+        props.draft,
+        props.draft.id ?? null,
+        userData
+      );
     }
     const { questionId } = props;
     if (questionId === undefined) {
       return yield* Effect.fail("custom.errors.storage");
     }
-    const userData = yield* UserData;
     const snapshots = yield* userData.customQuestions.pipe(
       Stream.take(1),
       Stream.runCollect
@@ -409,7 +308,7 @@ const loadSource = (
     if (draft === null) {
       return yield* Effect.fail("custom.errors.storage");
     }
-    return yield* fieldsFromDraft(draft, stored.id);
+    return yield* fieldsFromDraft(draft, stored.id, userData);
   });
 
 const loadMessage = (
@@ -1039,4 +938,5 @@ const QuestionFormBase = Html.component({
 
 export const QuestionForm = Component.provide(QuestionFormBase, [
   SaveCustomQuestion.layer,
+  UploadQuestionImage.layer,
 ]);

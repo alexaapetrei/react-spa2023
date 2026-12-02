@@ -1,5 +1,6 @@
+import type { Store } from "tinybase";
+
 import { mediaIdFromHash } from "./keys.ts";
-import { userStore } from "./store.ts";
 import type { MediaId, MediaQuota, MediaRecord, MediaStore } from "./types.ts";
 
 export const MEDIA_DB_NAME = "urssur-media-v1";
@@ -200,8 +201,7 @@ const blobKeys = async (): Promise<IDBValidKey[]> => {
   return await promise;
 };
 
-const readRecord = (id: MediaId): MediaRecord | undefined => {
-  const store = userStore();
+const readRecord = (store: Store, id: MediaId): MediaRecord | undefined => {
   if (!store.hasRow(MEDIA_TABLE, id)) {
     return undefined;
   }
@@ -255,13 +255,17 @@ const requestPersistence = (): void => {
   void persist().catch(ignore);
 };
 
-const storeBlob = async (id: MediaId, blob: Blob): Promise<MediaId> => {
-  if (userStore().hasRow(MEDIA_TABLE, id) && (await hasBlob(id))) {
+const storeBlob = async (
+  store: Store,
+  id: MediaId,
+  blob: Blob
+): Promise<MediaId> => {
+  if (store.hasRow(MEDIA_TABLE, id) && (await hasBlob(id))) {
     return id;
   }
   const dimensions = await measure(blob);
   await writeBlob(id, blob);
-  userStore().setRow(MEDIA_TABLE, id, {
+  store.setRow(MEDIA_TABLE, id, {
     mime: blob.type || "application/octet-stream",
     bytes: blob.size,
     width: dimensions.width,
@@ -272,13 +276,13 @@ const storeBlob = async (id: MediaId, blob: Blob): Promise<MediaId> => {
   return id;
 };
 
-const put = async (blob: Blob): Promise<MediaId> => {
+const put = async (store: Store, blob: Blob): Promise<MediaId> => {
   const id = await hashBlob(blob);
   const pending = pendingPuts.get(id);
   if (pending !== undefined) {
     return pending;
   }
-  const task = storeBlob(id, blob).finally(() => {
+  const task = storeBlob(store, id, blob).finally(() => {
     pendingPuts.delete(id);
   });
   pendingPuts.set(id, task);
@@ -287,17 +291,22 @@ const put = async (blob: Blob): Promise<MediaId> => {
 
 const get = (id: MediaId): Promise<Blob | undefined> => readBlob(id);
 
-const getRecord = (id: MediaId): Promise<MediaRecord | undefined> =>
-  Promise.resolve(readRecord(id));
+const getRecord = (
+  store: Store,
+  id: MediaId
+): Promise<MediaRecord | undefined> => Promise.resolve(readRecord(store, id));
 
 const has = (id: MediaId): Promise<boolean> => hasBlob(id);
 
-const remove = async (id: MediaId): Promise<void> => {
+const remove = async (store: Store, id: MediaId): Promise<void> => {
   await removeBlob(id);
-  userStore().delRow(MEDIA_TABLE, id);
+  store.delRow(MEDIA_TABLE, id);
 };
 
-const sweep = async (referenced: Iterable<MediaId>): Promise<number> => {
+const sweep = async (
+  store: Store,
+  referenced: Iterable<MediaId>
+): Promise<number> => {
   try {
     const keep = new Set<string>();
     for (const id of referenced) {
@@ -309,7 +318,6 @@ const sweep = async (referenced: Iterable<MediaId>): Promise<number> => {
         candidates.add(key);
       }
     }
-    const store = userStore();
     for (const rowId of store.getRowIds(MEDIA_TABLE)) {
       if (!keep.has(rowId)) {
         candidates.add(rowId);
@@ -346,31 +354,35 @@ const sweep = async (referenced: Iterable<MediaId>): Promise<number> => {
   }
 };
 
-export const mediaStore: MediaStore = {
-  put,
+export const createMediaStore = (store: Store): MediaStore => ({
+  put: (blob) => put(store, blob),
   get,
-  getRecord,
+  getRecord: (id) => getRecord(store, id),
   has,
-  delete: remove,
-  sweep,
+  delete: (id) => remove(store, id),
+  sweep: (referenced) => sweep(store, referenced),
   quota,
   persist,
-};
+});
 
-export const putMedia = (blob: Blob): Promise<MediaId> => mediaStore.put(blob);
+export const putMedia = (blob: Blob, store: Store): Promise<MediaId> =>
+  put(store, blob);
 
-export const getMedia = (id: MediaId): Promise<Blob | undefined> =>
-  mediaStore.get(id);
+export const getMedia = (id: MediaId): Promise<Blob | undefined> => get(id);
 
-export const getMediaRecord = (id: MediaId): Promise<MediaRecord | undefined> =>
-  mediaStore.getRecord(id);
+export const getMediaRecord = (
+  id: MediaId,
+  store: Store
+): Promise<MediaRecord | undefined> => getRecord(store, id);
 
-export const hasMedia = (id: MediaId): Promise<boolean> => mediaStore.has(id);
+export const hasMedia = (id: MediaId): Promise<boolean> => has(id);
 
-export const deleteMedia = (id: MediaId): Promise<void> =>
-  mediaStore.delete(id);
+export const deleteMedia = (id: MediaId, store: Store): Promise<void> =>
+  remove(store, id);
 
-export const sweepMedia = (referenced: Iterable<MediaId>): Promise<number> =>
-  mediaStore.sweep(referenced);
+export const sweepMedia = (
+  referenced: Iterable<MediaId>,
+  store: Store
+): Promise<number> => sweep(store, referenced);
 
-export const mediaQuota = (): Promise<MediaQuota | null> => mediaStore.quota();
+export const mediaQuota = (): Promise<MediaQuota | null> => quota();

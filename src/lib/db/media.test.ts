@@ -8,9 +8,12 @@ import {
   vi,
 } from "vite-plus/test";
 
-import { MEDIA_DB_NAME, mediaStore } from "./media.ts";
-import { userStore } from "./store.ts";
+import { MEDIA_DB_NAME, createMediaStore } from "./media.ts";
+import { createUserStore } from "./store.ts";
 import type { MediaId } from "./types.ts";
+
+const store = createUserStore();
+const mediaStore = createMediaStore(store);
 
 const nodeBuffer = (await vi.importActual("node:buffer")) as {
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
@@ -42,7 +45,7 @@ const pngBlob = (value: string): Blob =>
 const sha256 = (value: string): string =>
   nodeCrypto.createHash("sha256").update(decode(value)).digest("hex");
 
-const mediaRows = (): string[] => userStore().getRowIds("media");
+const mediaRows = (): string[] => store.getRowIds("media");
 
 const asBytes = async (blob: Blob | undefined): Promise<number[]> => {
   if (blob === undefined) {
@@ -289,8 +292,9 @@ describe("media store", () => {
     const persist = vi.fn<() => Promise<boolean>>(() => Promise.resolve(true));
     setStorage({ persist });
 
-    await fresh.mediaStore.put(pngBlob(PNG_A));
-    await fresh.mediaStore.put(pngBlob(PNG_B));
+    const freshMedia = fresh.createMediaStore(store);
+    await freshMedia.put(pngBlob(PNG_A));
+    await freshMedia.put(pngBlob(PNG_B));
 
     expect(persist).toHaveBeenCalledOnce();
   });

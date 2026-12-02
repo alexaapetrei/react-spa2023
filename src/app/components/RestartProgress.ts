@@ -5,12 +5,12 @@ import { Effect, Schema } from "effect";
 
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
+import { UserData } from "@/app/services/user-data.ts";
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { clearAllProgress } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 
-import { Modal } from "./Modal.ts";
+import { ConfirmDialog } from "./ConfirmDialog.ts";
 
 const RestartProgressMessage = UiSchema.TaggedEnum({
   OpenedConfirm: {},
@@ -22,14 +22,22 @@ const RestartProgressEvents = UiSchema.TaggedEnum({
   Restarted: {},
 });
 
-const ClearProgress = Command.make("ClearProgress", {}, () =>
-  Effect.sync(() => clearAllProgress()).pipe(Effect.as(Component.noop))
-);
+class ClearProgress extends Command.Service<ClearProgress>()(
+  "ClearProgress",
+  {}
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildProgressClearer() {
+      const userData = yield* UserData;
+      return () => userData.resetAllProgress().pipe(Effect.as(Component.noop));
+    })
+  );
+}
 
 const goHome = () =>
   Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop);
 
-export const RestartProgress = Html.component({
+const RestartProgressBase = Html.component({
   name: "RestartProgress",
   props: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
@@ -69,24 +77,21 @@ export const RestartProgress = Html.component({
           }),
           labelNode.children(label)
         ),
-      Modal(h, {
+      ConfirmDialog(h, {
         key: "confirm",
-        props: { open: model.confirming },
-        onRequestClose: () => RestartProgressMessage.ClosedConfirm(),
+        open: model.confirming,
         title: translate(language, "common.resetConfirmTitle"),
         description: translate(language, "common.resetConfirmText"),
-        closeLabel: translate(language, "common.cancel"),
-        children: h.div.class("mt-4 flex justify-end gap-2").children(
-          Button(h, {
-            variant: "outline",
-            onPress: RestartProgressMessage.ClosedConfirm(),
-          }).children(translate(language, "common.cancel")),
-          Button(h, {
-            variant: "destructive",
-            onPress: RestartProgressMessage.ConfirmedRestart(),
-          }).children(label)
-        ),
+        cancelLabel: translate(language, "common.cancel"),
+        confirmLabel: label,
+        destructive: true,
+        onConfirm: RestartProgressMessage.ConfirmedRestart(),
+        onClose: RestartProgressMessage.ClosedConfirm(),
       })
     );
   },
 });
+
+export const RestartProgress = Component.provide(RestartProgressBase, [
+  ClearProgress.layer,
+]);

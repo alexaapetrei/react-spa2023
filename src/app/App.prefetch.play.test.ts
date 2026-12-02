@@ -4,7 +4,6 @@ import { HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { createStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -12,6 +11,8 @@ import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { ThemeService, createTheme } from "@/app/services/theme.ts";
 import { UserData } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { createUserStore } from "@/lib/db/store.ts";
 import type { Catego } from "@/lib/quiz-types";
 
 import { App } from "./App.ts";
@@ -20,15 +21,18 @@ const categoryHref = AppRoute.Categoria.href({
   params: { categoria: "a", nr: "0" },
 });
 
-const layer = (fetchCategoria: () => Effect.Effect<Catego, string>) =>
-  Layer.mergeAll(
+const layer = (fetchCategoria: () => Effect.Effect<Catego, string>) => {
+  const store = createUserStore();
+  return Layer.mergeAll(
     I18n.layerFor(createI18n()),
     ThemeService.layerFor(createTheme()),
-    UserData.layerFor(createStore()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(fetchCategoria),
     Router.memory({ routes: AppRoute, url: "/" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
+};
 
 const corpus: Catego = {
   a: [

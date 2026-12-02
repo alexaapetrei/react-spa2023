@@ -1,6 +1,8 @@
 import { Query } from "@effect/ui";
 import { Duration, Effect, Schema } from "effect";
+import type { Store } from "tinybase";
 
+import { UserStore } from "@/app/services/user-store.ts";
 import { indexInCategory, loadCorpus } from "@/lib/db/corpus/corpus";
 import type { Corpus } from "@/lib/db/corpus/corpus";
 import { searchCorpus } from "@/lib/db/corpus/search";
@@ -38,6 +40,7 @@ const customNumberOf = (
 export const searchAll = async (
   query: string,
   language: Language,
+  store: Store,
   limit = SEARCH_RESULT_LIMIT
 ): Promise<readonly SearchHit[]> => {
   const cap = Number.isFinite(limit) ? Math.floor(limit) : 0;
@@ -46,7 +49,7 @@ export const searchAll = async (
   }
   const corpus = await loadCorpus(language);
   const found = searchCorpus(corpus, query, language, cap);
-  const custom = searchCustom(query, language, cap);
+  const custom = searchCustom(query, store, language, cap);
 
   const seen = new Set<string>();
   const merged: SearchHit[] = [];
@@ -99,10 +102,13 @@ export class SearchQuestions extends Query.Service<SearchQuestions>()(
       readonly query: string;
       readonly language: Language;
     }) =>
-      Effect.tryPromise({
-        try: () => searchAll(query, language),
-        catch: (cause) =>
-          cause instanceof Error ? cause.message : String(cause),
+      Effect.gen(function* search() {
+        const store = yield* UserStore;
+        return yield* Effect.tryPromise({
+          try: () => searchAll(query, language, store),
+          catch: (cause) =>
+            cause instanceof Error ? cause.message : String(cause),
+        });
       })
   );
 }

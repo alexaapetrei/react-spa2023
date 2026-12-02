@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlPlay, TestFiles } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe, vi } from "vite-plus/test";
 
 import { I18n, createI18n, translate } from "@/app/services/i18n.ts";
@@ -67,7 +67,7 @@ const labels = () => ({
   imported: (count: number) => translate("ro", "custom.imported", { count }),
 });
 
-const layerFor = (store: Store) =>
+const layerFor = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),

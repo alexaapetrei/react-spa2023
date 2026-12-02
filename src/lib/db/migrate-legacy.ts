@@ -1,5 +1,6 @@
+import type { Store } from "tinybase";
+
 import { categoryOf } from "./progress.ts";
-import { userStore } from "./store.ts";
 import { LANGUAGES, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
@@ -305,9 +306,9 @@ export const readLegacySnapshot = async (): Promise<LegacySnapshot> => {
 };
 
 export const migrateLegacy = async (
-  writer: (drafts: readonly CustomQuestionDraft[]) => Promise<void>
+  writer: (drafts: readonly CustomQuestionDraft[]) => Promise<void>,
+  store: Store
 ): Promise<{ migrated: boolean; questions: number; answers: number }> => {
-  const store = userStore();
   const version = store.getValue("legacyMigrationVersion");
   if (typeof version === "number" && version >= LEGACY_MIGRATION_VERSION) {
     return { migrated: false, questions: 0, answers: 0 };

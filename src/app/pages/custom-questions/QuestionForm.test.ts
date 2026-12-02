@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, Story, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { I18n, createI18n } from "@/app/services/i18n.ts";
@@ -13,7 +13,7 @@ import { createUserStore } from "@/lib/db/store";
 
 import { QuestionForm, QuestionFormMessage } from "./QuestionForm.ts";
 
-const formLayer = (store: Store) =>
+const formLayer = (store: MergeableStore) =>
   Layer.mergeAll(I18n.layerFor(createI18n()), UserData.layerFor(store)).pipe(
     Layer.provideMerge(TestHost.layer())
   );
@@ -22,8 +22,10 @@ const failingUserData: UserDataShape = {
   progress: Stream.empty,
   customQuestions: Stream.empty,
   mediaUrl: () => Stream.empty,
+  uploadImage: () => Effect.die(new Error("Quota exceeded.")),
   recordAnswer: () => Effect.void,
   resetProgress: () => Effect.void,
+  resetAllProgress: () => Effect.void,
   saveCustomQuestion: () => Effect.die(new Error("Quota exceeded.")),
   deleteCustomQuestion: () => Effect.void,
   importSet: () => Effect.succeed(0),
