@@ -75,7 +75,6 @@ const layer = Layer.mergeAll(
 
 describe("language to LoadCategoria args", () => {
   beforeEach(() => {
-    localStorage.clear();
     mounts = 0;
   });
 
@@ -96,6 +95,7 @@ describe("language to LoadCategoria args", () => {
         .expect(Locator.text(`${ro.nav.settings} ${roCount}`))
         .toExist();
 
+      yield* Effect.promise(() => loadCategoria("en"));
       yield* i18n.change("en");
       yield* TestHost.settle;
 

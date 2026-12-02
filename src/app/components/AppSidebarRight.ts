@@ -81,6 +81,7 @@ export const AppSidebarRight = Html.component({
   queries: {
     categoria: {
       query: LoadCategoria,
+      restore: false,
       args: ({ props }) => ({ language: props.language }),
     },
   },

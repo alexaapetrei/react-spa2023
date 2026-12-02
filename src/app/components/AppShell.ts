@@ -27,13 +27,13 @@ import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import {
   PARALLAX,
-  PROJECT_MS,
   SWIPE_THRESHOLD,
   isClosingSwipe,
   isMobileViewport,
   openSideOf,
   mobilePanelWidth,
   rubberBand,
+  swipeCommit,
   swipeSideOf,
   swipeTravel,
   velocityOver,
@@ -127,6 +127,8 @@ const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
 interface SwipeState {
   readonly side: "left" | "right";
   readonly progress: number;
+  readonly settling: boolean;
+  readonly settleMs: number;
 }
 
 const settleDuration = (velocity: number): number =>
@@ -300,7 +302,9 @@ const ShellHeader = (
 const MobileOverlay = (
   h: Html.H<ShellMessage>,
   leftOpen: boolean,
-  progress: number
+  progress: number,
+  settling: boolean,
+  settleMs: number
 ) =>
   h.div
     .class(
@@ -312,7 +316,12 @@ const MobileOverlay = (
         progress >= 1 ? "pointer-events-auto" : "pointer-events-none"
       )
     )
-    .style({ opacity: String(progress) })
+    .style({
+      opacity: String(progress),
+      transition: settling
+        ? `opacity ${settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
+        : "none",
+    })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
       AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
@@ -331,6 +340,24 @@ const MobileOverlay = (
         ? AppShellMessage.DismissedNavigationSidebarLeft()
         : AppShellMessage.DismissedNavigationSidebarRight()
     );
+
+const drawerOverlayOf = (
+  h: Html.H<ShellMessage>,
+  swipe: SwipeState | null,
+  mobileOpenLeft: boolean,
+  mobileOpenRight: boolean
+) => {
+  const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
+  if (progress > 0 || swipe !== null) {
+    return MobileOverlay(
+      h,
+      mobileOpenLeft || swipe?.side === "left",
+      progress,
+      swipe?.settling === true,
+      swipe?.settleMs ?? 0
+    );
+  }
+};
 
 const AppShellBase = Html.component({
   name: "AppShell",
@@ -370,6 +397,13 @@ const AppShellBase = Html.component({
   }),
   message: AppShellMessage,
   slots: ["content"],
+  restore: (model) => ({
+    ...model,
+    drag: null,
+    swipe: null,
+    leftMobileOpen: false,
+    rightMobileOpen: false,
+  }),
 }).make({
   init: () => ({
     language: currentLanguage(),
@@ -496,8 +530,7 @@ const AppShellBase = Html.component({
         const offset = $.model.swipe?.progress ?? 0;
         const travelVelocity =
           velocityOver(drag.samples, Date.now()) * (side === "left" ? 1 : -1);
-        const projected = offset + travelVelocity * PROJECT_MS;
-        const nextOpen = projected > width / 2;
+        const nextOpen = swipeCommit(offset, travelVelocity, width);
         const wasOpen =
           side === "left" ? $.model.leftMobileOpen : $.model.rightMobileOpen;
         if (nextOpen !== wasOpen) {
@@ -552,7 +585,10 @@ const AppShellBase = Html.component({
       },
       SettledSwipe: () => {
         const { swipe } = $.model;
-        if (swipe?.settling !== true || Date.now() - swipe.settledAt < 180) {
+        if (
+          swipe?.settling !== true ||
+          Date.now() - swipe.settledAt < swipe.settleMs
+        ) {
           return $.model;
         }
         return $.evolve({ swipe: () => null });
@@ -603,7 +639,6 @@ const AppShellBase = Html.component({
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
-    const drawerProgress = drawerProgressOf(swipe, mobileOpen);
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
     const panelOffset = (side: "left" | "right"): number | null =>
       swipePanelOffset(swipe, side);
@@ -695,9 +730,7 @@ const AppShellBase = Html.component({
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
-        drawerProgress > 0
-          ? MobileOverlay(h, mobileOpenLeft, drawerProgress)
-          : undefined,
+        drawerOverlayOf(h, swipe, mobileOpenLeft, mobileOpenRight),
         question === undefined
           ? undefined
           : AppSidebarRight(h, {

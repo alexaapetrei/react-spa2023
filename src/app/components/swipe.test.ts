@@ -2,10 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   isClosingSwipe,
-  swipeCommits,
-  swipeProgress,
+  rubberBand,
+  swipeCommit,
   swipeSideOf,
   swipeTravel,
+  velocityOver,
 } from "./swipe.ts";
 
 const PANEL = 288;
@@ -49,25 +50,74 @@ describe(swipeTravel, () => {
   });
 });
 
-describe(swipeProgress, () => {
-  it("opens from zero up to the panel width", () => {
-    expect(swipeProgress(0, false, PANEL)).toBe(0);
-    expect(swipeProgress(144, false, PANEL)).toBe(144);
-    expect(swipeProgress(400, false, PANEL)).toBe(PANEL);
-    expect(swipeProgress(-40, false, PANEL)).toBe(0);
+describe(swipeCommit, () => {
+  it("stays open only past the midpoint", () => {
+    expect(swipeCommit(143, 0, PANEL)).toBeFalsy();
+    expect(swipeCommit(144, 0, PANEL)).toBeFalsy();
+    expect(swipeCommit(145, 0, PANEL)).toBeTruthy();
+    expect(swipeCommit(PANEL, 0, PANEL)).toBeTruthy();
   });
 
-  it("shrinks from the panel width while closing", () => {
-    expect(swipeProgress(0, true, PANEL)).toBe(PANEL);
-    expect(swipeProgress(144, true, PANEL)).toBe(144);
-    expect(swipeProgress(400, true, PANEL)).toBe(0);
+  it("lets a flick carry a short drag past the midpoint", () => {
+    expect(swipeCommit(100, 0.5, PANEL)).toBeTruthy();
+  });
+
+  it("lets a flick the other way close a drag past the midpoint", () => {
+    expect(swipeCommit(200, -0.5, PANEL)).toBeFalsy();
   });
 });
 
-describe(swipeCommits, () => {
-  it("commits past the midpoint", () => {
-    expect(swipeCommits(143, PANEL)).toBeFalsy();
-    expect(swipeCommits(145, PANEL)).toBeTruthy();
-    expect(swipeCommits(288, PANEL)).toBeTruthy();
+describe(rubberBand, () => {
+  it("leaves travel inside the panel untouched", () => {
+    expect(rubberBand(0, PANEL)).toBe(0);
+    expect(rubberBand(144, PANEL)).toBe(144);
+    expect(rubberBand(PANEL, PANEL)).toBe(PANEL);
+  });
+
+  it("damps travel past either edge", () => {
+    expect(rubberBand(-40, PANEL)).toBe(-10);
+    expect(rubberBand(328, PANEL)).toBe(298);
+  });
+});
+
+describe(velocityOver, () => {
+  it("returns zero for an empty window", () => {
+    expect(velocityOver([], 1000)).toBe(0);
+  });
+
+  it("ignores samples older than the window", () => {
+    expect(velocityOver([{ t: 800, x: 0 }], 1000)).toBe(0);
+  });
+
+  it("ignores a stale last sample", () => {
+    const samples = [
+      { t: 920, x: 0 },
+      { t: 940, x: 20 },
+    ];
+    expect(velocityOver(samples, 1000)).toBe(0);
+  });
+
+  it("ignores a short span", () => {
+    const samples = [
+      { t: 990, x: 0 },
+      { t: 998, x: 20 },
+    ];
+    expect(velocityOver(samples, 1000)).toBe(0);
+  });
+
+  it("divides the distance by the span", () => {
+    const samples = [
+      { t: 960, x: 0 },
+      { t: 1000, x: 40 },
+    ];
+    expect(velocityOver(samples, 1000)).toBe(1);
+  });
+
+  it("keeps the sign of a drag back", () => {
+    const samples = [
+      { t: 960, x: 40 },
+      { t: 1000, x: 0 },
+    ];
+    expect(velocityOver(samples, 1000)).toBe(-1);
   });
 });

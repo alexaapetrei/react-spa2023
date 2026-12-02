@@ -159,6 +159,7 @@ const QuizPageBase = Html.component({
   queries: {
     categoria: {
       query: LoadCategoria,
+      restore: false,
       args: ({ model, props }) =>
         props.location._tag === "Question"
           ? { language: model.language }

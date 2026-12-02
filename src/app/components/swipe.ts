@@ -29,18 +29,6 @@ export const swipeTravel = (
   return closing ? -base : base;
 };
 
-export const swipeProgress = (
-  travel: number,
-  closing: boolean,
-  panelWidth: number
-): number =>
-  closing
-    ? Math.max(0, Math.min(panelWidth - travel, panelWidth))
-    : Math.max(0, Math.min(travel, panelWidth));
-
-export const swipeCommits = (travel: number, panelWidth: number): boolean =>
-  travel > panelWidth / 2;
-
 export const isMobileViewport = (): boolean => {
   if (typeof window === "undefined") {
     return false;
@@ -75,6 +63,12 @@ export const openSideOf = (
 export const RUBBER = 0.25;
 
 export const PROJECT_MS = 150;
+
+export const swipeCommit = (
+  offset: number,
+  velocity: number,
+  panelWidth: number
+): boolean => offset + velocity * PROJECT_MS > panelWidth / 2;
 
 export const VELOCITY_WINDOW_MS = 100;
 

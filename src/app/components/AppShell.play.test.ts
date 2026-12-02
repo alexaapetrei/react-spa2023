@@ -165,6 +165,21 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("dims the page while the drag is still in progress", () =>
+    Effect.gen(function* dimsDuringDrag() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(140, 204));
+
+      yield* play
+        .expect(Locator.attr("data-slot", "sidebar-overlay"))
+        .toHaveStyle({ opacity: /^0\.\d+$/u });
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
   it.effect("inerts the content and closes on a tap once open", () =>
     Effect.gen(function* inertsAndDismisses() {
       defineMatchMedia(true);
