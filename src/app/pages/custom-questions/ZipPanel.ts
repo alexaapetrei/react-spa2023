@@ -4,6 +4,10 @@ import { Download, FolderUp } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Exit, Schema, Stream } from "effect";
 
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
@@ -18,7 +22,6 @@ const ANSWER_KEY = /^[a-t]$/u;
 
 export const ZipPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  ChangedQuestionCount: { count: Schema.Number },
   ClickedExport: {},
   ChoseQuestionSet: { files: Schema.Array(Schema.instanceOf(File)) },
   ExportedQuestionSet: {},
@@ -45,7 +48,6 @@ const draftsFromArchive = (
 
 const ZipPanelModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
-  exportableCount: Schema.Number,
   status: Schema.Literals(["Idle", "Imported", "Failed"]),
   importedCount: Schema.Number,
 });
@@ -105,19 +107,23 @@ const ZipPanelBase = Html.component({
   name: "ZipPanel",
   model: ZipPanelModel,
   message: ZipPanelMessage,
+  queries: {
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: () => ({
     language: currentLanguage(),
-    exportableCount: 0,
     status: "Idle",
     importedCount: 0,
   }),
   update: ($, message) =>
     ZipPanelMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      ChangedQuestionCount: ({ count }) => $.evolve({ exportableCount: count }),
       ClickedExport: () =>
-        $.model.exportableCount === 0
+        customQuestionsOf($.queries.customQuestions).length === 0
           ? $.model
           : $.run(TransferQuestionSet.make({ kind: "Export" })),
       ChoseQuestionSet: ({ files: [file] }) =>
@@ -140,18 +146,10 @@ const ZipPanelBase = Html.component({
         Stream.map((language) => ZipPanelMessage.ChangedLanguage({ language }))
       )
     ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          ZipPanelMessage.ChangedQuestionCount({ count: questions.length })
-        )
-      )
-    ),
   ],
-  view: (h, model) =>
-    h.div.class("flex w-full flex-col gap-2 sm:w-auto").children(
+  view: (h, model) => {
+    const exportableCount = customQuestionsOf(h.queries.customQuestions).length;
+    return h.div.class("flex w-full flex-col gap-2 sm:w-auto").children(
       h.div.class("flex w-full items-center gap-2").children(
         h.label
           .class(
@@ -176,7 +174,7 @@ const ZipPanelBase = Html.component({
         Button(h, {
           variant: "outline",
           class: "min-w-0 flex-1 sm:flex-none",
-          props: { disabled: model.exportableCount === 0 },
+          props: { disabled: exportableCount === 0 },
           onPress: ZipPanelMessage.ClickedExport(),
         }).children(
           Icon(h, { icon: Download }),
@@ -204,7 +202,8 @@ const ZipPanelBase = Html.component({
             .attr("role", "alert")
             .children(translate(model.language, "custom.importError"))
         : null
-    ),
+    );
+  },
 });
 
 export const ZipPanel = Component.provide(ZipPanelBase, [

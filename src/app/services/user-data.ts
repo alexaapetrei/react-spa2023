@@ -1,8 +1,8 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
-import type { Scope } from "effect";
-import type * as Cause from "effect/Cause";
 import type { MergeableStore, Store } from "tinybase";
 
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { Progress } from "@/app/queries/Progress.ts";
 import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
@@ -16,10 +16,8 @@ import { getMedia, putMedia } from "@/lib/db/media";
 import {
   clearAllProgress,
   clearCategory,
-  progressSnapshot,
   recordAnswer,
 } from "@/lib/db/progress";
-import type { QuizProgress } from "@/lib/db/progress";
 import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
 
@@ -31,8 +29,6 @@ export interface AnswerInput {
 }
 
 export interface UserDataShape {
-  readonly progress: Stream.Stream<QuizProgress>;
-  readonly customQuestions: Stream.Stream<readonly StoredCustomQuestion[]>;
   readonly mediaUrl: (id: MediaId) => Stream.Stream<string | undefined>;
   readonly uploadImage: (blob: Blob) => Effect.Effect<MediaId>;
   readonly recordAnswer: (input: AnswerInput) => Effect.Effect<void>;
@@ -47,64 +43,6 @@ export interface UserDataShape {
   ) => Effect.Effect<number>;
   readonly exportSet: () => Effect.Effect<Blob>;
 }
-
-const storeStream = <A>(
-  store: Store,
-  tableIds: readonly string[],
-  snapshot: () => A
-): Stream.Stream<A> => {
-  let latest: { readonly value: A } | undefined;
-  let listenerIds: readonly string[] = [];
-  const queues = new Set<Queue.Queue<A, Cause.Done>>();
-
-  const publish = (): void => {
-    const value = snapshot();
-    if (latest !== undefined && latest.value === value) {
-      return;
-    }
-    latest = { value };
-    for (const queue of queues) {
-      Queue.offerUnsafe(queue, value);
-    }
-  };
-
-  const detach = (): void => {
-    for (const listenerId of listenerIds) {
-      store.delListener(listenerId);
-    }
-    listenerIds = [];
-    latest = undefined;
-  };
-
-  const connect = (
-    queue: Queue.Queue<A, Cause.Done>
-  ): Effect.Effect<unknown, never, Scope.Scope> =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        if (queues.size === 0) {
-          snapshot();
-          listenerIds = tableIds.map((tableId) =>
-            store.addTableListener(tableId, publish)
-          );
-        }
-        queues.add(queue);
-        if (latest === undefined) {
-          publish();
-        } else {
-          Queue.offerUnsafe(queue, latest.value);
-        }
-      }),
-      () =>
-        Effect.sync(() => {
-          queues.delete(queue);
-          if (queues.size === 0) {
-            detach();
-          }
-        })
-    );
-
-  return Stream.callback(connect);
-};
 
 const createMediaUrl = (id: MediaId): Stream.Stream<string | undefined> =>
   Stream.callback<string | undefined>((queue) =>
@@ -146,63 +84,56 @@ const saveQuestion = (
     return updated;
   });
 
-const createUserData = (store: Store): UserDataShape => {
-  const progress = storeStream(store, ["progress"], () =>
-    progressSnapshot(store)
-  );
-  const customQuestions = storeStream(
-    store,
-    ["customQuestions", "customContent"],
-    () => customQuestionsSnapshot(store)
-  );
-
-  return {
-    progress,
-    customQuestions,
-    mediaUrl: createMediaUrl,
-    uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
-    recordAnswer: (input) =>
-      Effect.sync(() => {
-        recordAnswer(input.id, input.correct, store);
-      }),
-    resetProgress: (categoria) =>
-      Effect.sync(() => {
-        clearCategory(categoria, store);
-      }),
-    resetAllProgress: () =>
-      Effect.sync(() => {
-        clearAllProgress(store);
-      }),
-    saveCustomQuestion: (draft) => saveQuestion(store, draft),
-    deleteCustomQuestion: (id) =>
-      Effect.promise(() => removeCustomQuestion(id, store)),
-    importSet: (drafts) =>
-      Effect.promise(async () => {
-        const added = await addCustomQuestions(drafts, store);
-        return added.length;
-      }),
-    exportSet: () =>
-      Effect.promise(async () => {
-        const drafts = await Promise.all(
-          customQuestionsSnapshot(store).map(draftFromStored)
-        );
-        return await buildQuestionSetZip(drafts);
-      }),
-  };
-};
+const createUserData = (store: Store): UserDataShape => ({
+  mediaUrl: createMediaUrl,
+  uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
+  recordAnswer: (input) =>
+    Effect.sync(() => {
+      recordAnswer(input.id, input.correct, store);
+    }),
+  resetProgress: (categoria) =>
+    Effect.sync(() => {
+      clearCategory(categoria, store);
+    }),
+  resetAllProgress: () =>
+    Effect.sync(() => {
+      clearAllProgress(store);
+    }),
+  saveCustomQuestion: (draft) => saveQuestion(store, draft),
+  deleteCustomQuestion: (id) =>
+    Effect.promise(() => removeCustomQuestion(id, store)),
+  importSet: (drafts) =>
+    Effect.promise(async () => {
+      const added = await addCustomQuestions(drafts, store);
+      return added.length;
+    }),
+  exportSet: () =>
+    Effect.promise(async () => {
+      const drafts = await Promise.all(
+        customQuestionsSnapshot(store).map(draftFromStored)
+      );
+      return await buildQuestionSetZip(drafts);
+    }),
+});
 
 export class UserData extends Context.Service<UserData, UserDataShape>()(
   "UserData"
 ) {
-  static readonly layer = Layer.effect(
-    UserData,
-    Effect.gen(function* createUserDataService() {
-      const store = yield* UserStore;
-      return createUserData(store);
-    })
+  static readonly layer = Layer.mergeAll(
+    Layer.effect(
+      UserData,
+      Effect.gen(function* createUserDataService() {
+        const store = yield* UserStore;
+        return createUserData(store);
+      })
+    ),
+    Progress.layer,
+    CustomQuestions.layer
   );
 
-  static layerFor(store: MergeableStore): Layer.Layer<UserData> {
+  static layerFor(
+    store: MergeableStore
+  ): Layer.Layer<UserData | Progress | CustomQuestions> {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }
 }

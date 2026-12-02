@@ -485,7 +485,7 @@ describe("custom questions integration", () => {
       expect(store.getRowCount("customQuestions")).toBe(0);
     });
 
-    it("keeps a stable snapshot across unrelated store changes", async () => {
+    it("ignores unrelated store changes", async () => {
       const store = createUserStore();
       await addCustomQuestion(baseDraft(), store);
       const initial = customQuestionsSnapshot(store);
@@ -506,7 +506,7 @@ describe("custom questions integration", () => {
         createdAt: 1,
       });
 
-      expect(customQuestionsSnapshot(store)).toBe(initial);
+      expect(customQuestionsSnapshot(store)).toStrictEqual(initial);
 
       const second = await addCustomQuestion(
         baseDraft({ categoria: "b" }),
@@ -515,10 +515,9 @@ describe("custom questions integration", () => {
       const afterAdd = customQuestionsSnapshot(store);
 
       expect({
-        changed: afterAdd !== initial,
         count: afterAdd.length,
-        stable: customQuestionsSnapshot(store) === afterAdd,
-      }).toStrictEqual({ changed: true, count: 2, stable: true });
+        categories: afterAdd.map((question) => question.categoria),
+      }).toStrictEqual({ count: 2, categories: ["a", "b"] });
 
       await updateCustomQuestion(
         second.id,
@@ -528,28 +527,29 @@ describe("custom questions integration", () => {
 
       const latest = customQuestionsSnapshot(store);
 
-      expect({
-        changed: latest !== afterAdd,
-        stable: latest === customQuestionsSnapshot(store),
-      }).toStrictEqual({ changed: true, stable: true });
+      expect(
+        latest.find((question) => question.id === second.id)?.content.ro?.q.text
+      ).toBe("Altă întrebare");
     });
   });
 
   describe(customQuestionsSnapshot, () => {
-    it("keeps a stable snapshot until the custom tables change", async () => {
+    it("returns the current snapshot when the custom tables change", async () => {
       const store = createUserStore();
       await addCustomQuestion(baseDraft(), store);
 
       const initial = customQuestionsSnapshot(store);
 
       store.setValue("lang", "de");
-      expect(customQuestionsSnapshot(store)).toBe(initial);
+      expect(customQuestionsSnapshot(store)).toStrictEqual(initial);
 
       await addCustomQuestion(baseDraft({ categoria: "b" }), store);
 
       const updated = customQuestionsSnapshot(store);
-      expect(updated).not.toBe(initial);
-      expect(updated).toHaveLength(2);
+      expect(updated.map((question) => question.categoria)).toStrictEqual([
+        "a",
+        "b",
+      ]);
     });
   });
 

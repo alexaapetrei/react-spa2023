@@ -5,6 +5,10 @@ import { Effect, Schema, Stream } from "effect";
 import type { AsyncResult as AsyncResultValue } from "effect/reactivity/AsyncResult";
 
 import { CategoryFinishedCard } from "@/app/components/FinishedCard.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import {
   AppRoute,
@@ -25,28 +29,14 @@ import {
 import { categoryLabel } from "@/lib/categories";
 import { toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
-import { LANGUAGES, isRecord } from "@/lib/db/types";
+import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 import type { Catego, Category } from "@/lib/quiz-types";
 
 import { TestView, correctKeysOf } from "./TestView.ts";
 
-const isStoredCustomQuestions = (
-  value: unknown
-): value is readonly StoredCustomQuestion[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.id === "string" &&
-      typeof item.categoria === "string"
-  );
-
-const CustomQuestions = Schema.declare(isStoredCustomQuestions);
-
 const QuizPageMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  ChangedCustomQuestions: { questions: CustomQuestions },
   ToggledAnswer: { key: Schema.String },
   RequestedVerify: {},
   RequestedNext: {},
@@ -151,7 +141,6 @@ const QuizPageBase = Html.component({
   props: Schema.Struct({ location: QuestionLocation }),
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
-    customQuestions: CustomQuestions,
     selected: Schema.Array(Schema.String),
     checked: Schema.Boolean,
   }),
@@ -165,19 +154,20 @@ const QuizPageBase = Html.component({
           ? { language: model.language }
           : undefined,
     },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
   },
 }).make({
   init: () => ({
     language: currentLanguage(),
-    customQuestions: [],
     selected: [],
     checked: false,
   }),
   update: ($, message) =>
     QuizPageMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      ChangedCustomQuestions: ({ questions }) =>
-        $.evolve({ customQuestions: questions }),
       ToggledAnswer: ({ key }) =>
         $.model.checked
           ? $.model
@@ -192,7 +182,7 @@ const QuizPageBase = Html.component({
         const question = selectedQuestionOf(
           $.props.location,
           $.queries.categoria,
-          $.model.customQuestions,
+          customQuestionsOf($.queries.customQuestions),
           $.model.language
         );
         if (
@@ -223,15 +213,6 @@ const QuizPageBase = Html.component({
       Stream.fromEffect(I18n).pipe(
         Stream.flatMap((i18n) => i18n.language),
         Stream.map((language) => QuizPageMessage.ChangedLanguage({ language }))
-      )
-    ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          QuizPageMessage.ChangedCustomQuestions({ questions })
-        )
       )
     ),
   ],
@@ -277,7 +258,7 @@ const QuizPageBase = Html.component({
     const { categoria, nr } = location;
     const questions = questionsFor(
       corpusOf(h.queries.categoria),
-      model.customQuestions,
+      customQuestionsOf(h.queries.customQuestions),
       categoria,
       language
     );

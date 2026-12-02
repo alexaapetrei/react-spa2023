@@ -10,7 +10,6 @@ import { QuizPage, QuizPageMessage, RecordQuizAnswer } from "./QuizPage.ts";
 
 const initialModel = {
   language: "ro" as const,
-  customQuestions: [],
   selected: [],
   checked: false,
 };
@@ -38,6 +37,7 @@ describe("QuizPage state", () => {
       });
 
       story.given(initialModel, { categoria: corpus });
+      story.keepPending("customQuestions");
 
       story.send(QuizPageMessage.ToggledAnswer({ key: "a" }));
       assert.deepStrictEqual(story.model.selected, ["a"]);
@@ -53,10 +53,7 @@ describe("QuizPage state", () => {
         .expectExact(RecordQuizAnswer.make({ id: "a-1", correct: false }));
 
       assert.isTrue(story.model.checked);
-      assert.deepStrictEqual(story.subscriptions, [
-        "language",
-        "customQuestions",
-      ]);
+      assert.deepStrictEqual(story.subscriptions, ["language"]);
 
       story.resolve(RecordQuizAnswer, Component.noop);
 

@@ -6,7 +6,12 @@ import type { AsyncResult as AsyncResultValue } from "effect/reactivity/AsyncRes
 
 import { FinishedCard } from "@/app/components/FinishedCard.ts";
 import { TestView, correctKeysOf } from "@/app/pages/categoria/TestView.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute, QuestionLocation } from "@/app/routes.ts";
 import { tick } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -23,32 +28,12 @@ import { categoryLabel } from "@/lib/categories";
 import { toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import { categoryStats } from "@/lib/db/progress";
-import { LANGUAGES, isRecord } from "@/lib/db/types";
+import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 import type { Catego, Category } from "@/lib/quiz-types";
 
-const ProgressModel = Schema.Struct({
-  corecte: Schema.Array(Schema.String),
-  gresite: Schema.Array(Schema.String),
-});
-
-const isStoredCustomQuestions = (
-  value: unknown
-): value is readonly StoredCustomQuestion[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.id === "string" &&
-      typeof item.categoria === "string"
-  );
-
-const CustomQuestions = Schema.declare(isStoredCustomQuestions);
-
 const RetakePageMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  ChangedCustomQuestions: { questions: CustomQuestions },
-  ChangedProgress: { progress: ProgressModel },
   ToggledAnswer: { key: Schema.String },
   RequestedVerify: {},
   RequestedNext: {},
@@ -163,8 +148,6 @@ const RetakePageBase = Html.component({
   props: Schema.Struct({ location: QuestionLocation }),
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
-    customQuestions: CustomQuestions,
-    progress: ProgressModel,
     selected: Schema.Array(Schema.String),
     checked: Schema.Boolean,
   }),
@@ -178,21 +161,24 @@ const RetakePageBase = Html.component({
           ? { language: model.language }
           : undefined,
     },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+    progress: {
+      query: Progress,
+      args: () => ({}),
+    },
   },
 }).make({
   init: () => ({
     language: currentLanguage(),
-    customQuestions: [],
-    progress: { corecte: [], gresite: [] },
     selected: [],
     checked: false,
   }),
   update: ($, message) =>
     RetakePageMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      ChangedCustomQuestions: ({ questions }) =>
-        $.evolve({ customQuestions: questions }),
-      ChangedProgress: ({ progress }) => $.evolve({ progress }),
       ToggledAnswer: ({ key }) =>
         $.model.checked
           ? $.model
@@ -207,9 +193,9 @@ const RetakePageBase = Html.component({
         const question = retakeQuestionOf(
           $.props.location,
           $.queries.categoria,
-          $.model.customQuestions,
+          customQuestionsOf($.queries.customQuestions),
           $.model.language,
-          $.model.progress.gresite
+          progressOf($.queries.progress).gresite
         );
         if (
           $.model.checked ||
@@ -240,24 +226,6 @@ const RetakePageBase = Html.component({
         Stream.flatMap((i18n) => i18n.language),
         Stream.map((language) =>
           RetakePageMessage.ChangedLanguage({ language })
-        )
-      )
-    ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          RetakePageMessage.ChangedCustomQuestions({ questions })
-        )
-      )
-    ),
-    Subscription.make(
-      "progress",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.progress),
-        Stream.map((progress) =>
-          RetakePageMessage.ChangedProgress({ progress })
         )
       )
     ),
@@ -302,9 +270,11 @@ const RetakePageBase = Html.component({
     }
 
     const { categoria, nr } = location;
+    const customQuestions = customQuestionsOf(h.queries.customQuestions);
+    const progress = progressOf(h.queries.progress);
     const questions = questionsFor(
       corpusOf(h.queries.categoria),
-      model.customQuestions,
+      customQuestions,
       categoria,
       language
     );
@@ -321,13 +291,13 @@ const RetakePageBase = Html.component({
 
     const stats = categoryStats(
       {
-        corecte: [...model.progress.corecte],
-        gresite: [...model.progress.gresite],
+        corecte: progress.corecte,
+        gresite: progress.gresite,
       },
       categoria,
       total
     );
-    const question = wrongQuestionsOf(questions, model.progress.gresite)[nr];
+    const question = wrongQuestionsOf(questions, progress.gresite)[nr];
 
     if (question === undefined) {
       return FinishedCard(h, {

@@ -23,6 +23,7 @@ describe("SearchPage state", () => {
 
       assert.strictEqual(story.model.query, "roundabout");
       story.keepPending("search");
+      story.keepPending("customQuestions");
     }).pipe(Effect.scoped)
   );
 
@@ -31,11 +32,9 @@ describe("SearchPage state", () => {
       const story = yield* Story.make(SearchPageNoDeps, props(""));
 
       story.given({ language: "ro", query: "", revision: 0 });
+      story.keepPending("customQuestions");
 
-      assert.deepStrictEqual(story.subscriptions, [
-        "language",
-        "customQuestions",
-      ]);
+      assert.deepStrictEqual(story.subscriptions, ["language"]);
 
       story.send(SearchPageMessage.ChangedQuery({ query: "roundabout" }));
       story.resolve(Router.PatchSearch, "navigated");

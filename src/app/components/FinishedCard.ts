@@ -1,17 +1,11 @@
-import {
-  Command,
-  Component,
-  Mount,
-  Router,
-  Subscription,
-  UiSchema,
-} from "@effect/ui";
+import { Command, Component, Mount, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { RotateCcw } from "@lucide/icons";
 import { create } from "canvas-confetti";
 import { cn } from "cn";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Schema } from "effect";
 
+import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
@@ -25,7 +19,7 @@ import {
   CardTitle,
 } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { Progress } from "@/app/ui/progress.ts";
+import { Progress as ProgressBar } from "@/app/ui/progress.ts";
 import { categoryStats } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 
@@ -104,16 +98,6 @@ const goToCategoryStart = (categoria: string) =>
     AppRoute.Categoria({ params: { categoria, nr: "0" } })
   ).pipe(Command.asNoop);
 
-const ProgressModel = Schema.Struct({
-  corecte: Schema.Array(Schema.String),
-  gresite: Schema.Array(Schema.String),
-});
-
-const progressOf = (model: {
-  readonly corecte: readonly string[];
-  readonly gresite: readonly string[];
-}) => ({ corecte: [...model.corecte], gresite: [...model.gresite] });
-
 const FinishedCardBase = Html.component({
   name: "FinishedCard",
   props: Schema.Struct({
@@ -175,7 +159,7 @@ const FinishedCardBase = Html.component({
                     .class("text-red-500")
                     .children(`✗ ${wrong} ${wrongLabel}`)
                 ),
-              Progress(h, { value: score, class: "h-2" }),
+              ProgressBar(h, { value: score, class: "h-2" }),
               h.p.class("text-muted-foreground text-center text-xs").children(
                 translate(language, "test.scoreOf", {
                   score,
@@ -234,10 +218,6 @@ export const FinishedCard = Component.provide(FinishedCardBase, [
   ResetCategory.layer,
 ]);
 
-const CategoryFinishedCardMessage = UiSchema.TaggedEnum({
-  ChangedProgress: { progress: ProgressModel },
-});
-
 export const CategoryFinishedCard = Html.component({
   name: "CategoryFinishedCard",
   props: Schema.Struct({
@@ -245,27 +225,22 @@ export const CategoryFinishedCard = Html.component({
     categoria: Schema.String,
     total: Schema.Number,
   }),
-  model: Schema.Struct({ progress: ProgressModel }),
-  message: CategoryFinishedCardMessage,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: {
+    progress: {
+      query: Progress,
+      args: () => ({}),
+    },
+  },
 }).make({
-  init: () => ({ progress: { corecte: [], gresite: [] } }),
-  update: ($, message) =>
-    CategoryFinishedCardMessage.match(message, {
-      ChangedProgress: ({ progress }) => $.evolve({ progress }),
-    }),
-  subscriptions: () => [
-    Subscription.make(
-      "progress",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.progress),
-        Stream.map((progress) =>
-          CategoryFinishedCardMessage.ChangedProgress({ progress })
-        )
-      )
-    ),
-  ],
-  view: (h, model) => {
-    const stats = categoryStats(progressOf(model.progress), h.props.categoria);
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    const stats = categoryStats(
+      progressOf(h.queries.progress),
+      h.props.categoria
+    );
     return FinishedCard(h, {
       key: "finished",
       props: {

@@ -1,3 +1,4 @@
+import { Query } from "@effect/ui";
 import { HtmlLocator, HtmlPlay, TestFiles } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -71,6 +72,7 @@ const layerFor = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
+    Query.layer(),
     TestFiles.layer
   ).pipe(Layer.provideMerge(TestHost.layer()));
 

@@ -3,10 +3,14 @@ import { Html } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
-import { UserData } from "@/app/services/user-data.ts";
 import {
   Card,
   CardContent,
@@ -14,7 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/ui/card.ts";
-import { Progress } from "@/app/ui/progress.ts";
+import { Progress as ProgressBar } from "@/app/ui/progress.ts";
 import { Skeleton } from "@/app/ui/skeleton.ts";
 import { CATEGORY_IDS } from "@/lib/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
@@ -69,7 +73,7 @@ const SetCard = Html.component({
               }).children(category.toUpperCase())
             ),
             CardContent(h, { class: "space-y-2" }).children(
-              Progress(h, { value: percentage }),
+              ProgressBar(h, { value: percentage }),
               h.div
                 .class("text-muted-foreground flex justify-between text-xs")
                 .children(
@@ -84,18 +88,10 @@ const SetCard = Html.component({
 
 const SetsPageModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
-  stats: Schema.Record(Schema.String, CategoryProgressModel),
-  customCounts: Schema.Record(Schema.String, Schema.Number),
 });
 
 const SetsPageMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  ChangedProgress: {
-    stats: Schema.Record(Schema.String, CategoryProgressModel),
-  },
-  ChangedCustomQuestions: {
-    counts: Schema.Record(Schema.String, Schema.Number),
-  },
 });
 
 const statsByCategory = (progress: QuizProgress) => {
@@ -122,12 +118,15 @@ const countByCategory = (questions: readonly StoredCustomQuestion[]) => {
 
 const categoryGrid = <Msg>(
   h: Html.H<Msg>,
-  model: typeof SetsPageModel.Type,
-  questions: Catego
+  options: {
+    readonly stats: Record<string, CategoryProgress>;
+    readonly customCounts: Record<string, number>;
+    readonly questions: Catego;
+  }
 ) =>
   h.div.class("grid grid-cols-2 gap-3 sm:grid-cols-4").children(
-    ...Object.keys(questions).map((category) => {
-      const { correct, wrong } = model.stats[category] ?? {
+    ...Object.keys(options.questions).map((category) => {
+      const { correct, wrong } = options.stats[category] ?? {
         correct: 0,
         wrong: 0,
       };
@@ -136,7 +135,8 @@ const categoryGrid = <Msg>(
         props: {
           category,
           total:
-            questions[category].length + (model.customCounts[category] ?? 0),
+            options.questions[category].length +
+            (options.customCounts[category] ?? 0),
           correct,
           wrong,
         },
@@ -153,15 +153,20 @@ export const SetsPage = Html.component({
       query: LoadCategoria,
       args: ({ model }) => ({ language: model.language }),
     },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+    progress: {
+      query: Progress,
+      args: () => ({}),
+    },
   },
 }).make({
-  init: () => ({ language: currentLanguage(), stats: {}, customCounts: {} }),
+  init: () => ({ language: currentLanguage() }),
   update: ($, message) =>
     SetsPageMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      ChangedProgress: ({ stats }) => $.evolve({ stats }),
-      ChangedCustomQuestions: ({ counts }) =>
-        $.evolve({ customCounts: counts }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -171,31 +176,13 @@ export const SetsPage = Html.component({
         Stream.map((language) => SetsPageMessage.ChangedLanguage({ language }))
       )
     ),
-    Subscription.make(
-      "progress",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.progress),
-        Stream.map((progress) =>
-          SetsPageMessage.ChangedProgress({
-            stats: statsByCategory(progress),
-          })
-        )
-      )
-    ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          SetsPageMessage.ChangedCustomQuestions({
-            counts: countByCategory(questions),
-          })
-        )
-      )
-    ),
   ],
-  view: (h, model) =>
-    h.div.class("mx-auto flex max-w-2xl flex-col gap-6").children(
+  view: (h, model) => {
+    const stats = statsByCategory(progressOf(h.queries.progress));
+    const customCounts = countByCategory(
+      customQuestionsOf(h.queries.customQuestions)
+    );
+    return h.div.class("mx-auto flex max-w-2xl flex-col gap-6").children(
       AsyncResult.match(h.queries.categoria, {
         onInitial: () =>
           h.div
@@ -216,7 +203,9 @@ export const SetsPage = Html.component({
               )
             )
           ),
-        onSuccess: ({ value }) => categoryGrid(h, model, value),
+        onSuccess: ({ value }) =>
+          categoryGrid(h, { stats, customCounts, questions: value }),
       })
-    ),
+    );
+  },
 });

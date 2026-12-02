@@ -72,13 +72,6 @@ const resolveMedia = async (
   return new Map(entries);
 };
 
-interface QuestionCache {
-  questions: readonly StoredCustomQuestion[] | undefined;
-  listeners: Set<() => void>;
-}
-
-const caches = new WeakMap<Store, QuestionCache>();
-
 const compareQuestions = (
   left: StoredCustomQuestion,
   right: StoredCustomQuestion
@@ -120,31 +113,9 @@ const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
   return [...questions.values()].toSorted(compareQuestions);
 };
 
-const cacheFor = (store: Store): QuestionCache => {
-  const existing = caches.get(store);
-  if (existing !== undefined) {
-    return existing;
-  }
-  const cache: QuestionCache = { questions: undefined, listeners: new Set() };
-  caches.set(store, cache);
-  const invalidate = (): void => {
-    cache.questions = undefined;
-    for (const listener of cache.listeners) {
-      listener();
-    }
-  };
-  store.addTableListener("customQuestions", invalidate);
-  store.addTableListener("customContent", invalidate);
-  return cache;
-};
-
 export const customQuestionsSnapshot = (
   store: Store
-): readonly StoredCustomQuestion[] => {
-  const cache = cacheFor(store);
-  cache.questions ??= deriveQuestions(store);
-  return cache.questions;
-};
+): readonly StoredCustomQuestion[] => deriveQuestions(store);
 
 const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
   store.setRow("customQuestions", question.id, questionRow(question));

@@ -157,7 +157,7 @@ describe("progress store", () => {
       const before = progressSnapshot(store);
       clearCategory("z", store);
 
-      expect(progressSnapshot(store)).toBe(before);
+      expect(progressSnapshot(store)).toStrictEqual(before);
       expect(store.getRowCount("progress")).toBe(1);
     });
   });

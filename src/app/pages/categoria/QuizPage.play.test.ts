@@ -6,7 +6,9 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { Progress } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import type { QuestionLocation } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
@@ -44,6 +46,8 @@ const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
         return { ...service, mediaUrl: () => Stream.succeed(mediaUrl) };
       })
     ).pipe(Layer.provide(UserData.layerFor(store))),
+    Progress.layerFor(store),
+    CustomQuestions.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Router.memory({ routes: AppRoute, url: "/" })

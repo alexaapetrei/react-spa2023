@@ -5,6 +5,10 @@ import { Effect, Schema, Stream } from "effect";
 
 import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Badge } from "@/app/ui/badge.ts";
@@ -21,25 +25,11 @@ import { Separator } from "@/app/ui/separator.ts";
 import { categoryLabel } from "@/lib/categories";
 import { answerKeysOf, toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
-import { LANGUAGES, isRecord } from "@/lib/db/types";
+import { LANGUAGES } from "@/lib/db/types";
 import type { Language, MediaId } from "@/lib/db/types";
-
-const isStoredCustomQuestions = (
-  value: unknown
-): value is readonly StoredCustomQuestion[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.id === "string" &&
-      typeof item.categoria === "string"
-  );
-
-const CustomQuestions = Schema.declare(isStoredCustomQuestions);
 
 const QuestionListModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
-  questions: CustomQuestions,
   pendingDelete: Schema.NullOr(Schema.String),
 });
 
@@ -49,7 +39,6 @@ const QuestionListEvents = UiSchema.TaggedEnum({
 
 const QuestionListMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  ChangedCustomQuestions: { questions: CustomQuestions },
   PressedEdit: { id: Schema.String },
   OpenedDelete: { id: Schema.String },
   ClosedDelete: {},
@@ -152,16 +141,20 @@ const QuestionListBase = Html.component({
   model: QuestionListModel,
   message: QuestionListMessage,
   events: QuestionListEvents,
+  queries: {
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: () => ({
     language: currentLanguage(),
-    questions: [],
     pendingDelete: null,
   }),
   update: ($, message) =>
     QuestionListMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      ChangedCustomQuestions: ({ questions }) => $.evolve({ questions }),
       PressedEdit: ({ id }) => $.emit(QuestionListEvents.RequestedEdit({ id })),
       OpenedDelete: ({ id }) => $.evolve({ pendingDelete: id }),
       ClosedDelete: () => $.evolve({ pendingDelete: null }),
@@ -184,28 +177,17 @@ const QuestionListBase = Html.component({
         )
       )
     ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          QuestionListMessage.ChangedCustomQuestions({ questions })
-        )
-      )
-    ),
   ],
   view: (h, model) => {
     const { language } = model;
-    const questions = model.questions.toReversed();
+    const questions = customQuestionsOf(h.queries.customQuestions).toReversed();
     const editLabel = translate(language, "custom.editQuestion");
     const deleteLabel = translate(language, "custom.delete");
     const answersLabel = translate(language, "custom.answers");
     const pending =
       model.pendingDelete === null
         ? undefined
-        : model.questions.find(
-            (question) => question.id === model.pendingDelete
-          );
+        : questions.find((question) => question.id === model.pendingDelete);
 
     return h.div.class("contents").children(
       Card(h, { class: "h-fit" }).children(

@@ -1,39 +1,33 @@
-import { Subscription, UiSchema } from "@effect/ui";
+import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Circle, CircleCheckBig, CircleX, RotateCcw } from "@lucide/icons";
 import { cn } from "cn";
-import { Schema, Stream } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
-import { UserData } from "@/app/services/user-data.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { Progress } from "@/app/ui/progress.ts";
+import { Progress as ProgressBar } from "@/app/ui/progress.ts";
 import { categoryLabel } from "@/lib/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { categoryStats } from "@/lib/db/progress";
-import type { QuizProgress } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { Modal } from "./Modal.ts";
-
-const QuizProgressModel = Schema.Struct({
-  corecte: Schema.Array(Schema.String),
-  gresite: Schema.Array(Schema.String),
-});
 
 const AppSidebarRightMessage = UiSchema.TaggedEnum({
   PressedPanel: {
     pointerId: Schema.Number,
     x: Schema.Number,
     y: Schema.Number,
-  },
-  ChangedProgress: { progress: QuizProgressModel },
-  ChangedCustomQuestions: {
-    counts: Schema.Record(Schema.String, Schema.Number),
   },
   RequestedOpenRetakeInfo: {},
   RequestedCloseRetakeInfo: {},
@@ -48,9 +42,6 @@ const AppSidebarRightEvents = UiSchema.TaggedEnum({
   },
   DismissedNavigation: {},
 });
-
-const emptyProgress = () =>
-  ({ corecte: [], gresite: [] }) satisfies QuizProgress;
 
 const countByCategory = (questions: readonly StoredCustomQuestion[]) => {
   const counts = new Map<string, number>();
@@ -72,8 +63,6 @@ export const AppSidebarRight = Html.component({
     settling: Schema.Boolean,
   }),
   model: Schema.Struct({
-    progress: QuizProgressModel,
-    customCounts: Schema.Record(Schema.String, Schema.Number),
     retakeInfoOpen: Schema.Boolean,
   }),
   message: AppSidebarRightMessage,
@@ -84,18 +73,21 @@ export const AppSidebarRight = Html.component({
       restore: false,
       args: ({ props }) => ({ language: props.language }),
     },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+    progress: {
+      query: Progress,
+      args: () => ({}),
+    },
   },
 }).make({
   init: () => ({
-    progress: emptyProgress(),
-    customCounts: {},
     retakeInfoOpen: false,
   }),
   update: ($, message) =>
     AppSidebarRightMessage.match(message, {
-      ChangedProgress: ({ progress }) => $.evolve({ progress }),
-      ChangedCustomQuestions: ({ counts }) =>
-        $.evolve({ customCounts: counts }),
       RequestedOpenRetakeInfo: () => $.evolve({ retakeInfoOpen: true }),
       RequestedCloseRetakeInfo: () => $.evolve({ retakeInfoOpen: false }),
       PressedPanel: ({ pointerId, x, y }) =>
@@ -103,28 +95,6 @@ export const AppSidebarRight = Html.component({
       DismissedNavigation: () =>
         $.emit(AppSidebarRightEvents.DismissedNavigation()),
     }),
-  subscriptions: () => [
-    Subscription.make(
-      "progress",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.progress),
-        Stream.map((progress) =>
-          AppSidebarRightMessage.ChangedProgress({ progress })
-        )
-      )
-    ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map((questions) =>
-          AppSidebarRightMessage.ChangedCustomQuestions({
-            counts: countByCategory(questions),
-          })
-        )
-      )
-    ),
-  ],
   view: (h, model) => {
     const {
       language,
@@ -135,16 +105,20 @@ export const AppSidebarRight = Html.component({
       mobileOffset,
       settling,
     } = h.props;
+    const progress = progressOf(h.queries.progress);
+    const customCounts = countByCategory(
+      customQuestionsOf(h.queries.customQuestions)
+    );
     const total = AsyncResult.match(h.queries.categoria, {
       onInitial: () => null,
       onFailure: () => null,
       onSuccess: ({ value }) =>
-        (value[categoria]?.length ?? 0) + (model.customCounts[categoria] ?? 0),
+        (value[categoria]?.length ?? 0) + (customCounts[categoria] ?? 0),
     });
     const stats = categoryStats(
       {
-        corecte: [...model.progress.corecte],
-        gresite: [...model.progress.gresite],
+        corecte: progress.corecte,
+        gresite: progress.gresite,
       },
       categoria,
       total
@@ -266,7 +240,7 @@ export const AppSidebarRight = Html.component({
                         .class("font-semibold tabular-nums")
                         .children(`${stats.coverage ?? 0}%`)
                     ),
-                  Progress(h, {
+                  ProgressBar(h, {
                     value: stats.coverage ?? 0,
                     class: "h-2.5 rounded-full",
                   })

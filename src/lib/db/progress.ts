@@ -3,8 +3,8 @@ import type { Row, Store } from "tinybase";
 import type { Verdict } from "./types.ts";
 
 export interface QuizProgress {
-  corecte: string[];
-  gresite: string[];
+  readonly corecte: readonly string[];
+  readonly gresite: readonly string[];
 }
 
 export interface CategoryStats {
@@ -16,7 +16,10 @@ export interface CategoryStats {
   coverage: number | null;
 }
 
-const EMPTY: QuizProgress = Object.freeze({ corecte: [], gresite: [] });
+export const EMPTY_PROGRESS: QuizProgress = Object.freeze({
+  corecte: [],
+  gresite: [],
+});
 
 export const categoryOf = (id: string): string => {
   const dash = id.indexOf("-");
@@ -50,7 +53,7 @@ const deriveProgress = (store: Store): QuizProgress => {
   }
 
   if (corecte.length === 0 && gresite.length === 0) {
-    return EMPTY;
+    return EMPTY_PROGRESS;
   }
 
   corecte.sort();
@@ -58,35 +61,8 @@ const deriveProgress = (store: Store): QuizProgress => {
   return { corecte, gresite };
 };
 
-interface ProgressCache {
-  progress: QuizProgress | undefined;
-  listeners: Set<() => void>;
-}
-
-const caches = new WeakMap<Store, ProgressCache>();
-
-const cacheFor = (store: Store): ProgressCache => {
-  const existing = caches.get(store);
-  if (existing !== undefined) {
-    return existing;
-  }
-
-  const cache: ProgressCache = { progress: undefined, listeners: new Set() };
-  caches.set(store, cache);
-  store.addTableListener("progress", () => {
-    cache.progress = undefined;
-    for (const listener of cache.listeners) {
-      listener();
-    }
-  });
-  return cache;
-};
-
-export const progressSnapshot = (store: Store): QuizProgress => {
-  const cache = cacheFor(store);
-  cache.progress ??= deriveProgress(store);
-  return cache.progress;
-};
+export const progressSnapshot = (store: Store): QuizProgress =>
+  deriveProgress(store);
 
 export const recordAnswer = (
   id: string,

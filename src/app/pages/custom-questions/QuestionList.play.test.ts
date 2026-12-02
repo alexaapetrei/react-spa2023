@@ -1,3 +1,4 @@
+import { Query } from "@effect/ui";
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -5,6 +6,7 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import {
@@ -17,9 +19,11 @@ import type { CustomQuestionDraft } from "@/lib/db/types";
 import { QuestionList } from "./QuestionList.ts";
 
 const listLayer = (store: MergeableStore) =>
-  Layer.mergeAll(I18n.layerFor(createI18n()), UserData.layerFor(store)).pipe(
-    Layer.provideMerge(TestHost.layer())
-  );
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    Query.layer()
+  ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const draft = (
   categoria: string,
@@ -218,7 +222,9 @@ describe(QuestionList, () => {
               mediaUrl: () => Stream.succeed(mediaUrl),
             };
           })
-        ).pipe(Layer.provide(UserData.layerFor(store)))
+        ).pipe(Layer.provide(UserData.layerFor(store))),
+        CustomQuestions.layerFor(store),
+        Query.layer()
       ).pipe(Layer.provideMerge(TestHost.layer()));
 
     it.effect("renders the thumbnail from the media stream", () => {

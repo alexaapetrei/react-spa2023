@@ -8,19 +8,21 @@ import { beforeEach, describe } from "vite-plus/test";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { hasMedia } from "@/lib/db/media";
 import { createUserStore } from "@/lib/db/store";
 
 import { QuestionForm, QuestionFormMessage } from "./QuestionForm.ts";
 
 const formLayer = (store: MergeableStore) =>
-  Layer.mergeAll(I18n.layerFor(createI18n()), UserData.layerFor(store)).pipe(
-    Layer.provideMerge(TestHost.layer())
-  );
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store)
+  ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const failingUserData: UserDataShape = {
-  progress: Stream.empty,
-  customQuestions: Stream.empty,
   mediaUrl: () => Stream.empty,
   uploadImage: () => Effect.die(new Error("Quota exceeded.")),
   recordAnswer: () => Effect.void,
@@ -35,7 +37,8 @@ const failingUserData: UserDataShape = {
 const failingLayer = () =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
-    Layer.succeed(UserData, failingUserData)
+    Layer.succeed(UserData, failingUserData),
+    UserStore.layerFor(createUserStore())
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
@@ -62,8 +65,7 @@ const updateButton = () =>
 
 const alert = () => Locator.attr("role", "alert");
 
-const questionsOf = (userData: UserDataShape) =>
-  userData.customQuestions.pipe(Stream.take(1), Stream.runCollect);
+const questionsOf = (store: MergeableStore) => customQuestionsSnapshot(store);
 
 describe("Question form", () => {
   beforeEach(() => {
@@ -93,8 +95,7 @@ describe("Question form", () => {
 
       yield* play.click(saveButton());
 
-      const userData = yield* UserData;
-      const [questions = []] = yield* questionsOf(userData);
+      const questions = questionsOf(store);
 
       assert.strictEqual(questions.length, 1);
 

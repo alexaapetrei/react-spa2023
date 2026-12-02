@@ -14,6 +14,7 @@ import {
 } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
 import {
   Card,
@@ -34,6 +35,7 @@ import {
   draftFromStored,
   validateDraft,
 } from "@/lib/db/custom-question-codec";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { getMedia } from "@/lib/db/media";
 import { LANGUAGES, isRecord } from "@/lib/db/types";
 import type {
@@ -274,9 +276,10 @@ class SaveCustomQuestion extends Command.Service<SaveCustomQuestion>()(
 
 const loadSource = (
   props: QuestionFormProps
-): Effect.Effect<QuestionFields, string, UserData> =>
+): Effect.Effect<QuestionFields, string, UserData | UserStore> =>
   Effect.gen(function* loadFields() {
     const userData = yield* UserData;
+    const store = yield* UserStore;
     if (props.draft !== undefined) {
       return yield* fieldsFromDraft(
         props.draft,
@@ -288,11 +291,7 @@ const loadSource = (
     if (questionId === undefined) {
       return yield* Effect.fail("custom.errors.storage");
     }
-    const snapshots = yield* userData.customQuestions.pipe(
-      Stream.take(1),
-      Stream.runCollect
-    );
-    const stored = (snapshots[0] ?? []).find(
+    const stored = customQuestionsSnapshot(store).find(
       (question) => question.id === questionId
     );
     if (stored === undefined) {
@@ -313,7 +312,11 @@ const loadSource = (
 
 const loadMessage = (
   props: QuestionFormProps
-): Effect.Effect<typeof QuestionFormMessage.Type, never, UserData> =>
+): Effect.Effect<
+  typeof QuestionFormMessage.Type,
+  never,
+  UserData | UserStore
+> =>
   loadSource(props).pipe(
     Effect.match({
       onFailure: (reason) => QuestionFormMessage.FailedLoadSource({ reason }),

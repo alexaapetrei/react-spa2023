@@ -4,9 +4,9 @@ import { Search } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
-import { UserData } from "@/app/services/user-data.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { Label } from "@/app/ui/label.ts";
@@ -164,6 +164,14 @@ const SearchPageNoDeps = Html.component({
           : { query, language: model.language, revision: model.revision };
       },
     },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+      onChange: (result) =>
+        result._tag === "Success"
+          ? SearchPageMessage.ChangedCustomQuestions()
+          : undefined,
+    },
   },
 }).make({
   init: ($) => ({
@@ -191,13 +199,6 @@ const SearchPageNoDeps = Html.component({
         Stream.map((language) =>
           SearchPageMessage.ChangedLanguage({ language })
         )
-      )
-    ),
-    Subscription.make(
-      "customQuestions",
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.customQuestions),
-        Stream.map(() => SearchPageMessage.ChangedCustomQuestions())
       )
     ),
   ],
