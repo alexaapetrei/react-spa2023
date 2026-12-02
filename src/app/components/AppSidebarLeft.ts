@@ -17,7 +17,6 @@ import { AppRoute } from "@/app/routes.ts";
 import { languageLabels, translate } from "@/app/services/i18n.ts";
 import { THEMES } from "@/app/services/theme.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { DropdownMenu } from "@/app/ui/menu.ts";
 import { Separator } from "@/app/ui/separator.ts";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
@@ -27,8 +26,6 @@ import { RestartProgress } from "./RestartProgress.ts";
 import { Social } from "./Social.ts";
 
 const AppSidebarLeftMessage = UiSchema.TaggedEnum({
-  OpenedLanguageMenu: {},
-  ClosedLanguageMenu: {},
   PickedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   ClickedNavigation: {},
@@ -80,6 +77,43 @@ const navigationItems = (language: Language) => [
   },
 ];
 
+const LanguageSelect = (
+  h: Html.H<typeof AppSidebarLeftMessage.Type>,
+  options: {
+    readonly language: Language;
+    readonly triggerClass: string;
+  }
+) =>
+  h.div.class("relative").children(
+    Icon(h, {
+      icon: Globe,
+      class:
+        "pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2",
+    }),
+    h.select
+      .class(
+        cn(options.triggerClass, "cursor-pointer appearance-none pr-8 pl-8")
+      )
+      .attr("aria-label", translate(options.language, "common.language"))
+      .on("change", ({ value }) =>
+        AppSidebarLeftMessage.PickedLanguage({ language: value as Language })
+      )
+      .children(
+        LANGUAGES.map((code: Language) =>
+          h.option
+            .key(code)
+            .attr("value", code)
+            .attr("selected", code === options.language ? "" : undefined)
+            .children(languageLabels[code])
+        )
+      ),
+    Icon(h, {
+      icon: ChevronDown,
+      class:
+        "pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2",
+    })
+  );
+
 export const AppSidebarLeft = Html.component({
   name: "AppSidebarLeft",
   props: Schema.Struct({
@@ -92,21 +126,16 @@ export const AppSidebarLeft = Html.component({
     routeTag: Schema.String,
   }),
   model: Schema.Struct({
-    languageMenuOpen: Schema.Boolean,
     shareOpen: Schema.Boolean,
   }),
   message: AppSidebarLeftMessage,
   events: AppSidebarLeftEvents,
 }).make({
-  init: () => ({ languageMenuOpen: false, shareOpen: false }),
+  init: () => ({ shareOpen: false }),
   update: ($, message) =>
     AppSidebarLeftMessage.match(message, {
-      OpenedLanguageMenu: () => $.evolve({ languageMenuOpen: true }),
-      ClosedLanguageMenu: () => $.evolve({ languageMenuOpen: false }),
       PickedLanguage: ({ language }) =>
-        $.evolve({ languageMenuOpen: false }).emit(
-          AppSidebarLeftEvents.RequestedLanguage({ language })
-        ),
+        $.emit(AppSidebarLeftEvents.RequestedLanguage({ language })),
       RequestedTheme: ({ theme }) =>
         $.emit(AppSidebarLeftEvents.RequestedTheme({ theme })),
       ClickedNavigation: () =>
@@ -193,48 +222,9 @@ export const AppSidebarLeft = Html.component({
                   )
               ),
             h.div.class("mt-2").children(
-              DropdownMenu(h, {
-                key: "language",
-                props: {
-                  open: model.languageMenuOpen,
-                  side: "bottom",
-                  align: "start",
-                  items: (Object.keys(languageLabels) as Language[]).map(
-                    (code) => ({
-                      value: code,
-                      label: languageLabels[code],
-                      kind: "radio" as const,
-                      checked: code === language,
-                    })
-                  ),
-                },
-                onRequestOpen: () => AppSidebarLeftMessage.OpenedLanguageMenu(),
-                onRequestClose: () =>
-                  AppSidebarLeftMessage.ClosedLanguageMenu(),
-                onPicked: (value) => {
-                  const picked = value as Language;
-                  return picked === language
-                    ? undefined
-                    : AppSidebarLeftMessage.PickedLanguage({
-                        language: picked,
-                      });
-                },
-                class: "min-w-40",
-                trigger: h.button
-                  .class(menuButton(false))
-                  .attr("type", "button")
-                  .attr("title", translate(language, "common.language"))
-                  .attr("aria-label", languageLabels[language])
-                  .children(
-                    Icon(h, { icon: Globe }),
-                    h.span
-                      .class(cn("truncate", hideOnCollapse))
-                      .children(languageLabels[language]),
-                    Icon(h, {
-                      icon: ChevronDown,
-                      class: cn("ml-auto", hideOnCollapse),
-                    })
-                  ),
+              LanguageSelect(h, {
+                language,
+                triggerClass: menuButton(false),
               })
             ),
             h.fieldset

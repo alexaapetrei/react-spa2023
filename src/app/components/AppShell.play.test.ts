@@ -72,8 +72,7 @@ describe("App shell", () => {
       yield* play.click(HtmlLocator.role("button", { name: "Întunecat" }));
       assert.isTrue(document.documentElement.classList.contains("dark"));
 
-      yield* play.click(HtmlLocator.role("button", { name: "Română" }));
-      yield* play.click(Locator.text("English"));
+      yield* play.change(HtmlLocator.role("combobox"), "en");
 
       yield* play
         .expect(HtmlLocator.role("heading", { name: "home" }))
@@ -88,12 +87,10 @@ describe("App shell", () => {
 
       assert.strictEqual(play.root.head().title, "Seturi · UrsSur");
 
-      yield* play.click(HtmlLocator.role("button", { name: "Română" }));
-      yield* play.click(Locator.text("English"));
+      yield* play.change(HtmlLocator.role("combobox"), "en");
       assert.strictEqual(play.root.head().title, "Sets · UrsSur");
 
-      yield* play.click(HtmlLocator.role("button", { name: "English" }));
-      yield* play.click(Locator.text("Română"));
+      yield* play.change(HtmlLocator.role("combobox"), "ro");
       assert.strictEqual(play.root.head().title, "Seturi · UrsSur");
     }).pipe(Effect.scoped, Effect.provide(makeLayer("/sets")))
   );

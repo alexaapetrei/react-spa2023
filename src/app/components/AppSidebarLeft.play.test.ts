@@ -35,9 +35,7 @@ describe(AppSidebarLeft, () => {
       yield* play.expect(Locator.text("UrsSur")).toExist();
       yield* play.expect(Locator.text("Chestionare auto")).toExist();
 
-      yield* play.click(HtmlLocator.role("button", { name: "Română" }));
-      yield* play.expect(Locator.text("English")).toExist();
-      yield* play.click(Locator.text("English"));
+      yield* play.change(HtmlLocator.role("combobox"), "en");
 
       assert.deepStrictEqual(play.root.emitted.at(-1), {
         _tag: "RequestedLanguage",
