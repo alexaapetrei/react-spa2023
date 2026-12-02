@@ -38,6 +38,8 @@ const failingLayer = () =>
 
 const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
 
+const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
+
 const answerField = (letter: string) =>
   HtmlLocator.placeholder(`Varianta ${letter}`);
 
@@ -72,6 +74,12 @@ describe("Question form", () => {
     return Effect.gen(function* createsQuestion() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
+      yield* play
+        .expect(categoryField())
+        .toHaveAttribute("aria-expanded", "false");
+      yield* play
+        .expect(HtmlLocator.role("textbox", { name: /Varianta A/u }))
+        .toExist();
       yield* play.type(questionField(), "Capitala Franței?");
       yield* play.type(answerField("A"), "Paris");
       yield* play.type(answerField("B"), "Lyon");
@@ -199,6 +207,33 @@ describe("Question form", () => {
     })
   );
 
+  it.effect("adds and removes an answer through the buttons", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* editsAnswers() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+      const addAnswer = HtmlLocator.role("button", { name: "Adaugă variantă" });
+
+      yield* play.expect(answerField("C")).toBeAbsent();
+
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(addAnswer);
+
+      yield* play.expect(answerField("C")).toExist();
+      yield* play.type(answerField("C"), "Marseille");
+
+      yield* play.click(
+        Locator.inside(
+          answerGroup("C"),
+          HtmlLocator.role("button", { name: "Șterge varianta" })
+        )
+      );
+
+      yield* play.expect(answerField("C")).toBeAbsent();
+      yield* play.expect(answerField("B")).toHaveValue("Lyon");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
   it.effect("reports a missing question text", () => {
     const store = createUserStore();
 
@@ -211,6 +246,13 @@ describe("Question form", () => {
       yield* play.click(saveButton());
 
       yield* play.expect(alert()).toHaveText("Enunțul este obligatoriu.");
+      yield* play
+        .expect(questionField())
+        .toHaveAttribute("aria-invalid", "true");
+      yield* play
+        .expect(questionField())
+        .toHaveAttribute("aria-describedby", /error/u);
+      yield* play.expect(questionField()).toBeFocused();
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -228,6 +270,13 @@ describe("Question form", () => {
       yield* play
         .expect(alert())
         .toHaveText("Completează cel puțin două variante.");
+      yield* play
+        .expect(answerField("A"))
+        .toHaveAttribute("aria-invalid", "true");
+      yield* play
+        .expect(answerField("A"))
+        .toHaveAttribute("aria-describedby", /error/u);
+      yield* play.expect(answerField("A")).toBeFocused();
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -245,29 +294,39 @@ describe("Question form", () => {
       yield* play
         .expect(alert())
         .toHaveText("Alege cel puțin un răspuns corect.");
+      yield* play
+        .expect(answerField("A"))
+        .toHaveAttribute("aria-invalid", "true");
+      yield* play.expect(answerField("A")).toBeFocused();
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
-  it.effect("keeps each language's text when the tab changes", () => {
+  it.effect("keeps each language's text when the language toggles", () => {
     const store = createUserStore();
 
     return Effect.gen(function* switchesLanguages() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
-      const tabs = HtmlLocator.role("tablist", {
+      const languages = HtmlLocator.role("group", {
         name: "Question content language",
       });
       const german = Locator.inside(
-        tabs,
-        HtmlLocator.role("tab", { name: "Deutsch" })
+        languages,
+        HtmlLocator.role("button", { name: "Deutsch" })
       );
       const romanian = Locator.inside(
-        tabs,
-        HtmlLocator.role("tab", { name: "Română" })
+        languages,
+        HtmlLocator.role("button", { name: "Română" })
       );
+
+      yield* play.expect(romanian).toHaveAttribute("aria-pressed", "true");
+      yield* play.expect(romanian).toHaveAttribute("tabindex", "0");
+      yield* play.expect(german).toHaveAttribute("tabindex", "-1");
 
       yield* play.type(questionField(), "Română");
       yield* play.click(german);
 
+      yield* play.expect(german).toHaveAttribute("aria-pressed", "true");
+      yield* play.expect(romanian).toHaveAttribute("aria-pressed", "false");
       yield* play.expect(questionField()).toHaveValue("");
 
       yield* play.type(questionField(), "Frage");
@@ -297,6 +356,9 @@ describe("Question form", () => {
           "Nu s-a putut salva în spațiul browserului. Verifică spațiul disponibil și încearcă din nou."
         );
       yield* play.expect(questionField()).toHaveValue("Capitala Franței?");
+      yield* play
+        .expect(questionField())
+        .toHaveAttribute("aria-invalid", false);
     }).pipe(Effect.scoped, Effect.provide(failingLayer()))
   );
 });

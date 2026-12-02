@@ -1,4 +1,4 @@
-import type { SelectItem, SelectProps } from "@effect/ui-kit";
+import type { ButtonElement, SelectItem, SelectProps } from "@effect/ui-kit";
 import { Select as SelectKit } from "@effect/ui-kit";
 import type { Html } from "@effect/ui/html";
 import { Check, ChevronDown, ChevronUp } from "@lucide/icons";
@@ -34,6 +34,7 @@ export interface SelectOption<V extends string = string> {
 
 export interface SelectOptions<Msg, V extends string = string> {
   readonly key?: string | undefined;
+  readonly element?: ButtonElement<Msg> | undefined;
   readonly props: Omit<SelectProps<V>, "items"> & {
     readonly items: readonly SelectOption<V>[];
   };
@@ -77,11 +78,14 @@ export const Select = <Msg, V extends string = string>(
     view: (select) => {
       const trigger = select
         .trigger(
-          h.button
+          (options.element ?? h.button)
             .class(cn(selectTriggerClass, options.class))
             .attr("data-size", size)
             .attr("data-slot", "select-trigger")
-            .attr("aria-label", options.label)
+            .attr(
+              "aria-label",
+              options.element === undefined ? options.label : undefined
+            )
         )
         .children(
           select.value(h.span.attr("data-slot", "select-value")),

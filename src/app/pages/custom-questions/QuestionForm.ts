@@ -1,6 +1,7 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import type { UiStruct } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Field, Form, makeToggleGroup } from "@effect/ui-kit";
+import { Html, HtmlCommand } from "@effect/ui/html";
 import { Check, ImagePlus, Plus, Trash2, X } from "@lucide/icons";
 import { Effect, Exit, Schema, Stream } from "effect";
 
@@ -12,7 +13,7 @@ import {
 } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
-import { Button } from "@/app/ui/button.ts";
+import { Button, buttonVariants } from "@/app/ui/button.ts";
 import {
   Card,
   CardContent,
@@ -23,9 +24,9 @@ import {
 import { Icon } from "@/app/ui/icon.ts";
 import { StoredImage } from "@/app/ui/image.ts";
 import { Input } from "@/app/ui/input.ts";
-import { Label } from "@/app/ui/label.ts";
+import { labelClass } from "@/app/ui/label.ts";
 import { Select } from "@/app/ui/select.ts";
-import { Textarea } from "@/app/ui/textarea.ts";
+import { textareaClass } from "@/app/ui/textarea.ts";
 import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
 import {
   MAX_ANSWERS,
@@ -47,6 +48,7 @@ const MAX_UNOPTIMIZED_BYTES = 256_000;
 const FIRST_CATEGORY = CATEGORY_IDS[0] ?? "a";
 const QUESTION_TABS_LABEL = "Question content language";
 const ANSWER_TABS_LABEL = "Answers content language";
+const CATEGORY_CONTROL_ID = "custom-question-category";
 
 const isMediaId = (value: unknown): value is MediaId =>
   typeof value === "string" && value.length > 0;
@@ -519,30 +521,78 @@ const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
       : undefined
   );
 
-interface LanguageTabsOptions<Msg> {
+interface LanguageToggleOptions<Msg> {
   readonly label: string;
   readonly language: Language;
   readonly onChange: (language: Language) => Msg;
 }
 
-const LanguageTabs = <Msg>(h: Html.H<Msg>, options: LanguageTabsOptions<Msg>) =>
-  h.div
-    .class("flex flex-wrap gap-1")
-    .attrs({ role: "tablist", "aria-label": options.label })
-    .children(
-      ...LANGUAGES.map((code) =>
-        Button(h, {
-          size: "sm",
-          variant: code === options.language ? "secondary" : "ghost",
-          onPress: options.onChange(code),
-        })
-          .attrs({
-            role: "tab",
-            "aria-selected": code === options.language ? "true" : "false",
-          })
-          .children(languageLabels[code])
-      )
-    );
+const ContentLanguage = makeToggleGroup({ value: Schema.Literals(LANGUAGES) });
+
+const LanguageToggle = <Msg>(
+  h: Html.H<Msg>,
+  options: LanguageToggleOptions<Msg>
+) =>
+  ContentLanguage(h, {
+    key: options.label,
+    props: {
+      value: [options.language],
+      items: LANGUAGES.map((value) => ({ value })),
+    },
+    onEmit: ({ value }) => {
+      const [language] = value;
+      return language === undefined ? undefined : options.onChange(language);
+    },
+    view: (toggleGroup) =>
+      toggleGroup
+        .root(
+          h.div.class("flex flex-wrap gap-1").attr("aria-label", options.label)
+        )
+        .children(
+          ...LANGUAGES.map((code) =>
+            toggleGroup
+              .item({
+                element: h.button.class(
+                  buttonVariants({
+                    variant: code === options.language ? "secondary" : "ghost",
+                    size: "sm",
+                  })
+                ),
+                value: code,
+              })
+              .children(languageLabels[code])
+          )
+        ),
+  });
+
+type InvalidField = "category" | "question" | "answers";
+
+const invalidFieldOf = (error: string | null): InvalidField | null => {
+  if (error === "custom.errors.category") {
+    return "category";
+  }
+  if (error === "custom.errors.question") {
+    return "question";
+  }
+  if (error === "custom.errors.answers" || error === "custom.errors.correct") {
+    return "answers";
+  }
+  return null;
+};
+
+const CategoryControl = Html.ref("QuestionFormCategory", "button");
+const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
+const AnswerControl = Html.ref("QuestionFormAnswer", "input");
+
+const focusCommand = (field: InvalidField) => {
+  if (field === "category") {
+    return HtmlCommand.focus(CategoryControl, () => Component.noop);
+  }
+  if (field === "question") {
+    return HtmlCommand.focus(QuestionControl, () => Component.noop);
+  }
+  return HtmlCommand.focus(AnswerControl.at(0), () => Component.noop);
+};
 
 const QuestionFormModel = Schema.Struct({
   editingId: Schema.NullOr(Schema.String),
@@ -721,8 +771,11 @@ const QuestionFormBase = Html.component({
           ...resetFields(),
           status: "saved",
         }).emit(QuestionFormEvents.Saved({ id })),
-      FailedSaveQuestion: ({ reason }) =>
-        $.evolve({ status: "idle", error: reason }),
+      FailedSaveQuestion: ({ reason }) => {
+        const failed = $.evolve({ status: "idle", error: reason });
+        const field = invalidFieldOf(reason);
+        return field === null ? failed : failed.run(focusCommand(field));
+      },
       PressedCancelEdit: () =>
         $.evolve({
           ...resetFields(),
@@ -754,6 +807,9 @@ const QuestionFormBase = Html.component({
       label: categoryLabel(id),
     }));
     const editing = model.editingId !== null;
+    const invalidField = invalidFieldOf(model.error);
+    const errorText = (field: InvalidField): string =>
+      invalidField === field && model.error !== null ? t(model.error) : "";
 
     return Card(h).children(
       CardHeader(h).children(
@@ -763,185 +819,254 @@ const QuestionFormBase = Html.component({
         CardDescription(h).children(t("custom.newQuestionHint"))
       ),
       CardContent(h).children(
-        h.form
-          .class("space-y-5")
-          .attr("novalidate", "")
-          .on("submit", QuestionFormMessage.SubmittedForm())
-          .children(
-            h.div.class("space-y-2").children(
-              Label(h).children(t("custom.category")),
-              Select(h, {
+        Form(h, {
+          onEmit: () => QuestionFormMessage.SubmittedForm(),
+          view: (form) =>
+            form.root(h.form.class("space-y-5")).children(
+              Field(h, {
                 key: "category",
-                class: "w-full",
-                label: t("custom.category"),
                 props: {
-                  open: model.categoryOpen,
-                  value: model.categoria,
-                  items: categoryItems,
+                  id: CATEGORY_CONTROL_ID,
+                  invalid: invalidField === "category",
                 },
-                onRequestOpen: () =>
-                  QuestionFormMessage.RequestedOpenCategory(),
-                onRequestClose: () =>
-                  QuestionFormMessage.RequestedCloseCategory(),
-                onPicked: (value) =>
-                  QuestionFormMessage.PickedCategory({ categoria: value }),
-              })
-            ),
-            h.div.class("space-y-2").children(
-              Label(h).children(t("custom.question")),
-              LanguageTabs(h, {
-                label: QUESTION_TABS_LABEL,
-                language: model.language,
-                onChange: (language) =>
-                  QuestionFormMessage.PickedContentLanguage({ language }),
+                view: (field) =>
+                  field.root(h.div.class("space-y-2")).children(
+                    field
+                      .label(h.label.class(labelClass))
+                      .children(t("custom.category")),
+                    Select(h, {
+                      key: "category",
+                      element: field.control(h.button.ref(CategoryControl)),
+                      class: "w-full",
+                      props: {
+                        id: CATEGORY_CONTROL_ID,
+                        open: model.categoryOpen,
+                        value: model.categoria,
+                        items: categoryItems,
+                      },
+                      onRequestOpen: () =>
+                        QuestionFormMessage.RequestedOpenCategory(),
+                      onRequestClose: () =>
+                        QuestionFormMessage.RequestedCloseCategory(),
+                      onPicked: (value) =>
+                        QuestionFormMessage.PickedCategory({
+                          categoria: value,
+                        }),
+                    }),
+                    field
+                      .error(h.p.class("text-destructive text-sm"))
+                      ?.children(errorText("category"))
+                  ),
               }),
-              Textarea(h, {
-                value: model.question.text[model.language],
-                placeholder: t("custom.questionPlaceholder"),
-                rows: 3,
-                onUpdate: ({ value }) =>
-                  QuestionFormMessage.UpdatedQuestionText({ value }),
-              }).attr("aria-label", t("custom.question")),
-              ImageField(h, {
-                slot: "question",
-                imageId: model.question.imageId,
-                label: t("custom.addImage"),
-                errorLabel: t("custom.errors.image"),
-                processingLabel: t("custom.processingImage"),
-                removeLabel: t("custom.removeImage"),
-                uploading: model.uploadingSlot === "question",
-                failed: model.imageErrorSlot === "question",
-                onChoose: (files) =>
-                  QuestionFormMessage.ChoseImage({ slot: "question", files }),
-                onRemove: QuestionFormMessage.RemovedImage({
-                  slot: "question",
-                }),
-              })
-            ),
-            h.div.class("space-y-2").children(
-              h.div
-                .class("flex items-center justify-between")
-                .children(
-                  Label(h).children(t("custom.answers")),
-                  h.span
-                    .class("text-muted-foreground text-xs")
-                    .children(`${model.answers.length}/${MAX_ANSWERS}`)
-                ),
-              h.p
-                .class("text-muted-foreground text-xs")
-                .children(t("custom.answersHint")),
-              LanguageTabs(h, {
-                label: ANSWER_TABS_LABEL,
-                language: model.language,
-                onChange: (language) =>
-                  QuestionFormMessage.PickedContentLanguage({ language }),
+              Field(h, {
+                key: "question",
+                props: { invalid: invalidField === "question" },
+                view: (field) =>
+                  field.root(h.div.class("space-y-2")).children(
+                    field
+                      .label(h.label.class(labelClass))
+                      .children(t("custom.question")),
+                    LanguageToggle(h, {
+                      label: QUESTION_TABS_LABEL,
+                      language: model.language,
+                      onChange: (language) =>
+                        QuestionFormMessage.PickedContentLanguage({ language }),
+                    }),
+                    field.control(
+                      h.textarea
+                        .ref(QuestionControl)
+                        .class(textareaClass)
+                        .attr("data-slot", "textarea")
+                        .attr("placeholder", t("custom.questionPlaceholder"))
+                        .attr("rows", "3")
+                        .value(model.question.text[model.language])
+                        .on("input", ({ value }) =>
+                          QuestionFormMessage.UpdatedQuestionText({ value })
+                        )
+                    ),
+                    ImageField(h, {
+                      slot: "question",
+                      imageId: model.question.imageId,
+                      label: t("custom.addImage"),
+                      errorLabel: t("custom.errors.image"),
+                      processingLabel: t("custom.processingImage"),
+                      removeLabel: t("custom.removeImage"),
+                      uploading: model.uploadingSlot === "question",
+                      failed: model.imageErrorSlot === "question",
+                      onChoose: (files) =>
+                        QuestionFormMessage.ChoseImage({
+                          slot: "question",
+                          files,
+                        }),
+                      onRemove: QuestionFormMessage.RemovedImage({
+                        slot: "question",
+                      }),
+                    }),
+                    field
+                      .error(h.p.class("text-destructive text-sm"))
+                      ?.children(errorText("question"))
+                  ),
               }),
-              h.div.class("space-y-3").children(
-                ...model.answers.map((answer, index) => {
-                  const key = keyAt(index);
-                  const letter = key.toUpperCase();
-                  const placeholder = translate(
-                    model.uiLanguage,
-                    "custom.answerPlaceholder",
-                    { letter }
-                  );
-                  const correct = model.correct.includes(key);
-                  return h.div
-                    .class(
-                      "border-border dark:bg-muted/30 space-y-2 rounded-lg border p-3"
-                    )
-                    .attrs({ role: "group", "aria-label": placeholder })
-                    .children(
-                      h.div.class("flex items-center gap-2").children(
+              Field(h, {
+                key: "answers",
+                props: {
+                  invalid: invalidField === "answers",
+                  described: true,
+                },
+                view: (field) =>
+                  field.root(h.div.class("space-y-2")).children(
+                    h.div
+                      .class("flex items-center justify-between")
+                      .children(
+                        field
+                          .legend(h.div.class(labelClass))
+                          .children(t("custom.answers")),
                         h.span
-                          .class("w-7 shrink-0 text-sm font-bold uppercase")
-                          .children(`${key}.`),
-                        Input(h, {
-                          value: answer.text[model.language],
-                          onUpdate: ({ value }) =>
-                            QuestionFormMessage.UpdatedAnswerText({
-                              index,
-                              value,
-                            }),
-                        })
-                          .attr("aria-label", placeholder)
-                          .attr("placeholder", placeholder),
-                        Button(h, {
-                          variant: correct ? "default" : "outline",
-                          size: "icon",
-                          onPress: QuestionFormMessage.ToggledCorrectAnswer({
-                            key,
-                          }),
-                        })
-                          .attr("aria-pressed", correct ? "true" : "false")
-                          .attr("aria-label", t("custom.markCorrect"))
-                          .children(Icon(h, { icon: Check })),
-                        model.answers.length > MIN_ANSWERS
-                          ? Button(h, {
-                              variant: "ghost",
-                              size: "icon",
-                              onPress: QuestionFormMessage.PressedRemoveAnswer({
-                                index,
+                          .class("text-muted-foreground text-xs")
+                          .children(`${model.answers.length}/${MAX_ANSWERS}`)
+                      ),
+                    field
+                      .description(h.p.class("text-muted-foreground text-xs"))
+                      .children(t("custom.answersHint")),
+                    LanguageToggle(h, {
+                      label: ANSWER_TABS_LABEL,
+                      language: model.language,
+                      onChange: (language) =>
+                        QuestionFormMessage.PickedContentLanguage({ language }),
+                    }),
+                    field.group(h.div.class("space-y-3")).children(
+                      ...model.answers.map((answer, index) => {
+                        const key = keyAt(index);
+                        const letter = key.toUpperCase();
+                        const placeholder = translate(
+                          model.uiLanguage,
+                          "custom.answerPlaceholder",
+                          { letter }
+                        );
+                        const correct = model.correct.includes(key);
+                        return h.div
+                          .class(
+                            "border-border dark:bg-muted/30 space-y-2 rounded-lg border p-3"
+                          )
+                          .attrs({ role: "group", "aria-label": placeholder })
+                          .children(
+                            h.div.class("flex items-center gap-2").children(
+                              h.label
+                                .class("flex min-w-0 flex-1 items-center gap-2")
+                                .children(
+                                  h.span
+                                    .class(
+                                      "w-7 shrink-0 text-sm font-bold uppercase"
+                                    )
+                                    .children(`${key}.`),
+                                  h.span.class("sr-only").children(placeholder),
+                                  Input(h, {
+                                    element: field.member(
+                                      h.input.ref(AnswerControl.at(index))
+                                    ),
+                                    value: answer.text[model.language],
+                                    onUpdate: ({ value }) =>
+                                      QuestionFormMessage.UpdatedAnswerText({
+                                        index,
+                                        value,
+                                      }),
+                                  }).attr("placeholder", placeholder)
+                                ),
+                              Button(h, {
+                                variant: correct ? "default" : "outline",
+                                size: "icon",
+                                onPress:
+                                  QuestionFormMessage.ToggledCorrectAnswer({
+                                    key,
+                                  }),
+                              })
+                                .attr(
+                                  "aria-pressed",
+                                  correct ? "true" : "false"
+                                )
+                                .attr("aria-label", t("custom.markCorrect"))
+                                .children(Icon(h, { icon: Check })),
+                              model.answers.length > MIN_ANSWERS
+                                ? Button(h, {
+                                    variant: "ghost",
+                                    size: "icon",
+                                    onPress:
+                                      QuestionFormMessage.PressedRemoveAnswer({
+                                        index,
+                                      }),
+                                  })
+                                    .attr(
+                                      "aria-label",
+                                      t("custom.removeAnswer")
+                                    )
+                                    .children(Icon(h, { icon: Trash2 }))
+                                : undefined
+                            ),
+                            ImageField(h, {
+                              slot: key,
+                              imageId: answer.imageId,
+                              label: t("custom.addImage"),
+                              errorLabel: t("custom.errors.image"),
+                              processingLabel: t("custom.processingImage"),
+                              removeLabel: t("custom.removeImage"),
+                              uploading: model.uploadingSlot === key,
+                              failed: model.imageErrorSlot === key,
+                              onChoose: (files) =>
+                                QuestionFormMessage.ChoseImage({
+                                  slot: key,
+                                  files,
+                                }),
+                              onRemove: QuestionFormMessage.RemovedImage({
+                                slot: key,
                               }),
                             })
-                              .attr("aria-label", t("custom.removeAnswer"))
-                              .children(Icon(h, { icon: Trash2 }))
-                          : undefined
-                      ),
-                      ImageField(h, {
-                        slot: key,
-                        imageId: answer.imageId,
-                        label: t("custom.addImage"),
-                        errorLabel: t("custom.errors.image"),
-                        processingLabel: t("custom.processingImage"),
-                        removeLabel: t("custom.removeImage"),
-                        uploading: model.uploadingSlot === key,
-                        failed: model.imageErrorSlot === key,
-                        onChoose: (files) =>
-                          QuestionFormMessage.ChoseImage({ slot: key, files }),
-                        onRemove: QuestionFormMessage.RemovedImage({
-                          slot: key,
-                        }),
+                          );
                       })
-                    );
-                })
-              ),
-              model.answers.length < MAX_ANSWERS
-                ? Button(h, {
-                    variant: "outline",
-                    onPress: QuestionFormMessage.PressedAddAnswer(),
-                  }).children(Icon(h, { icon: Plus }), t("custom.addAnswer"))
-                : undefined
+                    ),
+                    model.answers.length < MAX_ANSWERS
+                      ? Button(h, {
+                          variant: "outline",
+                          onPress: QuestionFormMessage.PressedAddAnswer(),
+                        }).children(
+                          Icon(h, { icon: Plus }),
+                          t("custom.addAnswer")
+                        )
+                      : undefined,
+                    field
+                      .error(h.p.class("text-destructive text-sm"))
+                      ?.children(errorText("answers"))
+                  ),
+              }),
+              model.error === null || invalidField !== null
+                ? undefined
+                : h.p
+                    .class("text-destructive text-sm")
+                    .attr("role", "alert")
+                    .children(t(model.error)),
+              h.div.class("flex items-center gap-3").children(
+                Button(h, {
+                  props: {
+                    type: "submit",
+                    disabled: model.status === "saving",
+                  },
+                }).children(
+                  Icon(h, { icon: editing ? Check : Plus }),
+                  editing ? t("custom.update") : t("custom.save")
+                ),
+                editing
+                  ? Button(h, {
+                      variant: "outline",
+                      onPress: QuestionFormMessage.PressedCancelEdit(),
+                    }).children(Icon(h, { icon: X }), t("custom.cancelEdit"))
+                  : undefined,
+                model.status === "saved"
+                  ? h.span
+                      .class("text-xs text-green-600")
+                      .children(t("custom.saved"))
+                  : undefined
+              )
             ),
-            model.error === null
-              ? undefined
-              : h.p
-                  .class("text-destructive text-sm")
-                  .attr("role", "alert")
-                  .children(t(model.error)),
-            h.div.class("flex items-center gap-3").children(
-              Button(h, {
-                props: {
-                  type: "submit",
-                  disabled: model.status === "saving",
-                },
-              }).children(
-                Icon(h, { icon: editing ? Check : Plus }),
-                editing ? t("custom.update") : t("custom.save")
-              ),
-              editing
-                ? Button(h, {
-                    variant: "outline",
-                    onPress: QuestionFormMessage.PressedCancelEdit(),
-                  }).children(Icon(h, { icon: X }), t("custom.cancelEdit"))
-                : undefined,
-              model.status === "saved"
-                ? h.span
-                    .class("text-xs text-green-600")
-                    .children(t("custom.saved"))
-                : undefined
-            )
-          )
+        })
       )
     );
   },
