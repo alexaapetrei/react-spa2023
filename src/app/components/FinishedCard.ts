@@ -29,7 +29,7 @@ import { Progress } from "@/app/ui/progress.ts";
 import { categoryStats } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 
-import { Modal } from "./Modal.ts";
+import { ConfirmDialog } from "./ConfirmDialog.ts";
 
 const confettiColors = ["#22c55e", "#3b82f6", "#eab308", "#ef4444", "#a855f7"];
 
@@ -214,26 +214,17 @@ const FinishedCardBase = Html.component({
             : undefined
         )
       ),
-      Modal(h, {
+      ConfirmDialog(h, {
         key: "reset",
-        props: { open: model.resetOpen },
-        onRequestClose: () => FinishedCardMessage.ClosedReset(),
+        open: model.resetOpen,
         title: translate(language, "common.resetCategoryConfirmTitle"),
         description: translate(language, "common.resetCategoryConfirmText"),
-        closeLabel: translate(language, "common.cancel"),
-        children: h.div.class("mt-4 flex justify-end gap-2").children(
-          Button(h, {
-            variant: "outline",
-            onPress: FinishedCardMessage.ClosedReset(),
-          }).children(translate(language, "common.cancel")),
-          Button(h, {
-            variant: "destructive",
-            onPress: FinishedCardMessage.ConfirmedReset(),
-          }).children(
-            Icon(h, { icon: RotateCcw, class: "mr-2 h-4 w-4" }),
-            resetLabel
-          )
-        ),
+        cancelLabel: translate(language, "common.cancel"),
+        confirmLabel: resetLabel,
+        confirmIcon: RotateCcw,
+        destructive: true,
+        onConfirm: FinishedCardMessage.ConfirmedReset(),
+        onClose: FinishedCardMessage.ClosedReset(),
       })
     );
   },

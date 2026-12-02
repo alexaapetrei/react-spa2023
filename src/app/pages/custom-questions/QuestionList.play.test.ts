@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { I18n, createI18n } from "@/app/services/i18n.ts";
@@ -16,7 +16,7 @@ import type { CustomQuestionDraft } from "@/lib/db/types";
 
 import { QuestionList } from "./QuestionList.ts";
 
-const listLayer = (store: Store) =>
+const listLayer = (store: MergeableStore) =>
   Layer.mergeAll(I18n.layerFor(createI18n()), UserData.layerFor(store)).pipe(
     Layer.provideMerge(TestHost.layer())
   );
@@ -119,10 +119,11 @@ describe(QuestionList, () => {
         HtmlLocator.role("button", { name: "Șterge întrebarea" })
       );
 
-      const dialog = HtmlLocator.role("dialog", {
+      const dialog = HtmlLocator.role("alertdialog", {
         name: "Șterge întrebarea?",
       });
       yield* play.expect(dialog).toExist();
+      yield* play.expect(dialog).toHaveAttribute("aria-describedby", /./u);
       yield* play.expect(rows()).toHaveCount(1);
       assert.strictEqual(customQuestionsSnapshot(store).length, 1);
 
@@ -154,14 +155,28 @@ describe(QuestionList, () => {
       yield* play.click(
         HtmlLocator.role("button", { name: "Șterge întrebarea" })
       );
-      yield* play.click(
-        Locator.inside(
-          HtmlLocator.role("dialog"),
-          Locator.attr("data-action", "cancel-delete")
+
+      const dialog = HtmlLocator.role("alertdialog");
+      yield* play.expect(dialog).toExist();
+      yield* play
+        .expect(
+          Locator.inside(
+            dialog,
+            HtmlLocator.role("button", { name: "Anulează" })
+          )
         )
+        .toHaveAttribute("autofocus", "");
+
+      yield* play.click(Locator.attr("data-dialog-backdrop"));
+      yield* play.expect(dialog).toExist();
+      yield* play.expect(rows()).toHaveCount(1);
+      assert.strictEqual(customQuestionsSnapshot(store).length, 1);
+
+      yield* play.click(
+        Locator.inside(dialog, HtmlLocator.role("button", { name: "Anulează" }))
       );
 
-      yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+      yield* play.expect(dialog).toBeAbsent();
       yield* play.expect(rows()).toHaveCount(1);
       assert.strictEqual(customQuestionsSnapshot(store).length, 1);
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
@@ -191,7 +206,7 @@ describe(QuestionList, () => {
   describe("question image", () => {
     const mediaUrl = "blob:question-thumbnail";
 
-    const mediaLayer = (store: Store) =>
+    const mediaLayer = (store: MergeableStore) =>
       Layer.mergeAll(
         I18n.layerFor(createI18n()),
         Layer.effect(

@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Pencil, Trash2 } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
 
-import { Modal } from "@/app/components/Modal.ts";
+import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
@@ -243,28 +243,19 @@ const QuestionListBase = Html.component({
                 .children(translate(language, "custom.empty"))
         )
       ),
-      Modal(h, {
+      ConfirmDialog(h, {
         key: "confirm-delete",
-        props: { open: model.pendingDelete !== null },
-        onRequestClose: () => QuestionListMessage.ClosedDelete(),
+        open: model.pendingDelete !== null,
         title: `${deleteLabel}?`,
         description:
           pending === undefined
             ? undefined
             : questionContent(pending, language).text,
-        closeLabel: translate(language, "common.cancel"),
-        children: h.div.class("mt-4 flex justify-end gap-2").children(
-          Button(h, {
-            variant: "outline",
-            onPress: QuestionListMessage.ClosedDelete(),
-          })
-            .attr("data-action", "cancel-delete")
-            .children(translate(language, "common.cancel")),
-          Button(h, {
-            variant: "destructive",
-            onPress: QuestionListMessage.ConfirmedDelete(),
-          }).children(deleteLabel)
-        ),
+        cancelLabel: translate(language, "common.cancel"),
+        confirmLabel: deleteLabel,
+        destructive: true,
+        onConfirm: QuestionListMessage.ConfirmedDelete(),
+        onClose: QuestionListMessage.ClosedDelete(),
       })
     );
   },

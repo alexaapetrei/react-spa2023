@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import type { Store } from "tinybase";
+import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { AppRoute } from "@/app/routes.ts";
@@ -13,7 +13,7 @@ import { createUserStore } from "@/lib/db/store";
 
 import { FinishedCard } from "./FinishedCard.ts";
 
-const layer = (store: Store) =>
+const layer = (store: MergeableStore) =>
   Layer.mergeAll(
     UserData.layerFor(store),
     Router.memory({ routes: AppRoute, url: "/" })
@@ -30,8 +30,11 @@ const props = {
 const resetTrigger = () =>
   HtmlLocator.role("button", { name: "Reîncepe această categorie" });
 
-const insideDialog = (locator: Locator.Locator) =>
-  Locator.inside(HtmlLocator.role("dialog"), locator);
+const insideAlert = (locator: Locator.Locator) =>
+  Locator.inside(HtmlLocator.role("alertdialog"), locator);
+
+const cancelButton = () =>
+  insideAlert(Locator.text("Anulează", { exact: true }));
 
 describe(FinishedCard, () => {
   beforeEach(() => {
@@ -109,19 +112,28 @@ describe(FinishedCard, () => {
 
       yield* play.click(resetTrigger());
       yield* play.expect(Locator.text("Reîncepi?")).toExist();
-      yield* play.expect(HtmlLocator.role("dialog")).toExist();
+      yield* play.expect(HtmlLocator.role("alertdialog")).toExist();
+      yield* play
+        .expect(insideAlert(resetTrigger()))
+        .toHaveAttribute("data-variant", "destructive");
+      yield* play.expect(cancelButton()).toHaveAttribute("autofocus", "");
 
-      yield* play.click(
-        insideDialog(Locator.text("Anulează", { exact: true }))
-      );
-      yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+      yield* play.click(Locator.attr("data-dialog-backdrop"));
+      yield* play.expect(HtmlLocator.role("alertdialog")).toExist();
+      assert.deepStrictEqual(progressSnapshot(store), {
+        corecte: [],
+        gresite: ["a-1", "b-1"],
+      });
+
+      yield* play.click(cancelButton());
+      yield* play.expect(HtmlLocator.role("alertdialog")).toBeAbsent();
       assert.deepStrictEqual(progressSnapshot(store), {
         corecte: [],
         gresite: ["a-1", "b-1"],
       });
 
       yield* play.click(resetTrigger());
-      yield* play.click(insideDialog(resetTrigger()));
+      yield* play.click(insideAlert(resetTrigger()));
 
       assert.deepStrictEqual(progressSnapshot(store), {
         corecte: [],
