@@ -2,25 +2,7 @@ import type { TablesSchema, ValuesSchema } from "tinybase";
 
 import { LANGUAGES } from "./types.ts";
 
-export const CORPUS_SCHEMA_VERSION = 1;
-
 export const USER_SCHEMA_VERSION = 1;
-
-export const DATASET_VERSION = 1;
-
-export const corpusTablesSchema: TablesSchema = {
-  questions: {
-    id: { type: "string" },
-    categoria: { type: "string" },
-    correct: { type: "string" },
-    i: { type: "number", allowNull: true },
-    ro: { type: "object" },
-    en: { type: "object" },
-    de: { type: "object" },
-    hu: { type: "object" },
-    search: { type: "string" },
-  },
-};
 
 export const userTablesSchema: TablesSchema = {
   progress: {
@@ -55,7 +37,6 @@ export const userTablesSchema: TablesSchema = {
 
 export const userValuesSchema: ValuesSchema = {
   schemaVersion: { type: "number", default: USER_SCHEMA_VERSION },
-  datasetVersion: { type: "number", default: 0 },
   lang: { type: "string", default: "ro" },
   legacyMigrationVersion: { type: "number", default: 0 },
   lastCategoria: { type: "string", default: "" },

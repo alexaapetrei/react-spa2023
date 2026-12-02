@@ -2,11 +2,11 @@ import { startCrossTabSync } from "./cross-tab.ts";
 import type { CrossTabSync } from "./cross-tab.ts";
 import { createStorePersistence } from "./persist.ts";
 import type { StorePersistence } from "./persist.ts";
-import { corpusStore, userStore } from "./store.ts";
-
-export const CORPUS_DB_NAME = "urssur-corpus-v1";
+import { userStore } from "./store.ts";
 
 export const USER_DB_NAME = "urssur-user-v1";
+
+const userPersistence = createStorePersistence(userStore(), USER_DB_NAME);
 
 interface StoreRuntime {
   readonly ready: Promise<void>;
@@ -26,12 +26,7 @@ const startRuntime = (): StoreRuntime => {
     if (typeof window === "undefined") {
       return;
     }
-    const corpusPersistence = createStorePersistence(
-      corpusStore(),
-      CORPUS_DB_NAME
-    );
-    const userPersistence = createStorePersistence(userStore(), USER_DB_NAME);
-    persistences.push(corpusPersistence, userPersistence);
+    persistences.push(userPersistence);
     await Promise.all(persistences.map((persistence) => persistence.ready));
     crossTab = startCrossTabSync(userPersistence);
   })();
@@ -91,4 +86,4 @@ export const subscribeReady = (listener: () => void): (() => void) => {
   };
 };
 
-export { corpusStore, userStore } from "./store.ts";
+export { userStore } from "./store.ts";

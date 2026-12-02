@@ -13,26 +13,10 @@ import {
   currentLanguage,
   translate,
 } from "@/app/services/i18n";
-import { DATASET_VERSION } from "@/lib/db/schema";
-import { corpusStore, userStore } from "@/lib/db/store";
 import { LANGUAGES } from "@/lib/db/types";
+import { loadCategoria } from "@/lib/quiz-data";
 import en from "@/locales/en/tr.json";
 import ro from "@/locales/ro/tr.json";
-
-const seedCorpus = (): void => {
-  const corpus = corpusStore();
-  corpus.setRow("questions", "lang-ro", {
-    id: "lang-ro",
-    categoria: "lang",
-    correct: "a",
-    i: 0,
-    ro: { q: "Întrebare în română", ans: { a: "Da" } },
-    en: { q: "Question in English", ans: { a: "Yes" } },
-  });
-  userStore().setValue("datasetVersion", DATASET_VERSION);
-};
-
-seedCorpus();
 
 let mounts = 0;
 
@@ -77,7 +61,7 @@ const LanguageProbe = Html.component({
         onFailure: () => "failed",
         onSuccess: ({ value }) =>
           `${translate(model.language, "nav.settings")} ${
-            value.lang?.[0]?.q ?? ""
+            value.a?.length ?? 0
           }`,
       })
     ),
@@ -98,6 +82,8 @@ describe("language to LoadCategoria args", () => {
   it.effect("changes the query args when the language changes", () =>
     Effect.gen(function* wiresLanguage() {
       const i18n = yield* I18n;
+      const roCorpus = yield* Effect.promise(() => loadCategoria("ro"));
+      const roCount = roCorpus.a?.length ?? 0;
       const play = yield* Play.make(LanguageProbe, {});
 
       assert.strictEqual(mounts, 1);
@@ -107,7 +93,7 @@ describe("language to LoadCategoria args", () => {
       assert.ok(AsyncResult.isSuccess(roEntry.view));
       assert.strictEqual(roEntry.watchers, 1);
       yield* play
-        .expect(Locator.text(`${ro.nav.settings} Întrebare în română`))
+        .expect(Locator.text(`${ro.nav.settings} ${roCount}`))
         .toExist();
 
       yield* i18n.change("en");
@@ -122,7 +108,7 @@ describe("language to LoadCategoria args", () => {
         0
       );
       yield* play
-        .expect(Locator.text(`${en.nav.settings} Question in English`))
+        .expect(Locator.text(`${en.nav.settings} ${roCount}`))
         .toExist();
 
       assert.strictEqual(mounts, 1);

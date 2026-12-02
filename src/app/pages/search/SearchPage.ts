@@ -13,10 +13,9 @@ import { Label } from "@/app/ui/label.ts";
 import { categoryLabel } from "@/lib/categories";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { LANGUAGES } from "@/lib/db/types";
-import type { SearchResult } from "@/lib/db/types";
-import { questionNumber } from "@/lib/quiz-data";
 
 import { SearchQuestions, groupByCategoria } from "./SearchQuestions.ts";
+import type { SearchHit } from "./SearchQuestions.ts";
 
 const SNIPPET_LENGTH = 220;
 
@@ -80,7 +79,7 @@ const highlightedParts = <Msg>(
 const ResultLink = <Msg>(
   h: Html.H<Msg>,
   options: {
-    readonly result: SearchResult;
+    readonly result: SearchHit;
     readonly terms: readonly string[];
   }
 ) => {
@@ -92,7 +91,7 @@ const ResultLink = <Msg>(
         AppRoute.Categoria.href({
           params: {
             categoria: result.categoria,
-            nr: String(questionNumber(result)),
+            nr: String(result.number),
           },
         })
       )

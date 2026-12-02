@@ -1,11 +1,14 @@
 import { Query } from "@effect/ui";
 import { Duration, Effect, Schema } from "effect";
 
+import { indexInCategory, loadCorpus } from "@/lib/db/corpus/corpus";
+import type { Corpus } from "@/lib/db/corpus/corpus";
 import { searchCorpus } from "@/lib/db/corpus/search";
 import { searchCustom } from "@/lib/db/custom-search";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language, SearchResult } from "@/lib/db/types";
-import { corpusSize } from "@/lib/quiz-data";
+
+export type SearchHit = SearchResult & { readonly number: number };
 
 const SearchResultSchema = Schema.Struct({
   id: Schema.String,
@@ -14,54 +17,65 @@ const SearchResultSchema = Schema.Struct({
   lang: Schema.Literals(LANGUAGES),
   source: Schema.Literals(["corpus", "custom"]),
   position: Schema.Number,
+  number: Schema.Number,
 });
 
-const RESULT_LIMIT = 40;
+export const SEARCH_RESULT_LIMIT = 40;
 
-export const searchAll = (
+const customNumberOf = (
+  corpus: Corpus,
+  result: SearchResult,
+  custom: readonly SearchResult[]
+): number =>
+  (corpus.totals.get(result.categoria) ?? 0) +
+  Math.max(
+    0,
+    custom.findIndex(
+      (entry) => entry.categoria === result.categoria && entry.id === result.id
+    )
+  );
+
+export const searchAll = async (
   query: string,
   language: Language,
-  limit = RESULT_LIMIT
-): SearchResult[] => {
+  limit = SEARCH_RESULT_LIMIT
+): Promise<readonly SearchHit[]> => {
   const cap = Number.isFinite(limit) ? Math.floor(limit) : 0;
   if (cap <= 0) {
     return [];
   }
-  const merged = [
-    ...searchCorpus(query, language, cap),
-    ...searchCustom(query, language, cap),
-  ];
+  const corpus = await loadCorpus(language);
+  const found = searchCorpus(corpus, query, language, cap);
+  const custom = searchCustom(query, language, cap);
+
   const seen = new Set<string>();
-  const unique: SearchResult[] = [];
-  for (const result of merged) {
+  const merged: SearchHit[] = [];
+  for (const result of found) {
     const key = `${result.source}:${result.id}`;
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
-    unique.push(result);
+    merged.push({
+      ...result,
+      number: indexInCategory(corpus, result.categoria, result.id),
+    });
   }
-  return unique
+  for (const result of custom) {
+    const key = `${result.source}:${result.id}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    merged.push({
+      ...result,
+      number: customNumberOf(corpus, result, custom),
+    });
+  }
+
+  return merged
     .toSorted((left, right) => left.position - right.position)
     .slice(0, cap);
-};
-
-export const groupByCategoria = (
-  results: readonly SearchResult[]
-): { readonly categoria: string; readonly results: SearchResult[] }[] => {
-  const groups = new Map<string, SearchResult[]>();
-  for (const result of results) {
-    const bucket = groups.get(result.categoria);
-    if (bucket === undefined) {
-      groups.set(result.categoria, [result]);
-    } else {
-      bucket.push(result);
-    }
-  }
-  return [...groups].map(([categoria, grouped]) => ({
-    categoria,
-    results: grouped,
-  }));
 };
 
 export class SearchQuestions extends Query.Service<SearchQuestions>()(
@@ -77,14 +91,36 @@ export class SearchQuestions extends Query.Service<SearchQuestions>()(
     staleTime: Duration.infinity,
   }
 ) {
-  static readonly layer = this.toLayer(({ language, query }) =>
-    Effect.tryPromise({
-      try: async () => {
-        await corpusSize();
-        return searchAll(query, language);
-      },
-      catch: (cause) =>
-        cause instanceof Error ? cause.message : String(cause),
-    })
+  static readonly layer = this.toLayer(
+    ({
+      query,
+      language,
+    }: {
+      readonly query: string;
+      readonly language: Language;
+    }) =>
+      Effect.tryPromise({
+        try: () => searchAll(query, language),
+        catch: (cause) =>
+          cause instanceof Error ? cause.message : String(cause),
+      })
   );
 }
+
+export const groupByCategoria = (
+  results: readonly SearchHit[]
+): { categoria: string; results: SearchHit[] }[] => {
+  const groups = new Map<string, SearchHit[]>();
+  for (const result of results) {
+    const bucket = groups.get(result.categoria);
+    if (bucket === undefined) {
+      groups.set(result.categoria, [result]);
+    } else {
+      bucket.push(result);
+    }
+  }
+  return [...groups].map(([categoria, grouped]) => ({
+    categoria,
+    results: grouped,
+  }));
+};

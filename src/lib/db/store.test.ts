@@ -7,19 +7,7 @@ import {
   splitCustomContentRowId,
 } from "./keys.ts";
 import { createStorePersistence } from "./persist.ts";
-import { createCorpusStore, createUserStore } from "./store.ts";
-
-const corpusRow = {
-  id: "a-1",
-  categoria: "a",
-  correct: "1",
-  i: null,
-  ro: { q: "Intrebare", ans: { "1": "Da" } },
-  en: { q: "Question", ans: { "1": "Yes" } },
-  de: { q: "Frage", ans: { "1": "Ja" } },
-  hu: { q: "Kerdes", ans: { "1": "Igen" } },
-  search: "intrebare question frage kerdes a",
-};
+import { createUserStore } from "./store.ts";
 
 const progressRow = {
   questionId: "a-1",
@@ -47,38 +35,6 @@ const mediaRow = {
 };
 
 describe("db schemas", () => {
-  it("accepts valid corpus rows and rejects unknown tables and cells", () => {
-    const store = createCorpusStore();
-    store.setRow("questions", "a-1", corpusRow);
-    store.setRow("questions", "a-2", { ...corpusRow, id: "a-2", i: "1" });
-    store.setRow("questions", "a-3", { ...corpusRow, id: "a-3", search: 7 });
-    store.setRow("questions", "a-4", {
-      id: "a-4",
-      categoria: "a",
-      correct: "1",
-      ro: { q: "Intrebare", ans: {} },
-      en: { q: "Question", ans: {} },
-      de: { q: "Frage", ans: {} },
-      hu: { q: "Kerdes", ans: {} },
-      search: "intrebare question frage kerdes a",
-    });
-    store.setRow("unknown", "a-1", corpusRow);
-
-    expect({
-      valid: { ...store.getRow("questions", "a-1") },
-      invalidNumber: store.getCell("questions", "a-2", "i"),
-      invalidString: store.getCell("questions", "a-3", "search"),
-      optionalNumber: store.hasRow("questions", "a-4"),
-      unknownTable: store.hasTable("unknown"),
-    }).toStrictEqual({
-      valid: corpusRow,
-      invalidNumber: undefined,
-      invalidString: undefined,
-      optionalNumber: true,
-      unknownTable: false,
-    });
-  });
-
   it("accepts valid user rows and rejects out-of-schema values", () => {
     const store = createUserStore();
     store.setRow("progress", "a-1", progressRow);
@@ -119,7 +75,6 @@ describe("db schemas", () => {
       invalidMedia: store.getCell("media", "cd", "bytes"),
       values: {
         schemaVersion: store.getValue("schemaVersion"),
-        datasetVersion: store.getValue("datasetVersion"),
         lang: store.getValue("lang"),
         legacyMigrationVersion: store.getValue("legacyMigrationVersion"),
         lastCategoria: store.getValue("lastCategoria"),
@@ -140,7 +95,6 @@ describe("db schemas", () => {
       invalidMedia: undefined,
       values: {
         schemaVersion: 1,
-        datasetVersion: 0,
         lang: "de",
         legacyMigrationVersion: 0,
         lastCategoria: "a",
@@ -176,33 +130,6 @@ describe("db id builders", () => {
 });
 
 describe("db persistence", () => {
-  it("persists and reloads the corpus store", async () => {
-    const dbName = "urssur-corpus-test-reload";
-    const store = createCorpusStore();
-    const persistence = createStorePersistence(store, dbName);
-    await persistence.ready;
-    store.setRow("questions", "a-1", corpusRow);
-    await persistence.persister.save();
-    await persistence.destroy();
-
-    const reopened = createCorpusStore();
-    const second = createStorePersistence(reopened, dbName);
-    await second.ready;
-
-    expect({
-      rowCount: reopened.getRowCount("questions"),
-      row: { ...reopened.getRow("questions", "a-1") },
-      dbName: second.persister.getDbName(),
-    }).toStrictEqual({
-      rowCount: 1,
-      row: corpusRow,
-      dbName,
-    });
-
-    await second.destroy();
-    await second.destroy();
-  });
-
   it("persists and reloads the user store", async () => {
     const dbName = "urssur-user-test-reload";
     const store = createUserStore();
@@ -236,27 +163,5 @@ describe("db persistence", () => {
     });
 
     await second.destroy();
-  });
-
-  it("keeps stores isolated by database name", async () => {
-    const store = createCorpusStore();
-    const persistence = createStorePersistence(
-      store,
-      "urssur-corpus-test-isolated"
-    );
-    await persistence.ready;
-    store.setRow("questions", "a-1", corpusRow);
-    await persistence.destroy();
-
-    const other = createCorpusStore();
-    const otherPersistence = createStorePersistence(
-      other,
-      "urssur-corpus-test-other"
-    );
-    await otherPersistence.ready;
-
-    expect(other.getRowCount("questions")).toBe(0);
-
-    await otherPersistence.destroy();
   });
 });

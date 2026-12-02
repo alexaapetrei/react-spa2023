@@ -5,33 +5,71 @@ import { it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import type { Store } from "tinybase";
-import { afterAll, beforeAll, beforeEach, describe } from "vite-plus/test";
+import { beforeEach, describe } from "vite-plus/test";
 
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
-import { corpusStore, userStore } from "@/lib/db/store.ts";
-import type { CustomQuestionDraft } from "@/lib/db/types.ts";
+import { normalizeSearchText } from "@/lib/db/corpus/search-text";
+import { searchCustom } from "@/lib/db/custom-search";
+import { userStore } from "@/lib/db/store.ts";
+import type { CustomQuestionDraft, Language } from "@/lib/db/types.ts";
 
 import { SearchPageNoDeps } from "./SearchPage.ts";
-import { SearchQuestions, searchAll } from "./SearchQuestions.ts";
+import type { SearchHit } from "./SearchQuestions.ts";
+import { SearchQuestions } from "./SearchQuestions.ts";
 
-const corpusQuestion = (
-  id: string,
-  categoria: string,
-  text: string,
-  search: string
-): void => {
-  const content = { q: text, ans: { a: "da", b: "nu" } };
-  corpusStore().setRow("questions", id, {
-    id,
-    categoria,
-    correct: "a",
-    ro: content,
-    en: content,
-    de: content,
-    hu: content,
-    search,
-  });
+const hits: readonly SearchHit[] = [
+  {
+    id: "a-1",
+    categoria: "a",
+    text: "Red traffic light",
+    lang: "ro",
+    source: "corpus",
+    position: 0,
+    number: 0,
+  },
+  {
+    id: "a-2",
+    categoria: "a",
+    text: "Roundabout priority",
+    lang: "ro",
+    source: "corpus",
+    position: 0,
+    number: 1,
+  },
+  {
+    id: "b-1",
+    categoria: "b",
+    text: "Roundabout exit",
+    lang: "ro",
+    source: "corpus",
+    position: 0,
+    number: 0,
+  },
+  {
+    id: "t-1",
+    categoria: "t",
+    text: `${Array.from({ length: 80 }, () => "filler").join(" ")} lighthouse`,
+    lang: "ro",
+    source: "corpus",
+    position: 0,
+    number: 0,
+  },
+];
+
+const stubSearch = (
+  query: string,
+  language: Language
+): readonly SearchHit[] => {
+  const needle = normalizeSearchText(query);
+  const corpus = hits.filter((hit) =>
+    normalizeSearchText(hit.text).includes(needle)
+  );
+  const custom = searchCustom(query, language, 40).map((result, index) => ({
+    ...result,
+    number: 2 + index,
+  }));
+  return [...corpus, ...custom];
 };
 
 const searchLayer = (store: Store) =>
@@ -40,7 +78,7 @@ const searchLayer = (store: Store) =>
     UserData.layerFor(store),
     Query.layer(),
     SearchQuestions.toLayer(({ language, query }) =>
-      Effect.sync(() => searchAll(query, language))
+      Effect.sync(() => stubSearch(query, language))
     )
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
@@ -68,27 +106,10 @@ const customDraft = (text: string): CustomQuestionDraft => ({
 describe(SearchPageNoDeps, () => {
   const store = userStore();
 
-  beforeAll(() => {
-    corpusStore().delTable("questions");
-    corpusQuestion("a-1", "a", "Red traffic light", "red traffic light stop");
-    corpusQuestion("a-2", "a", "Roundabout priority", "roundabout priority");
-    corpusQuestion("b-1", "b", "Roundabout exit", "roundabout exit");
-    corpusQuestion(
-      "t-1",
-      "t",
-      `${Array.from({ length: 80 }, () => "filler").join(" ")} lighthouse`,
-      "lighthouse"
-    );
-  });
-
   beforeEach(() => {
     localStorage.clear();
     store.delTable("customQuestions");
     store.delTable("customContent");
-  });
-
-  afterAll(() => {
-    corpusStore().delTable("questions");
   });
 
   it.effect("renders the initial hint for an empty query", () => {
