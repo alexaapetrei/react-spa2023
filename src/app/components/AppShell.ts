@@ -2,7 +2,8 @@ import { Component, Mount, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { PanelLeft, PanelRight } from "@lucide/icons";
 import { cn } from "cn";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
+import type * as Cause from "effect/Cause";
 
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -56,6 +57,72 @@ const AppShellMessage = UiSchema.TaggedEnum({
   EndedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
   CancelledSwipe: { pointerId: Schema.Number },
 });
+
+type ShellMessage = typeof AppShellMessage.Type;
+
+type ShellQueue = Queue.Queue<ShellMessage, Cause.Done>;
+
+const offerMove = (queue: ShellQueue, event: PointerEvent): void => {
+  Queue.offerUnsafe(
+    queue,
+    AppShellMessage.MovedSwipe({
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    })
+  );
+};
+
+const offerEnd = (queue: ShellQueue, event: PointerEvent): void => {
+  Queue.offerUnsafe(
+    queue,
+    AppShellMessage.EndedSwipe({
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    })
+  );
+};
+
+const offerCancel = (queue: ShellQueue, event: PointerEvent): void => {
+  Queue.offerUnsafe(
+    queue,
+    AppShellMessage.CancelledSwipe({ pointerId: event.pointerId })
+  );
+};
+
+const pointerHandlerFor =
+  (queue: ShellQueue) =>
+  (event: PointerEvent): void => {
+    if (event.type === "pointermove") {
+      offerMove(queue, event);
+      return;
+    }
+    if (event.type === "pointerup") {
+      offerEnd(queue, event);
+      return;
+    }
+    offerCancel(queue, event);
+  };
+
+const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* listenForPointer() {
+      const onPointer = pointerHandlerFor(queue);
+
+      window.addEventListener("pointermove", onPointer);
+      window.addEventListener("pointerup", onPointer);
+      window.addEventListener("pointercancel", onPointer);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener("pointermove", onPointer);
+          window.removeEventListener("pointerup", onPointer);
+          window.removeEventListener("pointercancel", onPointer);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
 
 const LockPageScroll = Mount.make("LockPageScroll", {}, () =>
   Effect.acquireRelease(
@@ -285,7 +352,10 @@ const AppShellBase = Html.component({
       },
       CancelledSwipe: () => $.evolve({ drag: () => null, swipe: () => null }),
     }),
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
+    ...(model.drag === null
+      ? []
+      : [Subscription.make("swipe", swipePointerEvents())]),
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
@@ -365,7 +435,7 @@ const AppShellBase = Html.component({
         h.main
           .class(
             cn(
-              "bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:transition-[transform,filter,box-shadow] max-md:duration-200 max-md:ease-out",
+              "bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:touch-pan-y max-md:transition-[transform,filter,box-shadow] max-md:duration-200 max-md:ease-out",
               !mobileOpen && "max-md:translate-x-0",
               mobileOpenLeft && "max-md:translate-x-72 max-md:blur-[2px]",
               mobileOpenRight && "max-md:-translate-x-72 max-md:blur-[2px]"
@@ -434,7 +504,11 @@ const AppShellBase = Html.component({
           ),
         mobileOpen
           ? h.div
-              .class("fixed inset-0 z-30 md:hidden")
+              .class(
+                mobileOpenLeft
+                  ? "fixed inset-y-0 right-0 left-72 z-30 md:hidden"
+                  : "fixed inset-y-0 right-72 left-0 z-30 md:hidden"
+              )
               .attr("data-slot", "sidebar-overlay")
               .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
                 AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
