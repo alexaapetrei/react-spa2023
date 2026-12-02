@@ -335,7 +335,7 @@ const AppShellBase = Html.component({
             language,
             resolvedTheme: resolved,
             collapsed: leftCollapsed,
-            mobileOpen: mobileOpenLeft,
+            mobileOpen: mobileOpenLeft || swipe?.side === "left",
             routeTag: h.props.route._tag,
           },
           onEmit: {
@@ -427,7 +427,7 @@ const AppShellBase = Html.component({
                 categoria: question.categoria,
                 nr: question.nr,
                 collapsed: rightCollapsed,
-                mobileOpen: mobileOpenRight,
+                mobileOpen: mobileOpenRight || swipe?.side === "right",
               },
               onEmit: {
                 DismissedNavigation: () =>

@@ -131,6 +131,19 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("reveals the rail while the drag is still in progress", () =>
+    Effect.gen(function* revealsDuringDrag() {
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(140, 204));
+
+      yield* play
+        .expect(Locator.attr("data-side", "left"))
+        .toHaveAttribute("class", / visible/u);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
   it.effect("leaves the rail closed when the drag is short", () =>
     Effect.gen(function* staysClosed() {
       const play = yield* HtmlPlay.make(App, props);
