@@ -263,6 +263,14 @@ const questionOf = (
   return undefined;
 };
 
+const overlayShadow = (edge: "left" | "right" | undefined): string => {
+  if (edge === undefined) {
+    return "none";
+  }
+  const cast = edge === "left" ? "-4px" : "4px";
+  return `var(--sidebar-overlay-shadow, ${cast} 0 12px rgb(0 0 0 / 20%))`;
+};
+
 const glowEdgeOf = (
   leftOpen: boolean,
   rightOpen: boolean
@@ -696,9 +704,7 @@ const AppShellBase = Html.component({
           .style({
             paddingInline:
               "env(safe-area-inset-left) env(safe-area-inset-right)",
-            boxShadow: mobileOpen
-              ? "var(--sidebar-overlay-shadow, 0 0 2rem rgb(0 0 0 / 32%))"
-              : "none",
+            boxShadow: overlayShadow(glowEdge),
             ...swipeStyle,
           })
           .children(
