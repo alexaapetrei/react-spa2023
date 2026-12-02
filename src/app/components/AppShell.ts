@@ -447,13 +447,14 @@ const AppShellBase = Html.component({
           : $.run(ChangeLanguage.make({ language })),
       RequestedThemeSidebarLeft: ({ theme }) =>
         theme === $.model.theme ? $.model : $.run(ChangeTheme.make({ theme })),
-      DismissedNavigationSidebarLeft: () => $.evolve({ leftMobileOpen: false }),
+      DismissedNavigationSidebarLeft: () =>
+        $.evolve({ leftMobileOpen: false, swipe: () => null }),
       RequestedToggleSidebarLeft: () =>
         isMobileViewport()
           ? $.evolve({ leftMobileOpen: (open) => !open })
           : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
       DismissedNavigationSidebarRight: () =>
-        $.evolve({ rightMobileOpen: false }),
+        $.evolve({ rightMobileOpen: false, swipe: () => null }),
       PressedSwipe: ({ pointerId, x, y, pointerType }) =>
         pointerType === "touch" && isMobileViewport()
           ? $.evolve({
@@ -531,8 +532,9 @@ const AppShellBase = Html.component({
 
         const width = mobilePanelWidth();
         const offset = $.model.swipe?.progress ?? 0;
-        const velocity = velocityOver(drag.samples, Date.now());
-        const projected = offset + velocity * PROJECT_MS;
+        const travelVelocity =
+          velocityOver(drag.samples, Date.now()) * (side === "left" ? 1 : -1);
+        const projected = offset + travelVelocity * PROJECT_MS;
         const nextOpen = projected > width / 2;
 
         return $.evolve({
@@ -542,8 +544,8 @@ const AppShellBase = Html.component({
             progress: nextOpen ? width : 0,
             settling: true,
             settledAt: Date.now(),
-            velocity,
-            settleMs: settleDuration(velocity),
+            velocity: travelVelocity,
+            settleMs: settleDuration(travelVelocity),
           }),
           leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),

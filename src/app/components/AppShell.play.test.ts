@@ -201,6 +201,30 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("drives the right rail with the same gesture", () =>
+    Effect.gen(function* drivesRightRail() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.Categoria({ params: { categoria: "a", nr: "0" } }),
+      });
+      yield* play.fire(inset, "pointerdown", touch(380, 200));
+      yield* play.fire(inset, "pointermove", touch(220, 204));
+      yield* play.fire(inset, "pointermove", touch(110, 204));
+      yield* play.fire(inset, "pointerup", touch(110, 204));
+
+      yield* play.expect(inset).toHaveAttribute("class", /-translate-x-72/u);
+
+      yield* play.fire(inset, "pointerdown", touch(120, 200));
+      yield* play.fire(inset, "pointermove", touch(320, 204));
+      yield* play.fire(inset, "pointerup", touch(320, 204));
+
+      yield* play
+        .expect(Locator.attr("class", /-translate-x-72/u))
+        .toBeAbsent();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/categoria/a/0")))
+  );
+
   it.effect("leaves the rail closed when the drag is short", () =>
     Effect.gen(function* staysClosed() {
       defineMatchMedia(true);
