@@ -59,8 +59,6 @@ export const AppSidebarRight = Html.component({
     nr: Schema.Number,
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
-    mobileOffset: Schema.NullOr(Schema.Number),
-    settling: Schema.Boolean,
   }),
   model: Schema.Struct({
     retakeInfoOpen: Schema.Boolean,
@@ -96,15 +94,7 @@ export const AppSidebarRight = Html.component({
         $.emit(AppSidebarRightEvents.DismissedNavigation()),
     }),
   view: (h, model) => {
-    const {
-      language,
-      categoria,
-      nr,
-      collapsed,
-      mobileOpen,
-      mobileOffset,
-      settling,
-    } = h.props;
+    const { language, categoria, nr, collapsed, mobileOpen } = h.props;
     const progress = progressOf(h.queries.progress);
     const customCounts = countByCategory(
       customQuestionsOf(h.queries.customQuestions)
@@ -130,25 +120,16 @@ export const AppSidebarRight = Html.component({
       params: { categoria, nr: "0" },
     });
 
-    const offsetStyle: Record<string, string> = {};
-    if (mobileOffset !== null) {
-      offsetStyle.translate = `${mobileOffset}px 0`;
-      offsetStyle.transition = settling
-        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
-        : "none";
-    }
-
     return h.aside
       .class(
         cn(
-          "bg-sidebar text-sidebar-foreground fixed inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col overflow-hidden border-l transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh",
+          "drawer-panel bg-sidebar text-sidebar-foreground fixed inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col overflow-hidden border-l transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh md:translate-none",
           collapsed ? "md:w-0 md:border-0" : "md:w-80",
           mobileOpen
             ? "visible"
             : "pointer-events-none invisible md:pointer-events-auto md:visible"
         )
       )
-      .style(offsetStyle)
       .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
         pointerType === "touch"
           ? AppSidebarRightMessage.PressedPanel({ pointerId, x, y })

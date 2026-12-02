@@ -43,6 +43,13 @@ const touch = (x: number, y: number) => ({
 
 const inset = Locator.attr("data-slot", "sidebar-inset");
 
+const openLeft = Locator.attr("data-drawer", "left");
+const openRight = Locator.attr("data-drawer", "right");
+const closed = Locator.attr("data-drawer", "closed");
+
+const shifted = (px: string): Locator.Locator =>
+  Locator.attr("style", new RegExp(`--drawer-x:${px}`, "u"));
+
 const defineMatchMedia = (mobile: boolean): void => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -128,15 +135,13 @@ describe("App shell", () => {
 
       yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
 
-      yield* play
-        .expect(Locator.attr("class", /max-md:translate-x-72/u))
-        .toExist();
+      yield* play.expect(openLeft).toExist();
+      yield* play.expect(shifted("288px")).toExist();
 
       yield* play.click(Locator.attr("data-slot", "sidebar-overlay"));
 
-      yield* play
-        .expect(Locator.attr("class", /max-md:translate-x-72/u))
-        .toBeAbsent();
+      yield* play.expect(openLeft).toBeAbsent();
+      yield* play.expect(shifted("0px")).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -150,7 +155,8 @@ describe("App shell", () => {
       yield* play.fire(inset, "pointermove", touch(250, 206));
       yield* play.fire(inset, "pointerup", touch(250, 206));
 
-      yield* play.expect(inset).toHaveAttribute("class", /translate-x-72/u);
+      yield* play.expect(openLeft).toExist();
+      yield* play.expect(shifted("288px")).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -201,7 +207,7 @@ describe("App shell", () => {
 
       yield* play.click(overlay);
 
-      yield* play.expect(Locator.attr("class", /translate-x-72/u)).toBeAbsent();
+      yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -221,7 +227,8 @@ describe("App shell", () => {
       yield* play.fire(overlay, "pointerup", touch(322, 420));
       yield* play.expect(inset).toHaveAttribute("inert", "");
 
-      yield* play.expect(inset).toHaveAttribute("class", /translate-x-72/u);
+      yield* play.expect(openLeft).toExist();
+      yield* play.expect(shifted("288px")).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -252,9 +259,7 @@ describe("App shell", () => {
       const play = yield* HtmlPlay.make(App, props);
 
       yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
-      yield* play
-        .expect(Locator.attr("class", /max-md:translate-x-72/u))
-        .toExist();
+      yield* play.expect(openLeft).toExist();
 
       const left = Locator.attr("data-side", "left");
       yield* play.expect(left).toHaveAttribute("class", / visible/u);
@@ -262,9 +267,7 @@ describe("App shell", () => {
       yield* play.fire(left, "pointerdown", touch(120, 620));
       yield* play.fire(inset, "pointerup", touch(120, 620));
 
-      yield* play
-        .expect(Locator.attr("class", /max-md:translate-x-72/u))
-        .toExist();
+      yield* play.expect(openLeft).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -280,15 +283,15 @@ describe("App shell", () => {
       yield* play.fire(inset, "pointermove", touch(110, 204));
       yield* play.fire(inset, "pointerup", touch(110, 204));
 
-      yield* play.expect(inset).toHaveAttribute("class", /-translate-x-72/u);
+      yield* play.expect(openRight).toExist();
+      yield* play.expect(shifted("-288px")).toExist();
 
       yield* play.fire(inset, "pointerdown", touch(120, 200));
       yield* play.fire(inset, "pointermove", touch(320, 204));
       yield* play.fire(inset, "pointerup", touch(320, 204));
 
-      yield* play
-        .expect(Locator.attr("class", /-translate-x-72/u))
-        .toBeAbsent();
+      yield* play.expect(openRight).toBeAbsent();
+      yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer("/categoria/a/0")))
   );
 
@@ -302,7 +305,7 @@ describe("App shell", () => {
       yield* play.fire(inset, "pointermove", touch(80, 204));
       yield* play.fire(inset, "pointerup", touch(80, 204));
 
-      yield* play.expect(Locator.attr("class", /translate-x-72/u)).toBeAbsent();
+      yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -317,7 +320,7 @@ describe("App shell", () => {
       yield* play.fire(inset, "pointermove", touch(250, 206));
       yield* play.fire(inset, "pointerup", touch(250, 206));
 
-      yield* play.expect(Locator.attr("class", /translate-x-72/u)).toBeAbsent();
+      yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 });

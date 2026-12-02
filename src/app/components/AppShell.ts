@@ -25,8 +25,8 @@ import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
+import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
 import {
-  PARALLAX,
   SWIPE_THRESHOLD,
   isClosingSwipe,
   isMobileViewport,
@@ -143,11 +143,9 @@ interface SwipeState {
   readonly offset: number;
   readonly progress: number;
   readonly settling: boolean;
+  readonly velocity: number;
   readonly settleMs: number;
 }
-
-const settleDuration = (velocity: number): number =>
-  Math.round(Math.min(420, Math.max(120, 320 - Math.abs(velocity) * 180)));
 
 const drawerProgressOf = (
   swipe: SwipeState | null,
@@ -157,18 +155,6 @@ const drawerProgressOf = (
     return swipe.progress / mobilePanelWidth();
   }
   return mobileOpen ? 1 : 0;
-};
-
-const swipePanelOffset = (
-  swipe: SwipeState | null,
-  side: "left" | "right"
-): number | null => {
-  if (swipe === null || swipe.side !== side) {
-    return null;
-  }
-  const width = mobilePanelWidth();
-  const distance = width * PARALLAX * (1 - swipe.offset / width);
-  return side === "left" ? -distance : distance;
 };
 
 const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
@@ -324,7 +310,7 @@ const MobileOverlay = (
   h.div
     .class(
       cn(
-        "z-30 md:hidden",
+        "drawer-overlay z-30 md:hidden",
         leftOpen
           ? "fixed inset-y-0 right-0 left-72"
           : "fixed inset-y-0 right-72 left-0",
@@ -361,6 +347,45 @@ const MobileOverlay = (
         ? AppShellMessage.DismissedNavigationSidebarLeft()
         : AppShellMessage.DismissedNavigationSidebarRight()
     );
+
+const signedOffsetOf = (
+  swipe: SwipeState | null,
+  leftOpen: boolean,
+  rightOpen: boolean
+): number => {
+  if (swipe !== null) {
+    return swipe.side === "left" ? swipe.offset : -swipe.offset;
+  }
+  if (leftOpen) {
+    return mobilePanelWidth();
+  }
+  if (rightOpen) {
+    return -mobilePanelWidth();
+  }
+  return 0;
+};
+
+const drawerMotionStyle = (signedOffset: number, swipe: SwipeState | null) => {
+  const resting = { "--drawer-x": `${signedOffset}px` };
+  if (swipe === null) {
+    return resting;
+  }
+  if (swipe.settling) {
+    return {
+      ...resting,
+      "--drawer-duration": `${swipe.settleMs}ms`,
+      "--drawer-ease": linearEasing(swipe.velocity),
+    };
+  }
+  return { ...resting, "--drawer-duration": "0ms" };
+};
+
+const drawerSideOf = (leftOpen: boolean, rightOpen: boolean): string => {
+  if (leftOpen) {
+    return "left";
+  }
+  return rightOpen ? "right" : "closed";
+};
 
 const drawerOverlayOf = (
   h: Html.H<ShellMessage>,
@@ -575,7 +600,7 @@ const AppShellBase = Html.component({
             settling: true,
             settledAt: t,
             velocity: travelVelocity,
-            settleMs: settleDuration(travelVelocity),
+            settleMs: settleDurationMs(travelVelocity),
           }),
           leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
@@ -671,17 +696,8 @@ const AppShellBase = Html.component({
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
-    const panelOffset = (side: "left" | "right"): number | null =>
-      swipePanelOffset(swipe, side);
-    const swipeStyle =
-      swipe === null
-        ? {}
-        : {
-            translate: `${swipe.side === "left" ? "" : "-"}${swipe.offset}px 0`,
-            transition: swipe.settling
-              ? `translate ${swipe.settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
-              : "none",
-          };
+    const signedOffset = signedOffsetOf(swipe, mobileOpenLeft, mobileOpenRight);
+    const motionStyle = drawerMotionStyle(signedOffset, swipe);
     const contentClass = question
       ? "min-w-0 flex-1 md:px-4 md:pt-4"
       : "min-w-0 flex-1 px-4 py-6";
@@ -690,6 +706,8 @@ const AppShellBase = Html.component({
       .class(
         "group/sidebar-wrapper relative flex min-h-svh w-full overflow-x-clip"
       )
+      .style(motionStyle)
+      .attr("data-drawer", drawerSideOf(mobileOpenLeft, mobileOpenRight))
       .children(
         AppSidebarLeft(h, {
           key: "left",
@@ -698,8 +716,6 @@ const AppShellBase = Html.component({
             resolvedTheme: resolved,
             collapsed: leftCollapsed,
             mobileOpen: mobileOpenLeft || swipe?.side === "left",
-            mobileOffset: panelOffset("left"),
-            settling: swipe?.settling === true,
             routeTag: h.props.route._tag,
           },
           onEmit: {
@@ -724,10 +740,7 @@ const AppShellBase = Html.component({
         h.main
           .class(
             cn(
-              "bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:touch-pan-y max-md:transition-[transform,filter,box-shadow] max-md:duration-200 max-md:ease-out",
-              !mobileOpen && "max-md:translate-x-0",
-              mobileOpenLeft && "max-md:translate-x-72",
-              mobileOpenRight && "max-md:-translate-x-72"
+              "drawer-content bg-background relative z-20 flex min-w-0 flex-1 flex-col max-md:touch-pan-y"
             )
           )
           .attr("data-slot", "sidebar-inset")
@@ -755,7 +768,6 @@ const AppShellBase = Html.component({
             paddingInline:
               "env(safe-area-inset-left) env(safe-area-inset-right)",
             boxShadow: overlayShadow(glowEdge),
-            ...swipeStyle,
           })
           .children(
             ShellHeader(h, {
@@ -779,8 +791,6 @@ const AppShellBase = Html.component({
                 nr: question.nr,
                 collapsed: rightCollapsed,
                 mobileOpen: mobileOpenRight || swipe?.side === "right",
-                mobileOffset: panelOffset("right"),
-                settling: swipe?.settling === true,
               },
               onEmit: {
                 DismissedNavigation: () =>

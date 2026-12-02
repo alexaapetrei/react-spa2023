@@ -131,8 +131,6 @@ export const AppSidebarLeft = Html.component({
     resolvedTheme: Schema.Literals(["light", "dark"]),
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
-    mobileOffset: Schema.NullOr(Schema.Number),
-    settling: Schema.Boolean,
     routeTag: Schema.String,
   }),
   model: Schema.Struct({
@@ -158,15 +156,8 @@ export const AppSidebarLeft = Html.component({
         $.emit(AppSidebarLeftEvents.RequestedToggleSidebar()),
     }),
   view: (h, model) => {
-    const {
-      language,
-      resolvedTheme,
-      collapsed,
-      mobileOpen,
-      mobileOffset,
-      settling,
-      routeTag,
-    } = h.props;
+    const { language, resolvedTheme, collapsed, mobileOpen, routeTag } =
+      h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
     const items = navigationItems(language);
     const menuButton = (active: boolean) =>
@@ -176,25 +167,16 @@ export const AppSidebarLeft = Html.component({
         collapsed && "md:size-8 md:justify-center md:p-2"
       );
 
-    const offsetStyle: Record<string, string> = {};
-    if (mobileOffset !== null) {
-      offsetStyle.translate = `${mobileOffset}px 0`;
-      offsetStyle.transition = settling
-        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
-        : "none";
-    }
-
     return h.aside
       .class(
         cn(
-          "bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-10 flex w-72 shrink-0 touch-pan-y flex-col overflow-hidden border-r transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh",
+          "drawer-panel bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-10 flex w-72 shrink-0 touch-pan-y flex-col overflow-hidden border-r transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh md:translate-none",
           collapsed ? "md:w-12" : "md:w-64",
           mobileOpen
             ? "visible"
             : "pointer-events-none invisible md:pointer-events-auto md:visible"
         )
       )
-      .style(offsetStyle)
       .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
         pointerType === "touch"
           ? AppSidebarLeftMessage.PressedPanel({ pointerId, x, y })
