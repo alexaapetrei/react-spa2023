@@ -39,7 +39,7 @@ import {
   velocityOver,
 } from "./swipe.ts";
 
-const AppShellMessage = UiSchema.TaggedEnum({
+export const AppShellMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   ChangedTheme: { theme: Schema.Literals(THEMES) },
   ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
@@ -55,17 +55,29 @@ const AppShellMessage = UiSchema.TaggedEnum({
     x: Schema.Number,
     y: Schema.Number,
     pointerType: Schema.String,
+    t: Schema.Number,
   },
-  MovedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
-  EndedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
+  MovedSwipe: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+    t: Schema.Number,
+  },
+  EndedSwipe: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+    t: Schema.Number,
+  },
   CancelledSwipe: { pointerId: Schema.Number },
   PressedSwipeOnPanel: {
     side: Schema.Literals(["left", "right"]),
     pointerId: Schema.Number,
     x: Schema.Number,
     y: Schema.Number,
+    t: Schema.Number,
   },
-  SettledSwipe: {},
+  SettledSwipe: { t: Schema.Number },
 });
 
 type ShellMessage = typeof AppShellMessage.Type;
@@ -79,6 +91,7 @@ const offerMove = (queue: ShellQueue, event: PointerEvent): void => {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      t: Date.now(),
     })
   );
 };
@@ -90,6 +103,7 @@ const offerEnd = (queue: ShellQueue, event: PointerEvent): void => {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      t: Date.now(),
     })
   );
 };
@@ -119,13 +133,14 @@ const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
     Effect.gen(function* settleAfterTransition() {
       yield* Effect.sleep(`${ms} millis`);
-      Queue.offerUnsafe(queue, AppShellMessage.SettledSwipe());
+      Queue.offerUnsafe(queue, AppShellMessage.SettledSwipe({ t: Date.now() }));
       yield* Effect.never;
     })
   );
 
 interface SwipeState {
   readonly side: "left" | "right";
+  readonly offset: number;
   readonly progress: number;
   readonly settling: boolean;
   readonly settleMs: number;
@@ -152,7 +167,7 @@ const swipePanelOffset = (
     return null;
   }
   const width = mobilePanelWidth();
-  const distance = width * PARALLAX * (1 - swipe.progress / width);
+  const distance = width * PARALLAX * (1 - swipe.offset / width);
   return side === "left" ? -distance : distance;
 };
 
@@ -324,13 +339,19 @@ const MobileOverlay = (
     })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-      AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
+      AppShellMessage.PressedSwipe({
+        pointerId,
+        x,
+        y,
+        pointerType,
+        t: Date.now(),
+      })
     )
     .on("pointermove", ({ pointerId, x, y }) =>
-      AppShellMessage.MovedSwipe({ pointerId, x, y })
+      AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
     )
     .on("pointerup", ({ pointerId, x, y }) =>
-      AppShellMessage.EndedSwipe({ pointerId, x, y })
+      AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
     )
     .on("pointercancel", ({ pointerId }) =>
       AppShellMessage.CancelledSwipe({ pointerId })
@@ -373,6 +394,7 @@ const AppShellBase = Html.component({
     swipe: Schema.NullOr(
       Schema.Struct({
         side: Schema.Literals(["left", "right"]),
+        offset: Schema.Number,
         progress: Schema.Number,
         settling: Schema.Boolean,
         settledAt: Schema.Number,
@@ -451,8 +473,10 @@ const AppShellBase = Html.component({
           : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
       DismissedNavigationSidebarRight: () =>
         $.evolve({ rightMobileOpen: false, swipe: () => null }),
-      PressedSwipe: ({ pointerId, x, y, pointerType }) =>
-        pointerType === "touch" && isMobileViewport()
+      PressedSwipe: ({ pointerId, x, y, pointerType, t }) =>
+        pointerType === "touch" &&
+        isMobileViewport() &&
+        ($.model.drag === null || $.model.drag.pointerId === pointerId)
           ? $.evolve({
               drag: () => ({
                 pointerId,
@@ -462,11 +486,11 @@ const AppShellBase = Html.component({
                 closing: false,
                 moved: false,
                 fromPanel: false,
-                samples: [{ t: Date.now(), x }],
+                samples: [{ t, x }],
               }),
             })
           : $.model,
-      MovedSwipe: ({ pointerId, x, y }) => {
+      MovedSwipe: ({ pointerId, x, y, t }) => {
         const { drag } = $.model;
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
@@ -504,11 +528,12 @@ const AppShellBase = Html.component({
             ...drag,
             side,
             closing,
-            samples: [...drag.samples, { t: Date.now(), x }].slice(-12),
+            samples: [...drag.samples, { t, x }].slice(-12),
           }),
           swipe: () => ({
             side,
-            progress: offset,
+            offset,
+            progress: Math.min(panelWidth, Math.max(0, offset)),
             settling: false,
             settledAt: 0,
             velocity: 0,
@@ -516,7 +541,7 @@ const AppShellBase = Html.component({
           }),
         });
       },
-      EndedSwipe: ({ pointerId }) => {
+      EndedSwipe: ({ pointerId, t }) => {
         const { drag } = $.model;
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
@@ -527,9 +552,9 @@ const AppShellBase = Html.component({
         }
 
         const width = mobilePanelWidth();
-        const offset = $.model.swipe?.progress ?? 0;
+        const offset = $.model.swipe?.offset ?? 0;
         const travelVelocity =
-          velocityOver(drag.samples, Date.now()) * (side === "left" ? 1 : -1);
+          velocityOver(drag.samples, t) * (side === "left" ? 1 : -1);
         const nextOpen = swipeCommit(offset, travelVelocity, width);
         const wasOpen =
           side === "left" ? $.model.leftMobileOpen : $.model.rightMobileOpen;
@@ -545,9 +570,10 @@ const AppShellBase = Html.component({
           drag: () => null,
           swipe: () => ({
             side,
+            offset: nextOpen ? width : 0,
             progress: nextOpen ? width : 0,
             settling: true,
-            settledAt: Date.now(),
+            settledAt: t,
             velocity: travelVelocity,
             settleMs: settleDuration(travelVelocity),
           }),
@@ -555,13 +581,20 @@ const AppShellBase = Html.component({
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
         });
       },
-      CancelledSwipe: () => $.evolve({ drag: () => null, swipe: () => null }),
-      PressedSwipeOnPanel: ({ side, pointerId, x, y }) => {
+      CancelledSwipe: ({ pointerId }) =>
+        $.model.drag === null || $.model.drag.pointerId === pointerId
+          ? $.evolve({ drag: () => null, swipe: () => null })
+          : $.model,
+      PressedSwipeOnPanel: ({ side, pointerId, x, y, t }) => {
+        if ($.model.drag !== null && $.model.drag.pointerId !== pointerId) {
+          return $.model;
+        }
         const open =
           side === "left" ? $.model.leftMobileOpen : $.model.rightMobileOpen;
         if (!open) {
           return $.model;
         }
+        const width = mobilePanelWidth();
         return $.evolve({
           drag: () => ({
             pointerId,
@@ -571,11 +604,12 @@ const AppShellBase = Html.component({
             closing: true,
             moved: false,
             fromPanel: true,
-            samples: [{ t: Date.now(), x }],
+            samples: [{ t, x }],
           }),
           swipe: () => ({
             side,
-            progress: mobilePanelWidth(),
+            offset: width,
+            progress: width,
             settling: false,
             settledAt: 0,
             velocity: 0,
@@ -583,12 +617,9 @@ const AppShellBase = Html.component({
           }),
         });
       },
-      SettledSwipe: () => {
+      SettledSwipe: ({ t }) => {
         const { swipe } = $.model;
-        if (
-          swipe?.settling !== true ||
-          Date.now() - swipe.settledAt < swipe.settleMs
-        ) {
+        if (swipe?.settling !== true || t - swipe.settledAt < swipe.settleMs) {
           return $.model;
         }
         return $.evolve({ swipe: () => null });
@@ -646,7 +677,7 @@ const AppShellBase = Html.component({
       swipe === null
         ? {}
         : {
-            translate: `${swipe.side === "left" ? "" : "-"}${swipe.progress}px 0`,
+            translate: `${swipe.side === "left" ? "" : "-"}${swipe.offset}px 0`,
             transition: swipe.settling
               ? `translate ${swipe.settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
               : "none",
@@ -684,6 +715,7 @@ const AppShellBase = Html.component({
                 pointerId,
                 x,
                 y,
+                t: Date.now(),
               }),
             RequestedToggleSidebar: () =>
               AppShellMessage.RequestedToggleSidebarLeft(),
@@ -702,13 +734,19 @@ const AppShellBase = Html.component({
           .attr("data-glow-edge", glowEdge)
           .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-            AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
+            AppShellMessage.PressedSwipe({
+              pointerId,
+              x,
+              y,
+              pointerType,
+              t: Date.now(),
+            })
           )
           .on("pointermove", ({ pointerId, x, y }) =>
-            AppShellMessage.MovedSwipe({ pointerId, x, y })
+            AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
           )
           .on("pointerup", ({ pointerId, x, y }) =>
-            AppShellMessage.EndedSwipe({ pointerId, x, y })
+            AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
           )
           .on("pointercancel", ({ pointerId }) =>
             AppShellMessage.CancelledSwipe({ pointerId })
@@ -753,6 +791,7 @@ const AppShellBase = Html.component({
                     pointerId,
                     x,
                     y,
+                    t: Date.now(),
                   }),
               },
             })
