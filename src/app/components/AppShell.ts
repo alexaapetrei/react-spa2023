@@ -267,8 +267,7 @@ const overlayShadow = (edge: "left" | "right" | undefined): string => {
   if (edge === undefined) {
     return "none";
   }
-  const cast = edge === "left" ? "-4px" : "4px";
-  return `var(--sidebar-overlay-shadow, ${cast} 0 12px rgb(0 0 0 / 20%))`;
+  return "var(--sidebar-overlay-shadow, none)";
 };
 
 const glowEdgeOf = (
@@ -353,7 +352,7 @@ const MobileOverlay = (
   h.div
     .class(
       cn(
-        "z-30 bg-black/25 md:hidden",
+        "z-30 md:hidden",
         leftOpen
           ? "fixed inset-y-0 right-0 left-72"
           : "fixed inset-y-0 right-72 left-0",
