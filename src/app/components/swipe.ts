@@ -71,3 +71,48 @@ export const openSideOf = (
   }
   return rightOpen ? "right" : undefined;
 };
+
+export const RUBBER = 0.25;
+
+export const PROJECT_MS = 150;
+
+export const VELOCITY_WINDOW_MS = 100;
+
+export const REST_MS = 50;
+
+export interface VelocitySample {
+  readonly t: number;
+  readonly x: number;
+}
+
+export const rubberBand = (raw: number, width: number): number => {
+  if (raw < 0) {
+    return raw * RUBBER;
+  }
+  if (raw > width) {
+    return width + (raw - width) * RUBBER;
+  }
+  return raw;
+};
+
+export const velocityOver = (
+  samples: readonly VelocitySample[],
+  now: number
+): number => {
+  const recent = samples.filter(
+    (sample) => now - sample.t <= VELOCITY_WINDOW_MS
+  );
+  const [first] = recent;
+  const last = recent.at(-1);
+  if (first === undefined || last === undefined || first === last) {
+    return 0;
+  }
+  if (now - last.t > REST_MS) {
+    return 0;
+  }
+  const span = last.t - first.t;
+  if (span < 16) {
+    return 0;
+  }
+  return (last.x - first.x) / span;
+};

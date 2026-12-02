@@ -25,17 +25,17 @@ import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import {
-  FLICK_VELOCITY,
   PARALLAX,
+  PROJECT_MS,
   SWIPE_THRESHOLD,
   isClosingSwipe,
   isMobileViewport,
   openSideOf,
   mobilePanelWidth,
-  swipeCommits,
-  swipeProgress,
+  rubberBand,
   swipeSideOf,
   swipeTravel,
+  velocityOver,
 } from "./swipe.ts";
 
 const AppShellMessage = UiSchema.TaggedEnum({
@@ -147,10 +147,10 @@ const panelSideOf = (target: EventTarget | null): "left" | "right" | null => {
   return side === "left" || side === "right" ? side : null;
 };
 
-const settleEvents = (): Stream.Stream<ShellMessage> =>
+const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
     Effect.gen(function* settleAfterTransition() {
-      yield* Effect.sleep("220 millis");
+      yield* Effect.sleep(`${ms} millis`);
       Queue.offerUnsafe(queue, AppShellMessage.SettledSwipe());
       yield* Effect.never;
     })
@@ -185,6 +185,9 @@ const drawerProgressOf = (
   }
   return mobileOpen ? 1 : 0;
 };
+
+const settleDuration = (velocity: number): number =>
+  Math.round(Math.min(420, Math.max(120, 320 - Math.abs(velocity) * 180)));
 
 const swipePanelOffset = (
   swipe: SwipeState | null,
@@ -386,6 +389,8 @@ const AppShellBase = Html.component({
         progress: Schema.Number,
         settling: Schema.Boolean,
         settledAt: Schema.Number,
+        velocity: Schema.Number,
+        settleMs: Schema.Number,
       })
     ),
     drag: Schema.NullOr(
@@ -397,9 +402,9 @@ const AppShellBase = Html.component({
         closing: Schema.Boolean,
         moved: Schema.Boolean,
         fromPanel: Schema.Boolean,
-        lastX: Schema.Number,
-        lastTime: Schema.Number,
-        velocity: Schema.Number,
+        samples: Schema.Array(
+          Schema.Struct({ t: Schema.Number, x: Schema.Number })
+        ),
       })
     ),
   }),
@@ -460,9 +465,7 @@ const AppShellBase = Html.component({
                 closing: false,
                 moved: false,
                 fromPanel: false,
-                lastX: x,
-                lastTime: Date.now(),
-                velocity: 0,
+                samples: [{ t: Date.now(), x }],
               }),
             })
           : $.model,
@@ -495,28 +498,28 @@ const AppShellBase = Html.component({
         const closing = openSide !== undefined;
         const panelWidth = mobilePanelWidth();
         const travel = swipeTravel(dx, side, closing);
-        const now = Date.now();
-        const elapsed = now - drag.lastTime;
-        const velocity =
-          elapsed >= 8 ? (x - drag.lastX) / elapsed : drag.velocity;
+        const offset = rubberBand(
+          closing ? panelWidth - travel : travel,
+          panelWidth
+        );
         return $.evolve({
           drag: () => ({
             ...drag,
             side,
             closing,
-            lastX: x,
-            lastTime: now,
-            velocity,
+            samples: [...drag.samples, { t: Date.now(), x }].slice(-12),
           }),
           swipe: () => ({
             side,
-            progress: swipeProgress(travel, closing, panelWidth),
+            progress: offset,
             settling: false,
             settledAt: 0,
+            velocity: 0,
+            settleMs: 0,
           }),
         });
       },
-      EndedSwipe: ({ pointerId, x }) => {
+      EndedSwipe: ({ pointerId }) => {
         const { drag } = $.model;
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
@@ -526,22 +529,21 @@ const AppShellBase = Html.component({
           return $.evolve({ drag: () => null, swipe: () => null });
         }
 
-        const dx = x - drag.x;
-        const travel = swipeTravel(dx, side, drag.closing);
-        const travelVelocity = drag.velocity * (side === "left" ? 1 : -1);
-        const commits =
-          Math.abs(travelVelocity) > FLICK_VELOCITY
-            ? travelVelocity > 0
-            : swipeCommits(travel, mobilePanelWidth());
-        const nextOpen = drag.closing ? !commits : commits;
+        const width = mobilePanelWidth();
+        const offset = $.model.swipe?.progress ?? 0;
+        const velocity = velocityOver(drag.samples, Date.now());
+        const projected = offset + velocity * PROJECT_MS;
+        const nextOpen = projected > width / 2;
 
         return $.evolve({
           drag: () => null,
           swipe: () => ({
             side,
-            progress: nextOpen ? mobilePanelWidth() : 0,
+            progress: nextOpen ? width : 0,
             settling: true,
             settledAt: Date.now(),
+            velocity,
+            settleMs: settleDuration(velocity),
           }),
           leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
@@ -563,9 +565,7 @@ const AppShellBase = Html.component({
             closing: true,
             moved: false,
             fromPanel: true,
-            lastX: x,
-            lastTime: Date.now(),
-            velocity: 0,
+            samples: [{ t: Date.now(), x }],
           }),
         });
       },
@@ -582,7 +582,7 @@ const AppShellBase = Html.component({
       ? []
       : [Subscription.make("swipe", swipePointerEvents())]),
     ...(model.swipe?.settling === true
-      ? [Subscription.make("settle", settleEvents())]
+      ? [Subscription.make("settle", settleEvents(model.swipe.settleMs))]
       : []),
     Subscription.make("swipeStart", swipeStartEvents()),
     Subscription.make(
@@ -633,7 +633,7 @@ const AppShellBase = Html.component({
         : {
             translate: `${swipe.side === "left" ? "" : "-"}${swipe.progress}px 0`,
             transition: swipe.settling
-              ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
+              ? `translate ${swipe.settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
               : "none",
           };
     const contentClass = question
