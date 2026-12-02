@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { answerMatched, drawerClosed, drawerOpened, tick } from "./haptics.ts";
+import { drawerClosed, drawerOpened, tick } from "./haptics.ts";
 
 const original = Object.getOwnPropertyDescriptor(navigator, "vibrate");
 
