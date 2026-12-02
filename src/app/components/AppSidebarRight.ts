@@ -26,6 +26,11 @@ const QuizProgressModel = Schema.Struct({
 });
 
 const AppSidebarRightMessage = UiSchema.TaggedEnum({
+  PressedPanel: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
   ChangedProgress: { progress: QuizProgressModel },
   ChangedCustomQuestions: {
     counts: Schema.Record(Schema.String, Schema.Number),
@@ -36,6 +41,11 @@ const AppSidebarRightMessage = UiSchema.TaggedEnum({
 });
 
 const AppSidebarRightEvents = UiSchema.TaggedEnum({
+  PressedPanel: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
   DismissedNavigation: {},
 });
 
@@ -87,6 +97,8 @@ export const AppSidebarRight = Html.component({
         $.evolve({ customCounts: counts }),
       RequestedOpenRetakeInfo: () => $.evolve({ retakeInfoOpen: true }),
       RequestedCloseRetakeInfo: () => $.evolve({ retakeInfoOpen: false }),
+      PressedPanel: ({ pointerId, x, y }) =>
+        $.emit(AppSidebarRightEvents.PressedPanel({ pointerId, x, y })),
       DismissedNavigation: () =>
         $.emit(AppSidebarRightEvents.DismissedNavigation()),
     }),
@@ -162,6 +174,11 @@ export const AppSidebarRight = Html.component({
         )
       )
       .style(offsetStyle)
+      .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch"
+          ? AppSidebarRightMessage.PressedPanel({ pointerId, x, y })
+          : undefined
+      )
       .attr("data-side", "right")
       .attr("data-state", collapsed ? "collapsed" : "expanded")
       .children(

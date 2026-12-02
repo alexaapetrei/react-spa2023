@@ -26,6 +26,11 @@ import { RestartProgress } from "./RestartProgress.ts";
 import { Social } from "./Social.ts";
 
 const AppSidebarLeftMessage = UiSchema.TaggedEnum({
+  PressedPanel: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
   PickedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   ClickedNavigation: {},
@@ -35,6 +40,11 @@ const AppSidebarLeftMessage = UiSchema.TaggedEnum({
 });
 
 const AppSidebarLeftEvents = UiSchema.TaggedEnum({
+  PressedPanel: {
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
   RequestedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   DismissedNavigation: {},
@@ -134,6 +144,8 @@ export const AppSidebarLeft = Html.component({
   init: () => ({ shareOpen: false }),
   update: ($, message) =>
     AppSidebarLeftMessage.match(message, {
+      PressedPanel: ({ pointerId, x, y }) =>
+        $.emit(AppSidebarLeftEvents.PressedPanel({ pointerId, x, y })),
       PickedLanguage: ({ language }) =>
         $.emit(AppSidebarLeftEvents.RequestedLanguage({ language })),
       RequestedTheme: ({ theme }) =>
@@ -183,6 +195,11 @@ export const AppSidebarLeft = Html.component({
         )
       )
       .style(offsetStyle)
+      .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch"
+          ? AppSidebarLeftMessage.PressedPanel({ pointerId, x, y })
+          : undefined
+      )
       .attr("data-side", "left")
       .attr("data-state", collapsed ? "collapsed" : "expanded")
       .children(

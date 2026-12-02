@@ -114,39 +114,6 @@ const pointerHandlerFor =
     offerCancel(queue, event);
   };
 
-const panelPressHandlerFor =
-  (queue: ShellQueue) =>
-  (event: PointerEvent): void => {
-    if (event.pointerType !== "touch" || !isMobileViewport()) {
-      return;
-    }
-    const side = panelSideOf(event.target);
-    if (side === null) {
-      return;
-    }
-    Queue.offerUnsafe(
-      queue,
-      AppShellMessage.PressedSwipeOnPanel({
-        side,
-        pointerId: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-      })
-    );
-  };
-
-const panelSideOf = (target: EventTarget | null): "left" | "right" | null => {
-  const closest = (target as { closest?: unknown } | null)?.closest;
-  if (typeof closest !== "function") {
-    return null;
-  }
-  const aside = (target as Element).closest(
-    "aside[data-side]"
-  ) as HTMLElement | null;
-  const side = aside?.dataset.side;
-  return side === "left" || side === "right" ? side : null;
-};
-
 const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
     Effect.gen(function* settleAfterTransition() {
@@ -156,25 +123,13 @@ const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
     })
   );
 
-const swipeStartEvents = (): Stream.Stream<ShellMessage> =>
-  Stream.callback<ShellMessage>((queue) =>
-    Effect.gen(function* listenForPanelPress() {
-      const onPointerDown = panelPressHandlerFor(queue);
-
-      window.addEventListener("pointerdown", onPointerDown);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          window.removeEventListener("pointerdown", onPointerDown);
-        })
-      );
-      yield* Effect.never;
-    })
-  );
-
 interface SwipeState {
   readonly side: "left" | "right";
   readonly progress: number;
 }
+
+const settleDuration = (velocity: number): number =>
+  Math.round(Math.min(420, Math.max(120, 320 - Math.abs(velocity) * 180)));
 
 const drawerProgressOf = (
   swipe: SwipeState | null,
@@ -185,9 +140,6 @@ const drawerProgressOf = (
   }
   return mobileOpen ? 1 : 0;
 };
-
-const settleDuration = (velocity: number): number =>
-  Math.round(Math.min(420, Math.max(120, 320 - Math.abs(velocity) * 180)));
 
 const swipePanelOffset = (
   swipe: SwipeState | null,
@@ -576,6 +528,14 @@ const AppShellBase = Html.component({
             fromPanel: true,
             samples: [{ t: Date.now(), x }],
           }),
+          swipe: () => ({
+            side,
+            progress: mobilePanelWidth(),
+            settling: false,
+            settledAt: 0,
+            velocity: 0,
+            settleMs: 0,
+          }),
         });
       },
       SettledSwipe: () => {
@@ -593,7 +553,6 @@ const AppShellBase = Html.component({
     ...(model.swipe?.settling === true
       ? [Subscription.make("settle", settleEvents(model.swipe.settleMs))]
       : []),
-    Subscription.make("swipeStart", swipeStartEvents()),
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
@@ -672,6 +631,13 @@ const AppShellBase = Html.component({
               AppShellMessage.RequestedThemeSidebarLeft({ theme }),
             DismissedNavigation: () =>
               AppShellMessage.DismissedNavigationSidebarLeft(),
+            PressedPanel: ({ pointerId, x, y }) =>
+              AppShellMessage.PressedSwipeOnPanel({
+                side: "left",
+                pointerId,
+                x,
+                y,
+              }),
             RequestedToggleSidebar: () =>
               AppShellMessage.RequestedToggleSidebarLeft(),
           },
@@ -736,6 +702,13 @@ const AppShellBase = Html.component({
               onEmit: {
                 DismissedNavigation: () =>
                   AppShellMessage.DismissedNavigationSidebarRight(),
+                PressedPanel: ({ pointerId, x, y }) =>
+                  AppShellMessage.PressedSwipeOnPanel({
+                    side: "right",
+                    pointerId,
+                    x,
+                    y,
+                  }),
               },
             })
       );

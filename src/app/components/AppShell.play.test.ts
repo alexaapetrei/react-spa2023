@@ -201,6 +201,29 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("keeps the rail open when a tap lands on the panel", () =>
+    Effect.gen(function* keepsPanelOpen() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
+      yield* play
+        .expect(Locator.attr("class", /max-md:translate-x-72/u))
+        .toExist();
+
+      const left = Locator.attr("data-side", "left");
+      yield* play.expect(left).toHaveAttribute("class", / visible/u);
+
+      yield* play.fire(left, "pointerdown", touch(120, 620));
+      yield* play.fire(inset, "pointerup", touch(120, 620));
+
+      yield* play
+        .expect(Locator.attr("class", /max-md:translate-x-72/u))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
   it.effect("drives the right rail with the same gesture", () =>
     Effect.gen(function* drivesRightRail() {
       defineMatchMedia(true);
