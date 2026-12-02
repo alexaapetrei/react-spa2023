@@ -87,6 +87,8 @@ export const AppSidebarLeft = Html.component({
     resolvedTheme: Schema.Literals(["light", "dark"]),
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
+    mobileOffset: Schema.NullOr(Schema.Number),
+    settling: Schema.Boolean,
     routeTag: Schema.String,
   }),
   model: Schema.Struct({
@@ -115,8 +117,15 @@ export const AppSidebarLeft = Html.component({
         $.emit(AppSidebarLeftEvents.RequestedToggleSidebar()),
     }),
   view: (h, model) => {
-    const { language, resolvedTheme, collapsed, mobileOpen, routeTag } =
-      h.props;
+    const {
+      language,
+      resolvedTheme,
+      collapsed,
+      mobileOpen,
+      mobileOffset,
+      settling,
+      routeTag,
+    } = h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
     const items = navigationItems(language);
     const menuButton = (active: boolean) =>
@@ -125,6 +134,14 @@ export const AppSidebarLeft = Html.component({
         active && activeClass,
         collapsed && "md:size-8 md:justify-center md:p-2"
       );
+
+    const offsetStyle: Record<string, string> = {};
+    if (mobileOffset !== null) {
+      offsetStyle.translate = `${mobileOffset}px 0`;
+      offsetStyle.transition = settling
+        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
+        : "none";
+    }
 
     return h.aside
       .class(
@@ -136,6 +153,7 @@ export const AppSidebarLeft = Html.component({
             : "pointer-events-none invisible md:pointer-events-auto md:visible"
         )
       )
+      .style(offsetStyle)
       .attr("data-side", "left")
       .attr("data-state", collapsed ? "collapsed" : "expanded")
       .children(

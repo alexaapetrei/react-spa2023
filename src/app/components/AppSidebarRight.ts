@@ -58,6 +58,8 @@ export const AppSidebarRight = Html.component({
     nr: Schema.Number,
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
+    mobileOffset: Schema.NullOr(Schema.Number),
+    settling: Schema.Boolean,
   }),
   model: Schema.Struct({
     progress: QuizProgressModel,
@@ -111,7 +113,15 @@ export const AppSidebarRight = Html.component({
     ),
   ],
   view: (h, model) => {
-    const { language, categoria, nr, collapsed, mobileOpen } = h.props;
+    const {
+      language,
+      categoria,
+      nr,
+      collapsed,
+      mobileOpen,
+      mobileOffset,
+      settling,
+    } = h.props;
     const total = AsyncResult.match(h.queries.categoria, {
       onInitial: () => null,
       onFailure: () => null,
@@ -133,6 +143,14 @@ export const AppSidebarRight = Html.component({
       params: { categoria, nr: "0" },
     });
 
+    const offsetStyle: Record<string, string> = {};
+    if (mobileOffset !== null) {
+      offsetStyle.translate = `${mobileOffset}px 0`;
+      offsetStyle.transition = settling
+        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
+        : "none";
+    }
+
     return h.aside
       .class(
         cn(
@@ -143,6 +161,7 @@ export const AppSidebarRight = Html.component({
             : "pointer-events-none invisible md:pointer-events-auto md:visible"
         )
       )
+      .style(offsetStyle)
       .attr("data-side", "right")
       .attr("data-state", collapsed ? "collapsed" : "expanded")
       .children(

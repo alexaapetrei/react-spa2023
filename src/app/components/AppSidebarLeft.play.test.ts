@@ -18,6 +18,8 @@ const props = {
   resolvedTheme: "light" as const,
   collapsed: false,
   mobileOpen: false,
+  mobileOffset: null,
+  settling: false,
   routeTag: "Home",
 };
 

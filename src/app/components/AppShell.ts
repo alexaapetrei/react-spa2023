@@ -56,6 +56,13 @@ const AppShellMessage = UiSchema.TaggedEnum({
   MovedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
   EndedSwipe: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number },
   CancelledSwipe: { pointerId: Schema.Number },
+  PressedSwipeOnPanel: {
+    side: Schema.Literals(["left", "right"]),
+    pointerId: Schema.Number,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
+  SettledSwipe: {},
 });
 
 type ShellMessage = typeof AppShellMessage.Type;
@@ -104,6 +111,82 @@ const pointerHandlerFor =
     }
     offerCancel(queue, event);
   };
+
+const panelPressHandlerFor =
+  (queue: ShellQueue) =>
+  (event: PointerEvent): void => {
+    if (event.pointerType !== "touch" || !isMobileViewport()) {
+      return;
+    }
+    const side = panelSideOf(event.target);
+    if (side === null) {
+      return;
+    }
+    Queue.offerUnsafe(
+      queue,
+      AppShellMessage.PressedSwipeOnPanel({
+        side,
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+      })
+    );
+  };
+
+const panelSideOf = (target: EventTarget | null): "left" | "right" | null => {
+  const closest = (target as { closest?: unknown } | null)?.closest;
+  if (typeof closest !== "function") {
+    return null;
+  }
+  const aside = (target as Element).closest(
+    "aside[data-side]"
+  ) as HTMLElement | null;
+  const side = aside?.dataset.side;
+  return side === "left" || side === "right" ? side : null;
+};
+
+const settleEvents = (): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* settleAfterTransition() {
+      yield* Effect.sleep("220 millis");
+      Queue.offerUnsafe(queue, AppShellMessage.SettledSwipe());
+      yield* Effect.never;
+    })
+  );
+
+const swipeStartEvents = (): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* listenForPanelPress() {
+      const onPointerDown = panelPressHandlerFor(queue);
+
+      window.addEventListener("pointerdown", onPointerDown);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener("pointerdown", onPointerDown);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
+
+interface SwipeState {
+  readonly side: "left" | "right";
+  readonly progress: number;
+}
+
+const swipePanelOffset = (
+  swipe: SwipeState | null,
+  side: "left" | "right"
+): number | null => {
+  if (swipe === null || swipe.side !== side) {
+    return null;
+  }
+  const distance = mobilePanelWidth() - swipe.progress;
+  return side === "left" ? -distance : distance;
+};
+
+const swipeBlur = (swipe: SwipeState): number =>
+  Math.max(0, 1 - swipe.progress / mobilePanelWidth()) * 2;
 
 const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
@@ -202,6 +285,71 @@ const headerTitle = (language: Language, route: AppRoute): string => {
   return translate(language, "common.home");
 };
 
+const ShellHeader = (
+  h: Html.H<ShellMessage>,
+  options: {
+    readonly language: Language;
+    readonly title: string;
+    readonly hasProgress: boolean;
+  }
+) =>
+  h.header
+    .class(
+      "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur"
+    )
+    .children(
+      Button(h, {
+        variant: "ghost",
+        size: "icon-sm",
+        class: "-ml-1",
+        onPress: AppShellMessage.ToggledSidebar(),
+      })
+        .attr("data-sidebar", "trigger")
+        .attr("aria-label", translate(options.language, "common.menu"))
+        .children(Icon(h, { icon: PanelLeft })),
+      h.h1.class("truncate text-sm font-medium").children(options.title),
+      options.hasProgress
+        ? Button(h, {
+            variant: "ghost",
+            size: "icon-sm",
+            class: "ml-auto",
+            onPress: AppShellMessage.ToggledRightRail(),
+          })
+            .attr(
+              "aria-label",
+              translate(options.language, "nav.toggleProgress")
+            )
+            .attr("title", translate(options.language, "nav.toggleProgress"))
+            .children(Icon(h, { icon: PanelRight }))
+        : undefined
+    );
+
+const MobileOverlay = (h: Html.H<ShellMessage>, leftOpen: boolean) =>
+  h.div
+    .class(
+      leftOpen
+        ? "fixed inset-y-0 right-0 left-72 z-30 md:hidden"
+        : "fixed inset-y-0 right-72 left-0 z-30 md:hidden"
+    )
+    .attr("data-slot", "sidebar-overlay")
+    .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
+      AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
+    )
+    .on("pointermove", ({ pointerId, x, y }) =>
+      AppShellMessage.MovedSwipe({ pointerId, x, y })
+    )
+    .on("pointerup", ({ pointerId, x, y }) =>
+      AppShellMessage.EndedSwipe({ pointerId, x, y })
+    )
+    .on("pointercancel", ({ pointerId }) =>
+      AppShellMessage.CancelledSwipe({ pointerId })
+    )
+    .on("click", () =>
+      leftOpen
+        ? AppShellMessage.DismissedNavigationSidebarLeft()
+        : AppShellMessage.DismissedNavigationSidebarRight()
+    );
+
 const AppShellBase = Html.component({
   name: "AppShell",
   props: Schema.Struct({ route: AppRoute }),
@@ -217,6 +365,8 @@ const AppShellBase = Html.component({
       Schema.Struct({
         side: Schema.Literals(["left", "right"]),
         progress: Schema.Number,
+        settling: Schema.Boolean,
+        settledAt: Schema.Number,
       })
     ),
     drag: Schema.NullOr(
@@ -227,6 +377,7 @@ const AppShellBase = Html.component({
         side: Schema.NullOr(Schema.Literals(["left", "right"])),
         closing: Schema.Boolean,
         moved: Schema.Boolean,
+        fromPanel: Schema.Boolean,
       })
     ),
   }),
@@ -286,6 +437,7 @@ const AppShellBase = Html.component({
                 side: null,
                 closing: false,
                 moved: false,
+                fromPanel: false,
               }),
             })
           : $.model,
@@ -323,6 +475,8 @@ const AppShellBase = Html.component({
           swipe: () => ({
             side,
             progress: swipeProgress(travel, closing, panelWidth),
+            settling: false,
+            settledAt: 0,
           }),
         });
       },
@@ -345,17 +499,51 @@ const AppShellBase = Html.component({
 
         return $.evolve({
           drag: () => null,
-          swipe: () => null,
+          swipe: () => ({
+            side,
+            progress: nextOpen ? mobilePanelWidth() : 0,
+            settling: true,
+            settledAt: Date.now(),
+          }),
           leftMobileOpen: (open) => (side === "left" ? nextOpen : open),
           rightMobileOpen: (open) => (side === "right" ? nextOpen : open),
         });
       },
       CancelledSwipe: () => $.evolve({ drag: () => null, swipe: () => null }),
+      PressedSwipeOnPanel: ({ side, pointerId, x, y }) => {
+        const open =
+          side === "left" ? $.model.leftMobileOpen : $.model.rightMobileOpen;
+        if (!open) {
+          return $.model;
+        }
+        return $.evolve({
+          drag: () => ({
+            pointerId,
+            x,
+            y,
+            side,
+            closing: true,
+            moved: false,
+            fromPanel: true,
+          }),
+        });
+      },
+      SettledSwipe: () => {
+        const { swipe } = $.model;
+        if (swipe?.settling !== true || Date.now() - swipe.settledAt < 180) {
+          return $.model;
+        }
+        return $.evolve({ swipe: () => null });
+      },
     }),
   subscriptions: ({ model }) => [
     ...(model.drag === null
       ? []
       : [Subscription.make("swipe", swipePointerEvents())]),
+    ...(model.swipe?.settling === true
+      ? [Subscription.make("settle", settleEvents())]
+      : []),
+    Subscription.make("swipeStart", swipeStartEvents()),
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
@@ -396,12 +584,17 @@ const AppShellBase = Html.component({
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
     const { swipe } = model;
+    const panelOffset = (side: "left" | "right"): number | null =>
+      swipePanelOffset(swipe, side);
     const swipeStyle =
       swipe === null
         ? {}
         : {
-            transform: `translateX(${swipe.side === "left" ? "" : "-"}${swipe.progress}px)`,
-            transition: "none",
+            translate: `${swipe.side === "left" ? "" : "-"}${swipe.progress}px 0`,
+            filter: `blur(${swipeBlur(swipe)}px)`,
+            transition: swipe.settling
+              ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 200ms ease"
+              : "none",
           };
     const contentClass = question
       ? "min-w-0 flex-1 md:px-4 md:pt-4"
@@ -419,6 +612,8 @@ const AppShellBase = Html.component({
             resolvedTheme: resolved,
             collapsed: leftCollapsed,
             mobileOpen: mobileOpenLeft || swipe?.side === "left",
+            mobileOffset: panelOffset("left"),
+            settling: swipe?.settling === true,
             routeTag: h.props.route._tag,
           },
           onEmit: {
@@ -465,69 +660,17 @@ const AppShellBase = Html.component({
             ...swipeStyle,
           })
           .children(
-            h.header
-              .class(
-                "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur"
-              )
-              .children(
-                Button(h, {
-                  variant: "ghost",
-                  size: "icon-sm",
-                  class: "-ml-1",
-                  onPress: AppShellMessage.ToggledSidebar(),
-                })
-                  .attr("data-sidebar", "trigger")
-                  .attr("aria-label", translate(language, "common.menu"))
-                  .children(Icon(h, { icon: PanelLeft })),
-                h.h1
-                  .class("truncate text-sm font-medium")
-                  .children(headerTitle(language, h.props.route)),
-                question === undefined
-                  ? undefined
-                  : Button(h, {
-                      variant: "ghost",
-                      size: "icon-sm",
-                      class: "ml-auto",
-                      onPress: AppShellMessage.ToggledRightRail(),
-                    })
-                      .attr(
-                        "aria-label",
-                        translate(language, "nav.toggleProgress")
-                      )
-                      .attr("title", translate(language, "nav.toggleProgress"))
-                      .children(Icon(h, { icon: PanelRight }))
-              ),
+            ShellHeader(h, {
+              language,
+              title: headerTitle(language, h.props.route),
+              hasProgress: question !== undefined,
+            }),
             h.div.class(contentClass).children(h.slots.content),
             mobileOpen
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
-        mobileOpen
-          ? h.div
-              .class(
-                mobileOpenLeft
-                  ? "fixed inset-y-0 right-0 left-72 z-30 md:hidden"
-                  : "fixed inset-y-0 right-72 left-0 z-30 md:hidden"
-              )
-              .attr("data-slot", "sidebar-overlay")
-              .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-                AppShellMessage.PressedSwipe({ pointerId, x, y, pointerType })
-              )
-              .on("pointermove", ({ pointerId, x, y }) =>
-                AppShellMessage.MovedSwipe({ pointerId, x, y })
-              )
-              .on("pointerup", ({ pointerId, x, y }) =>
-                AppShellMessage.EndedSwipe({ pointerId, x, y })
-              )
-              .on("pointercancel", ({ pointerId }) =>
-                AppShellMessage.CancelledSwipe({ pointerId })
-              )
-              .on("click", () =>
-                mobileOpenLeft
-                  ? AppShellMessage.DismissedNavigationSidebarLeft()
-                  : AppShellMessage.DismissedNavigationSidebarRight()
-              )
-          : undefined,
+        mobileOpen ? MobileOverlay(h, mobileOpenLeft) : undefined,
         question === undefined
           ? undefined
           : AppSidebarRight(h, {
@@ -538,6 +681,8 @@ const AppShellBase = Html.component({
                 nr: question.nr,
                 collapsed: rightCollapsed,
                 mobileOpen: mobileOpenRight || swipe?.side === "right",
+                mobileOffset: panelOffset("right"),
+                settling: swipe?.settling === true,
               },
               onEmit: {
                 DismissedNavigation: () =>
