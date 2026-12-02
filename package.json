@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.2.0",
+    "@effect/platform-node": "4.1.7",
     "@effect/vitest": "4.1.7",
     "@tailwindcss/vite": "^4.3.5",
     "@types/canvas-confetti": "^1.9.0",

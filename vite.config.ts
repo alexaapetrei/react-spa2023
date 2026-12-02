@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 
+import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vite-plus";
@@ -62,7 +63,9 @@ export default defineConfig(({ command, mode }) => ({
   },
   plugins: [
     tailwindcss(),
-    ...(command === "serve" ? [disablePwaInDev] : []),
+    ...(command === "serve"
+      ? [DevToolsVite.plugin({ dispatch: true }), disablePwaInDev]
+      : []),
     ...(command === "build" && mode === "production"
       ? [
           VitePWA({

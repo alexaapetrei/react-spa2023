@@ -1,6 +1,5 @@
 import "@/index.css";
 import { Query, Router } from "@effect/ui";
-import { DevTools } from "@effect/ui-devtools";
 import { BrowserHost, BrowserRouter } from "@effect/ui/html";
 import { Effect, Layer } from "effect";
 
@@ -67,12 +66,7 @@ const Main = BrowserHost.mount(App, Router.props(AppRoute), container, {
     ErrorPage(h, { props: { language: currentLanguage() } }),
 }).pipe(
   Layer.provide(
-    Layer.mergeAll(
-      BrowserRouter.layer({ routes: AppRoute }),
-      Boot,
-      Services,
-      import.meta.env.DEV ? DevTools.layer() : Layer.empty
-    )
+    Layer.mergeAll(BrowserRouter.layer({ routes: AppRoute }), Boot, Services)
   )
 );
 
