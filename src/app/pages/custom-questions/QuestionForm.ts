@@ -5,6 +5,7 @@ import { Html, HtmlCommand } from "@effect/ui/html";
 import { Check, ImagePlus, Plus, Trash2, X } from "@lucide/icons";
 import { Effect, Exit, Schema, Stream } from "effect";
 
+import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import {
   I18n,
   currentLanguage,
@@ -22,7 +23,6 @@ import {
   CardTitle,
 } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { StoredImage } from "@/app/ui/image.ts";
 import { Input } from "@/app/ui/input.ts";
 import { labelClass } from "@/app/ui/label.ts";
 import { Select } from "@/app/ui/select.ts";
@@ -422,41 +422,6 @@ const loadMessage = (
     })
   );
 
-const PreviewMessage = UiSchema.TaggedEnum({
-  ChangedMediaUrl: { url: Schema.NullOr(Schema.String) },
-});
-
-const QuestionImagePreview = Html.component({
-  name: "QuestionImagePreview",
-  props: Schema.Struct({ imageId: MediaIdSchema, class: Schema.String }),
-  model: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
-  message: PreviewMessage,
-}).make({
-  init: () => ({ url: null }),
-  update: ($, message) =>
-    PreviewMessage.match(message, {
-      ChangedMediaUrl: ({ url }) => $.evolve({ url }),
-    }),
-  subscriptions: ({ props }) => [
-    Subscription.make("mediaUrl", props.imageId, (imageId) =>
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.mediaUrl(imageId)),
-        Stream.map((url) =>
-          PreviewMessage.ChangedMediaUrl({ url: url ?? null })
-        )
-      )
-    ),
-  ],
-  view: (h, model) =>
-    h.span.class("contents").children(
-      StoredImage(h, {
-        src: model.url ?? undefined,
-        alt: "",
-        class: h.props.class,
-      })
-    ),
-});
-
 interface ImageFieldOptions<Msg> {
   readonly slot: string;
   readonly imageId: MediaId | null;
@@ -489,7 +454,7 @@ const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
         ),
       options.imageId === null
         ? undefined
-        : QuestionImagePreview(h, {
+        : StoredMediaImage(h, {
             key: `${options.slot}-${options.imageId}`,
             props: {
               imageId: options.imageId,

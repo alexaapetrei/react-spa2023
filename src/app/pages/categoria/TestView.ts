@@ -1,14 +1,12 @@
-import { Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import type { Html } from "@effect/ui/html";
 import { ArrowRight, Check, Circle, X } from "@lucide/icons";
 import { cn } from "cn";
-import { Schema, Stream } from "effect";
 
-import { UserData } from "@/app/services/user-data.ts";
+import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import { Button } from "@/app/ui/button.ts";
 import { Card, CardContent } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { Image, StoredImage } from "@/app/ui/image.ts";
+import { Image } from "@/app/ui/image.ts";
 import type { MediaId } from "@/lib/db/types";
 import type { Category, QuizContent } from "@/lib/quiz-types";
 
@@ -52,48 +50,6 @@ const answerStateClass = (
   }
   return "border-input hover:border-primary/50 hover:bg-accent/30 dark:hover:border-neutral-500";
 };
-
-const MediaImageMessage = UiSchema.TaggedEnum({
-  ChangedMediaUrl: { url: Schema.NullOr(Schema.String) },
-});
-
-const isMediaId = (value: unknown): value is MediaId =>
-  typeof value === "string";
-
-export const MediaImage = Html.component({
-  name: "MediaImage",
-  props: Schema.Struct({
-    imageId: Schema.declare(isMediaId),
-    alt: Schema.String,
-    class: Schema.String,
-  }),
-  model: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
-  message: MediaImageMessage,
-}).make({
-  init: () => ({ url: null }),
-  update: ($, message) =>
-    MediaImageMessage.match(message, {
-      ChangedMediaUrl: ({ url }) => $.evolve({ url }),
-    }),
-  subscriptions: ({ props }) => [
-    Subscription.make("mediaUrl", props.imageId, (imageId) =>
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.mediaUrl(imageId)),
-        Stream.map((url) =>
-          MediaImageMessage.ChangedMediaUrl({ url: url ?? null })
-        )
-      )
-    ),
-  ],
-  view: (h, model) =>
-    h.span.class("contents").children(
-      StoredImage(h, {
-        src: model.url ?? undefined,
-        alt: h.props.alt,
-        class: h.props.class,
-      })
-    ),
-});
 
 export interface TestViewOptions<Msg> {
   readonly question: Category;
@@ -164,7 +120,7 @@ export const TestView = <Msg>(
             answerContent.text,
             answerContent.imageId === undefined
               ? undefined
-              : MediaImage(h, {
+              : StoredMediaImage(h, {
                   key: `${answer}-${answerContent.imageId}`,
                   props: {
                     imageId: answerContent.imageId,
@@ -204,7 +160,7 @@ export const TestView = <Msg>(
                             alt: "Question",
                             class: "max-h-72 object-contain",
                           })
-                        : MediaImage(h, {
+                        : StoredMediaImage(h, {
                             key: `question-image-${questionContent.imageId}`,
                             props: {
                               imageId: questionContent.imageId,

@@ -4,6 +4,7 @@ import { Pencil, Trash2 } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
 
 import { Modal } from "@/app/components/Modal.ts";
+import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Badge } from "@/app/ui/badge.ts";
@@ -16,7 +17,6 @@ import {
   CardTitle,
 } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { StoredImage } from "@/app/ui/image.ts";
 import { Separator } from "@/app/ui/separator.ts";
 import { categoryLabel } from "@/lib/categories";
 import { answerKeysOf, toQuizQuestion } from "@/lib/db/custom-question-codec";
@@ -54,47 +54,6 @@ const QuestionListMessage = UiSchema.TaggedEnum({
   OpenedDelete: { id: Schema.String },
   ClosedDelete: {},
   ConfirmedDelete: {},
-});
-
-const MediaThumbMessage = UiSchema.TaggedEnum({
-  ChangedMediaUrl: { url: Schema.NullOr(Schema.String) },
-});
-
-const isMediaId = (value: unknown): value is MediaId =>
-  typeof value === "string";
-
-const MediaThumb = Html.component({
-  name: "MediaThumb",
-  props: Schema.Struct({
-    imageId: Schema.declare(isMediaId),
-    class: Schema.String,
-  }),
-  model: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
-  message: MediaThumbMessage,
-}).make({
-  init: () => ({ url: null }),
-  update: ($, message) =>
-    MediaThumbMessage.match(message, {
-      ChangedMediaUrl: ({ url }) => $.evolve({ url }),
-    }),
-  subscriptions: ({ props }) => [
-    Subscription.make("mediaUrl", props.imageId, (imageId) =>
-      Stream.fromEffect(UserData).pipe(
-        Stream.flatMap((userData) => userData.mediaUrl(imageId)),
-        Stream.map((url) =>
-          MediaThumbMessage.ChangedMediaUrl({ url: url ?? null })
-        )
-      )
-    ),
-  ],
-  view: (h, model) =>
-    h.span.class("contents").children(
-      StoredImage(h, {
-        src: model.url ?? undefined,
-        alt: "",
-        class: h.props.class,
-      })
-    ),
 });
 
 export class DeleteCustomQuestion extends Command.Service<DeleteCustomQuestion>()(
@@ -177,7 +136,7 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
       h.p.class("text-sm leading-snug font-medium").children(content.text),
       content.imageId === undefined
         ? undefined
-        : MediaThumb(h, {
+        : StoredMediaImage(h, {
             key: `${options.question.id}-image`,
             props: {
               imageId: content.imageId,

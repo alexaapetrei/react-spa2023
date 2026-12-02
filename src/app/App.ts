@@ -59,6 +59,19 @@ const AppBase = Html.component({
     Router.subscription(AppRoute, model.route, (route) =>
       AppMessage.ChangedRoute({ route })
     ),
+    Router.prefetch(AppRoute, {
+      Home: () => [],
+      Sets: () => [],
+      Categoria: ({ params }) => [
+        Router.page(QuizPage, {
+          location: parseQuestionLocation(params),
+        }),
+      ],
+      Retake: () => [],
+      CustomQuestions: () => [],
+      Search: () => [],
+      NotFound: () => [],
+    }),
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
