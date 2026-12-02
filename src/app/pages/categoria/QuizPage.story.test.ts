@@ -4,9 +4,12 @@ import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeEach, describe } from "vite-plus/test";
 
+import {
+  QuestionRun,
+  QuestionRunMessage,
+} from "@/app/components/QuestionRun.ts";
+import { RecordQuizAnswer } from "@/app/components/RecordQuizAnswer.ts";
 import type { Catego } from "@/lib/quiz-types";
-
-import { QuizPage, QuizPageMessage, RecordQuizAnswer } from "./QuizPage.ts";
 
 const initialModel = {
   language: "ro" as const,
@@ -32,24 +35,25 @@ describe("QuizPage state", () => {
 
   it.effect("toggles a selection until it is verified", () =>
     Effect.gen(function* togglesSelection() {
-      const story = yield* Story.make(QuizPage, {
+      const story = yield* Story.make(QuestionRun, {
+        kind: "quiz",
         location: { _tag: "Question", categoria: "a", nr: 0 },
       });
 
       story.given(initialModel, { categoria: corpus });
       story.keepPending("customQuestions");
 
-      story.send(QuizPageMessage.ToggledAnswer({ key: "a" }));
+      story.send(QuestionRunMessage.ToggledAnswer({ key: "a" }));
       assert.deepStrictEqual(story.model.selected, ["a"]);
 
-      story.send(QuizPageMessage.ToggledAnswer({ key: "b" }));
+      story.send(QuestionRunMessage.ToggledAnswer({ key: "b" }));
       assert.deepStrictEqual(story.model.selected, ["a", "b"]);
 
-      story.send(QuizPageMessage.ToggledAnswer({ key: "a" }));
+      story.send(QuestionRunMessage.ToggledAnswer({ key: "a" }));
       assert.deepStrictEqual(story.model.selected, ["b"]);
 
       story
-        .send(QuizPageMessage.RequestedVerify())
+        .send(QuestionRunMessage.RequestedVerify())
         .expectExact(RecordQuizAnswer.make({ id: "a-1", correct: false }));
 
       assert.isTrue(story.model.checked);
@@ -57,7 +61,7 @@ describe("QuizPage state", () => {
 
       story.resolve(RecordQuizAnswer, Component.noop);
 
-      story.send(QuizPageMessage.ToggledAnswer({ key: "a" }));
+      story.send(QuestionRunMessage.ToggledAnswer({ key: "a" }));
       assert.deepStrictEqual(story.model.selected, ["b"]);
     }).pipe(Effect.scoped)
   );
