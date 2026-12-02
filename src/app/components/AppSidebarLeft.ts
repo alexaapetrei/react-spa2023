@@ -132,7 +132,6 @@ export const AppSidebarLeft = Html.component({
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
     mobileOffset: Schema.NullOr(Schema.Number),
-    settling: Schema.Boolean,
     routeTag: Schema.String,
   }),
   model: Schema.Struct({
@@ -164,7 +163,6 @@ export const AppSidebarLeft = Html.component({
       collapsed,
       mobileOpen,
       mobileOffset,
-      settling,
       routeTag,
     } = h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
@@ -179,9 +177,7 @@ export const AppSidebarLeft = Html.component({
     const offsetStyle: Record<string, string> = {};
     if (mobileOffset !== null) {
       offsetStyle.translate = `${mobileOffset}px 0`;
-      offsetStyle.transition = settling
-        ? "translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1)"
-        : "none";
+      offsetStyle.transition = "none";
     }
 
     return h.aside
