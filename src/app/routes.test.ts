@@ -1,7 +1,9 @@
+import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   AppRoute,
+  documentTitle,
   isPastLastQuestion,
   parseQuestionLocation,
 } from "./routes.ts";
@@ -15,6 +17,58 @@ describe("route links", () => {
     expect(
       AppRoute.Categoria.href({ params: { categoria: "a", nr: "12" } })
     ).toBe("/categoria/a/12");
+  });
+});
+
+const searchOf = (href: string) => {
+  const route = Option.getOrThrow(AppRoute.parse(href));
+  if (route._tag !== "Search") {
+    throw new Error("Expected the search route");
+  }
+  return route.search;
+};
+
+describe("search route", () => {
+  it("round-trips the search text through the URL", () => {
+    const href = AppRoute.Search.href({ search: { q: "roundabout" } });
+    expect(href).toBe("/search?q=roundabout");
+    expect(searchOf(href).q).toBe("roundabout");
+  });
+
+  it("leaves an absent search text out of the URL", () => {
+    const href = AppRoute.Search.href({});
+    expect(href).toBe("/search");
+    expect(searchOf(href).q).toBeUndefined();
+  });
+});
+
+describe(documentTitle, () => {
+  it("names the question the header shows", () => {
+    expect(
+      documentTitle(
+        "ro",
+        AppRoute.Categoria({ params: { categoria: "d", nr: "0" } })
+      )
+    ).toBe("D · Întrebarea 1 · UrsSur");
+    expect(
+      documentTitle(
+        "ro",
+        AppRoute.Categoria({ params: { categoria: "d", nr: "1" } })
+      )
+    ).toBe("D · Întrebarea 2 · UrsSur");
+  });
+
+  it("names the retake mode", () => {
+    expect(
+      documentTitle(
+        "en",
+        AppRoute.Retake({ params: { categoria: "d", nr: "0" } })
+      )
+    ).toBe("D · Retake · UrsSur");
+  });
+
+  it("keeps the page title for other routes", () => {
+    expect(documentTitle("en", AppRoute.Sets())).toBe("Sets · UrsSur");
   });
 });
 

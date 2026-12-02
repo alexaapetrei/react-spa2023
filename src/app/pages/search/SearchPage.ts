@@ -1,4 +1,4 @@
-import { Component, Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Search } from "@lucide/icons";
 import { cn } from "cn";
@@ -20,6 +20,8 @@ import type { SearchHit } from "./SearchQuestions.ts";
 const SNIPPET_LENGTH = 220;
 
 const SEARCH_INPUT_ID = "search-input";
+
+const SearchRoute = AppRoute.subset(["Search"]);
 
 const SearchPageMessage = UiSchema.TaggedEnum({
   ChangedQuery: { query: Schema.String },
@@ -143,6 +145,7 @@ const Groups = <Msg>(
 
 const SearchPageNoDeps = Html.component({
   name: "SearchPage",
+  props: Schema.Struct({ route: SearchRoute }),
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
     query: Schema.String,
@@ -152,6 +155,7 @@ const SearchPageNoDeps = Html.component({
   queries: {
     search: {
       query: SearchQuestions,
+      restore: false,
       debounce: "250 millis",
       args: ({ model }) => {
         const query = model.query.trim();
@@ -162,10 +166,19 @@ const SearchPageNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ language: currentLanguage(), query: "", revision: 0 }),
+  init: ($) => ({
+    language: currentLanguage(),
+    query: $.props.route.search.q ?? "",
+    revision: 0,
+  }),
   update: ($, message) =>
     SearchPageMessage.match(message, {
-      ChangedQuery: ({ query }) => $.evolve({ query }),
+      ChangedQuery: ({ query }) =>
+        $.evolve({ query }).run(
+          Router.patchSearch(AppRoute, $.props.route, {
+            q: query.length === 0 ? undefined : query,
+          }).pipe(Command.asNoop)
+        ),
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       ChangedCustomQuestions: () =>
         $.evolve({ revision: (revision) => revision + 1 }),

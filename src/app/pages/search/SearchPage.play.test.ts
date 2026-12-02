@@ -1,12 +1,13 @@
-import { Query } from "@effect/ui";
+import { Query, Router } from "@effect/ui";
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
-import { it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import type { Store } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
@@ -72,14 +73,15 @@ const stubSearch = (
   return [...corpus, ...custom];
 };
 
-const searchLayer = (store: Store) =>
+const searchLayer = (store: Store, history = Router.memoryHistory("/search")) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
     Query.layer(),
     SearchQuestions.toLayer(({ language, query }) =>
       Effect.sync(() => stubSearch(query, language))
-    )
+    ),
+    Router.memory({ routes: AppRoute, history })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const failingLayer = (store: Store) =>
@@ -87,8 +89,13 @@ const failingLayer = (store: Store) =>
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
     Query.layer(),
-    SearchQuestions.toLayer(() => Effect.fail("The search failed"))
+    SearchQuestions.toLayer(() => Effect.fail("The search failed")),
+    Router.memory({ routes: AppRoute, url: "/search" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
+
+const searchProps = (q = "") => ({
+  route: AppRoute.Search({ search: { q } }),
+});
 
 const searchbox = () =>
   HtmlLocator.role("searchbox", { name: "Caută întrebări" });
@@ -114,7 +121,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("renders the initial hint for an empty query", () => {
     const playEffect = Effect.gen(function* showsTheHint() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play
         .expect(
@@ -134,7 +141,7 @@ describe(SearchPageNoDeps, () => {
     "groups matches by category and links to the question index",
     () => {
       const playEffect = Effect.gen(function* groupsMatches() {
-        const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+        const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
         yield* play.type(searchbox(), "roundabout");
         yield* play.expect(Locator.text("Se caută…")).toExist();
@@ -161,7 +168,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("highlights the matched term", () => {
     const playEffect = Effect.gen(function* highlightsMatches() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "exit");
       yield* TestClock.adjust("400 millis");
@@ -180,7 +187,7 @@ describe(SearchPageNoDeps, () => {
       const userData = yield* UserData;
       yield* userData.saveCustomQuestion(customDraft("Xylophone lesson"));
 
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "xylophone");
       yield* TestClock.adjust("400 millis");
@@ -195,7 +202,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("renders the no-results state for a query with no matches", () => {
     const playEffect = Effect.gen(function* reportsNoResults() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "zzzznope");
       yield* TestClock.adjust("400 millis");
@@ -211,7 +218,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("cuts a long snippet around the match with ellipses", () => {
     const playEffect = Effect.gen(function* cutsTheSnippet() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "lighthouse");
       yield* TestClock.adjust("400 millis");
@@ -227,7 +234,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("searches again after a custom question is saved", () => {
     const playEffect = Effect.gen(function* searchesAgain() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "xylophone");
       yield* TestClock.adjust("400 millis");
@@ -252,7 +259,7 @@ describe(SearchPageNoDeps, () => {
 
   it.effect("surfaces a failing search", () => {
     const playEffect = Effect.gen(function* reportsFailure() {
-      const play = yield* HtmlPlay.make(SearchPageNoDeps, {});
+      const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
 
       yield* play.type(searchbox(), "roundabout");
       yield* TestClock.adjust("400 millis");
@@ -264,4 +271,40 @@ describe(SearchPageNoDeps, () => {
 
     return playEffect.pipe(Effect.provide(failingLayer(store)));
   });
+
+  it.effect("starts from the search text in the URL", () => {
+    const playEffect = Effect.gen(function* readsTheSearch() {
+      const play = yield* HtmlPlay.make(
+        SearchPageNoDeps,
+        searchProps("roundabout")
+      );
+
+      yield* play.expect(searchbox()).toHaveValue("roundabout");
+      yield* TestClock.adjust("400 millis");
+
+      yield* play
+        .expect(HtmlLocator.role("link", { name: /Roundabout priority/u }))
+        .toExist();
+    }).pipe(Effect.scoped);
+
+    return playEffect.pipe(Effect.provide(searchLayer(store)));
+  });
+
+  it.effect(
+    "writes the search text into the URL without adding history",
+    () => {
+      const history = Router.memoryHistory("/search");
+      const playEffect = Effect.gen(function* writesTheSearch() {
+        const play = yield* HtmlPlay.make(SearchPageNoDeps, searchProps());
+
+        yield* play.type(searchbox(), "roundabout");
+        yield* TestClock.adjust("400 millis");
+
+        assert.deepStrictEqual(history.entries(), ["/search?q=roundabout"]);
+        assert.strictEqual(history.index(), 0);
+      }).pipe(Effect.scoped);
+
+      return playEffect.pipe(Effect.provide(searchLayer(store, history)));
+    }
+  );
 });

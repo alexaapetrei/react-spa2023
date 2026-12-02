@@ -1,18 +1,34 @@
+import { Router } from "@effect/ui";
 import { Story } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { AppRoute } from "@/app/routes.ts";
+
 import { SearchPageMessage, SearchPageNoDeps } from "./SearchPage.ts";
+
+const props = (q: string) => ({
+  route: AppRoute.Search({ search: { q } }),
+});
 
 describe("SearchPage state", () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
+  it.effect("starts from the search text in the URL", () =>
+    Effect.gen(function* seedsTheQuery() {
+      const story = yield* Story.make(SearchPageNoDeps, props("roundabout"));
+
+      assert.strictEqual(story.model.query, "roundabout");
+      story.keepPending("search");
+    }).pipe(Effect.scoped)
+  );
+
   it.effect("keeps the query, language and revision together", () =>
     Effect.gen(function* evolvesTheModel() {
-      const story = yield* Story.make(SearchPageNoDeps, {});
+      const story = yield* Story.make(SearchPageNoDeps, props(""));
 
       story.given({ language: "ro", query: "", revision: 0 });
 
@@ -22,6 +38,7 @@ describe("SearchPage state", () => {
       ]);
 
       story.send(SearchPageMessage.ChangedQuery({ query: "roundabout" }));
+      story.resolve(Router.PatchSearch, "navigated");
       story.keepPending("search");
       assert.deepStrictEqual(story.model, {
         language: "ro",

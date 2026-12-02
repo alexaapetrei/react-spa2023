@@ -1,9 +1,8 @@
-import { Head, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
+import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
 import { LANGUAGES } from "@/lib/db/types";
-import type { Language } from "@/lib/db/types";
 
 import { AppShell } from "./components/AppShell.ts";
 import { QuizPage } from "./pages/categoria/QuizPage.ts";
@@ -13,59 +12,48 @@ import { NotFoundPage } from "./pages/NotFoundPage.ts";
 import { RetakePage } from "./pages/retake/RetakePage.ts";
 import { SearchPage } from "./pages/search/SearchPage.ts";
 import { SetsPage } from "./pages/SetsPage.ts";
-import { AppRoute, parseQuestionLocation } from "./routes.ts";
-import { I18n, currentLanguage, translate } from "./services/i18n.ts";
+import { AppRoute, documentTitle, parseQuestionLocation } from "./routes.ts";
+import { I18n, currentLanguage } from "./services/i18n.ts";
+import {
+  RESOLVED_THEMES,
+  ThemeService,
+  currentResolvedTheme,
+} from "./services/theme.ts";
+import type { ResolvedTheme } from "./services/theme.ts";
+
+const THEME_COLORS = {
+  light: "#82ff89",
+  dark: "#000000",
+} satisfies Record<ResolvedTheme, string>;
+
+const themeColor = (resolved: ResolvedTheme): string => THEME_COLORS[resolved];
 
 const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
 });
 
-const titled = (label: string): string =>
-  label.length === 0
-    ? label
-    : `${label[0]?.toUpperCase() ?? ""}${label.slice(1)}`;
-
-const documentTitle = (language: Language, route: AppRoute): string => {
-  switch (route._tag) {
-    case "Home": {
-      return "UrsSur";
-    }
-    case "Sets": {
-      return `${translate(language, "nav.sets")} · UrsSur`;
-    }
-    case "Categoria": {
-      return `${titled(translate(language, "common.category"))} · UrsSur`;
-    }
-    case "Retake": {
-      return `${titled(translate(language, "nav.retake"))} · UrsSur`;
-    }
-    case "CustomQuestions": {
-      return `${titled(translate(language, "nav.myQuestions"))} · UrsSur`;
-    }
-    case "Search": {
-      return `${titled(translate(language, "search.title"))} · UrsSur`;
-    }
-    default: {
-      return `${titled(translate(language, "errorPage.heading"))} · UrsSur`;
-    }
-  }
-};
-
-export const App = Html.component({
+const AppBase = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
   model: Schema.Struct({
     route: AppRoute,
     language: Schema.Literals(LANGUAGES),
+    resolved: Schema.Literals(RESOLVED_THEMES),
   }),
   message: AppMessage,
 }).make({
-  init: ($) => ({ route: $.props.route, language: currentLanguage() }),
+  init: ($) => ({
+    route: $.props.route,
+    language: currentLanguage(),
+    resolved: currentResolvedTheme(),
+  }),
   update: ($, message) =>
     AppMessage.match(message, {
       ChangedRoute: ({ route }) => $.evolve({ route }),
       ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
     }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) =>
@@ -78,8 +66,22 @@ export const App = Html.component({
         Stream.map((language) => AppMessage.ChangedLanguage({ language }))
       )
     ),
+    Subscription.make(
+      "resolvedTheme",
+      Stream.fromEffect(ThemeService).pipe(
+        Stream.flatMap((service) => service.resolved),
+        Stream.map((resolved) => AppMessage.ChangedResolvedTheme({ resolved }))
+      )
+    ),
   ],
-  head: ({ model }) => [Head.title(documentTitle(model.language, model.route))],
+  head: ({ model }) => [
+    Head.title(documentTitle(model.language, model.route)),
+    HtmlHead.lang(model.language),
+    HtmlHead.meta({
+      name: "theme-color",
+      content: themeColor(model.resolved),
+    }),
+  ],
   view: (h, model) =>
     AppShell(h, {
       key: "shell",
@@ -104,7 +106,10 @@ export const App = Html.component({
             CustomQuestions: (current) =>
               CustomQuestionsPage(h, { key: AppRoute.printPath(current) }),
             Search: (current) =>
-              SearchPage(h, { key: AppRoute.printPath(current) }),
+              SearchPage(h, {
+                key: AppRoute.printPath(current),
+                props: { route: current },
+              }),
             NotFound: (current) =>
               NotFoundPage(h, { key: AppRoute.printPath(current) }),
           })
@@ -112,3 +117,5 @@ export const App = Html.component({
       },
     }),
 });
+
+export const App = Component.provide(AppBase, [ThemeService.layer]);
