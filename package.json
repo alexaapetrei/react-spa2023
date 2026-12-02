@@ -9,6 +9,8 @@
     "lint": "ultracite check",
     "preview": "vp preview --host",
     "prepare": "vp config",
+    "test": "vp test run",
+    "test:watch": "vp test",
     "typecheck": "vp check --no-fmt --no-lint",
     "check": "ultracite check && vp check --no-fmt --no-lint",
     "fix": "ultracite fix"

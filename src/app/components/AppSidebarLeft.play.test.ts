@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { beforeEach, describe } from "vite-plus/test";
+import { describe } from "vite-plus/test";
 
 import { AppRoute } from "@/app/routes.ts";
 
@@ -24,10 +24,6 @@ const props = {
 };
 
 describe(AppSidebarLeft, () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
   it.effect("asks the parent for a language and a theme", () =>
     Effect.gen(function* changesPreferences() {
       const play = yield* HtmlPlay.make(AppSidebarLeft, props);

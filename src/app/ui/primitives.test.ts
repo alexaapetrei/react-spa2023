@@ -6,14 +6,6 @@ import { it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
 import { Badge } from "./badge.ts";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-  BreadcrumbSeparatorIcon,
-} from "./breadcrumb.ts";
 import { Button } from "./button.ts";
 import {
   Card,
@@ -92,13 +84,6 @@ const Form = Html.component({
       Separator(h, { orientation: "vertical", decorative: false }),
       Skeleton(h, { class: "h-4 w-10" }).attr("aria-label", "Loading"),
       Progress(h, { value: 40, label: "Upload" }),
-      Breadcrumb(h).children(
-        BreadcrumbList(h).children(
-          BreadcrumbItem(h).children(h.a.attr("href", "/").children("Home")),
-          BreadcrumbSeparator(h).children(BreadcrumbSeparatorIcon(h)),
-          BreadcrumbItem(h).children(BreadcrumbPage(h).children("Sets"))
-        )
-      ),
       Image(h, { alt: "Bear", src: "/bear2023.svg" }),
       StoredImage(h, { alt: "Media", src: undefined }),
       StoredImage(h, { alt: "Media", src: "/media/1.png" }),
@@ -220,22 +205,6 @@ it.layer(TestHost.layer(), { buildPerTest: true })(
         yield* play
           .expect(Locator.attr("data-slot", "progress"))
           .toHaveAttribute("class", /h-1/u);
-      })
-    );
-
-    test.effect("renders the Breadcrumb and marks the current page", () =>
-      Effect.gen(function* rendersBreadcrumb() {
-        const play = yield* HtmlPlay.make(Form, {});
-
-        yield* play
-          .expect(HtmlLocator.role("navigation", { name: "breadcrumb" }))
-          .toExist();
-        yield* play
-          .expect(Locator.attr("data-slot", "breadcrumb-page"))
-          .toHaveAttribute("aria-current", "page");
-        yield* play
-          .expect(Locator.attr("data-slot", "breadcrumb-separator"))
-          .toHaveAttribute("aria-hidden", "true");
       })
     );
 

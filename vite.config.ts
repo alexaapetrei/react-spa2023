@@ -76,7 +76,7 @@ export default defineConfig(({ command, mode }) => ({
               // Precache everything: app shell + all 576 question images.
               // Offline-first means the full dataset must be available at install time.
               globPatterns: [
-                "**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt}",
+                "**/*.{js,css,html,json,svg,png,jpg,jpeg,ico,webmanifest,txt,woff2}",
               ],
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
               // SPA fallback for offline deep-links

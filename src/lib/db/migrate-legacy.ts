@@ -130,8 +130,24 @@ const readLegacyDatabase = async (): Promise<JsonValue[] | undefined> => {
   }
 };
 
+const legacyDatabaseExists = async (): Promise<boolean> => {
+  const databases = indexedDB.databases?.bind(indexedDB);
+  if (databases === undefined) {
+    return (
+      readStorage(LEGACY_QUESTIONS_KEY) !== null ||
+      readStorage(LEGACY_PROGRESS_KEY) !== null
+    );
+  }
+  try {
+    const list = await databases();
+    return list.some((database) => database.name === LEGACY_DB_NAME);
+  } catch {
+    return false;
+  }
+};
+
 const readLegacyQuestions = async (): Promise<JsonValue[]> => {
-  if (typeof indexedDB !== "undefined") {
+  if (typeof indexedDB !== "undefined" && (await legacyDatabaseExists())) {
     const saved = await readLegacyDatabase();
     if (saved !== undefined) {
       return saved;
