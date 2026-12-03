@@ -15,7 +15,7 @@ import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserStore } from "@/app/services/user-store.ts";
-import { Button } from "@/app/ui/button.ts";
+import { Button, buttonVariants } from "@/app/ui/button.ts";
 import {
   Card,
   CardContent,
@@ -31,7 +31,7 @@ import type { StoredCategory } from "@/lib/db/categories";
 import { labelFor } from "@/lib/db/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { hideCategory } from "@/lib/db/hidden-categories";
-import { categoryOf, categoryStats } from "@/lib/db/progress";
+import { categoryOfProgress, categoryStats } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
@@ -200,7 +200,7 @@ class HideBuiltInCategory extends Command.Service<HideBuiltInCategory>()(
 const statsByCategory = (progress: QuizProgress) => {
   const categories = new Set<string>();
   for (const id of [...progress.corecte, ...progress.gresite]) {
-    categories.add(categoryOf(id));
+    categories.add(categoryOfProgress(progress, id));
   }
 
   const stats: Record<string, CategoryProgress> = {};
@@ -261,6 +261,26 @@ const categoryGrid = <Msg>(
       });
     })
   );
+
+const emptySetsCard = <Msg>(h: Html.H<Msg>, language: Language) =>
+  Card(h)
+    .attr("data-empty-sets", "true")
+    .children(
+      CardHeader(h).children(
+        CardTitle(h, { class: "text-base" }).children(
+          translate(language, "sets.emptyTitle")
+        ),
+        CardDescription(h).children(
+          translate(language, "sets.emptyDescription")
+        )
+      ),
+      CardContent(h).children(
+        h.a
+          .class(buttonVariants())
+          .attr("href", AppRoute.CustomQuestions.href({}))
+          .children(translate(language, "sets.emptyAction"))
+      )
+    );
 
 const SetsPageBase = Html.component({
   name: "SetsPage",
@@ -351,16 +371,18 @@ const SetsPageBase = Html.component({
             )
           ),
         onSuccess: ({ value }) =>
-          categoryGrid(h, {
-            stats,
-            customCounts,
-            questions: value,
-            categories,
-            language: model.language,
-            openMenu: model.openMenu,
-            onToggleMenu: (id) => SetsPageMessage.ToggledMenu({ id }),
-            onRemove: (id) => SetsPageMessage.RequestedRemove({ id }),
-          }),
+          h.queries.categories._tag === "Success" && categories.length === 0
+            ? emptySetsCard(h, model.language)
+            : categoryGrid(h, {
+                stats,
+                customCounts,
+                questions: value,
+                categories,
+                language: model.language,
+                openMenu: model.openMenu,
+                onToggleMenu: (id) => SetsPageMessage.ToggledMenu({ id }),
+                onRemove: (id) => SetsPageMessage.RequestedRemove({ id }),
+              }),
       }),
       ConfirmDialog(h, {
         key: "confirm-remove-set",

@@ -12,6 +12,7 @@ import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { hideCategory } from "@/lib/db/hidden-categories";
+import { addCategory } from "@/lib/db/category-write";
 import { createUserStore } from "@/lib/db/store.ts";
 import type { Catego } from "@/lib/quiz-types";
 
@@ -86,6 +87,59 @@ describe("QuestionRun hidden category", () => {
         )
         .toBeAbsent();
       assert.isFalse(store.hasRow("hiddenCategories", "a"));
+    }).pipe(Effect.scoped, Effect.provide(layer(store)));
+  });
+
+  it.effect("links an empty custom category to adding a question", () => {
+    const store = createUserStore();
+    addCategory({ ro: "Goală" }, store, { id: "emptycat" });
+
+    return Effect.gen(function* linksToQuestionForm() {
+      const play = yield* HtmlPlay.make(QuestionRun, {
+        kind: "quiz",
+        location: { _tag: "Question", categoria: "emptycat", nr: 0 },
+      });
+
+      yield* play.expect(Locator.text("Goală")).toExist();
+      yield* play.expect(Locator.text("Nicio întrebare încă")).toExist();
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "Adaugă o întrebare" }))
+        .toHaveAttribute("href", "/intrebari?category=emptycat");
+    }).pipe(Effect.scoped, Effect.provide(layer(store)));
+  });
+
+  it.effect("links a retake with nothing to retake to adding a question", () => {
+    const store = createUserStore();
+    addCategory({ ro: "Goală" }, store, { id: "emptycat" });
+
+    return Effect.gen(function* linksEmptyRetake() {
+      const play = yield* HtmlPlay.make(QuestionRun, {
+        kind: "retake",
+        location: { _tag: "Question", categoria: "emptycat", nr: 0 },
+      });
+
+      yield* play
+        .expect(Locator.text("Nu ai nimic de recapitulat încă."))
+        .toExist();
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "Adaugă o întrebare" }))
+        .toHaveAttribute("href", "/intrebari?category=emptycat");
+    }).pipe(Effect.scoped, Effect.provide(layer(store)));
+  });
+
+  it.effect("links an unresolved category back to sets", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* linksBackToSets() {
+      const play = yield* HtmlPlay.make(QuestionRun, {
+        kind: "quiz",
+        location: { _tag: "Question", categoria: "zz", nr: 0 },
+      });
+
+      yield* play.expect(Locator.text("Categoria nu a fost găsită")).toExist();
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "Seturi" }))
+        .toHaveAttribute("href", "/sets");
     }).pipe(Effect.scoped, Effect.provide(layer(store)));
   });
 });

@@ -383,14 +383,37 @@ const QuestionRunBase = Html.component({
       language
     );
     const total = questions.length;
+    const categories = categoriesOf(h.queries.categories);
+    const category = categories.find((candidate) => candidate.id === categoria);
+
+    if (category === undefined) {
+      return StatusCard(h, {
+        title: translate(language, "custom.notFoundTitle"),
+        description: translate(language, "custom.notFoundDescription"),
+        linkLabel: translate(language, "nav.sets"),
+        href: AppRoute.Sets.href(),
+      });
+    }
 
     if (total === 0) {
+      const label = labelOf(categories, categoria, language);
+      if (!category.builtIn || kind === "retake") {
+        return StatusCard(h, {
+          title: label,
+          description: translate(
+            language,
+            kind === "retake"
+              ? "custom.nothingToRetake"
+              : "custom.emptyTitle"
+          ),
+          linkLabel: translate(language, "custom.addQuestion"),
+          href: AppRoute.CustomQuestions.href({
+            search: { category: categoria },
+          }),
+        });
+      }
       return StatusCard(h, {
-        title: labelOf(
-          categoriesOf(h.queries.categories),
-          categoria,
-          language
-        ),
+        title: label,
         description: translate(language, "custom.empty"),
         linkLabel: translate(language, "common.home"),
         href: AppRoute.Home.href(),

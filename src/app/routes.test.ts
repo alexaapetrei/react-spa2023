@@ -42,6 +42,32 @@ describe("search route", () => {
   });
 });
 
+const customQuestionsSearchOf = (href: string) => {
+  const route = Option.getOrThrow(AppRoute.parse(href));
+  if (route._tag !== "CustomQuestions") {
+    throw new Error("Expected the custom questions route");
+  }
+  return route.search;
+};
+
+describe("custom questions route", () => {
+  it("round-trips the preselected category through the URL", () => {
+    const href = AppRoute.CustomQuestions.href({
+      search: { category: "01j8z6m8c9x4q2v7w3t5y6b1n0" },
+    });
+    expect(href).toBe("/intrebari?category=01j8z6m8c9x4q2v7w3t5y6b1n0");
+    expect(customQuestionsSearchOf(href).category).toBe(
+      "01j8z6m8c9x4q2v7w3t5y6b1n0"
+    );
+  });
+
+  it("leaves an absent category out of the URL", () => {
+    const href = AppRoute.CustomQuestions.href({});
+    expect(href).toBe("/intrebari");
+    expect(customQuestionsSearchOf(href).category).toBeUndefined();
+  });
+});
+
 describe(documentTitle, () => {
   it("names the question the header shows", () => {
     expect(

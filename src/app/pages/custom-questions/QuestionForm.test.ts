@@ -15,6 +15,7 @@ import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import { addCategory } from "@/lib/db/category-write";
 import { hasMedia } from "@/lib/db/media";
 import { createUserStore } from "@/lib/db/store";
 
@@ -152,6 +153,19 @@ describe("Question form", () => {
       const [question] = questionsOf(store);
 
       assert.strictEqual(question?.categoria, "b");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("starts with the category passed by the page", () => {
+    const store = createUserStore();
+    addCategory({ ro: "Categoria mea" }, store, { id: "emptycat" });
+
+    return Effect.gen(function* startsWithInitialCategory() {
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        initialCategory: "emptycat",
+      });
+
+      yield* play.expect(categoryField()).toHaveValue("emptycat");
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 

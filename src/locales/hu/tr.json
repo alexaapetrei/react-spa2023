@@ -73,6 +73,11 @@
     "sets": "Feladatsorok",
     "share": "Megosztás"
   },
+  "sets": {
+    "emptyTitle": "Adj hozzá saját kategóriákat és kérdéseket",
+    "emptyDescription": "Eltávolítottad az összes beépített készletet. Hozz létre saját kategóriákat és kérdéseket a gyakorlás megkezdéséhez.",
+    "emptyAction": "Ugrás a saját kérdésekhez"
+  },
   "categories": {
     "title": "Kategóriák",
     "subtitle": "Hozz létre saját kategóriákat. A nevek nyelvenként opcionálisak, de legalább egy kötelező.",
@@ -80,6 +85,10 @@
     "name": "Név · {{language}}",
     "add": "Kategória hozzáadása",
     "added": "Kategória hozzáadva.",
+    "edited": "Kategória frissítve.",
+    "edit": "Szerkesztés",
+    "saveChanges": "Módosítások mentése",
+    "cancelEdit": "Mégse",
     "required": "Adj meg legalább egy nevet.",
     "storage": "A kategóriát nem sikerült menteni. Ellenőrizd a szabad helyet, és próbáld újra.",
     "yourCategories": "Saját kategóriáid",
@@ -116,6 +125,11 @@
     "savedTitle": "A kérdéseid",
     "savedHint": "Helyben, ezen az eszközön tárolva.",
     "empty": "Még nem adtál hozzá kérdést.",
+    "emptyTitle": "Még nincsenek kérdések",
+    "addQuestion": "Kérdés hozzáadása",
+    "nothingToRetake": "Még nincs mit ismételni.",
+    "notFoundTitle": "A kategória nem található",
+    "notFoundDescription": "Ez a kategória nem létezik. Lehet, hogy törölték.",
     "delete": "Kérdés törlése",
     "errors": {
       "category": "Válassz kategóriát.",
@@ -136,6 +150,7 @@
     "removeAnswer": "Válasz eltávolítása",
     "import": "Készlet importálása (.zip)",
     "imported": "{{count}} kérdés importálva. Mostantól elérhetők a kategóriáikban.",
+    "importedRestored": "{{count}} eltávolított kategória visszaállítva.",
     "importError": "A készlet importálása nem sikerült. Válassz egy ebből az alkalmazásból exportált, érvényes ZIP-fájlt.",
     "editQuestion": "Kérdés szerkesztése",
     "update": "Kérdés frissítése",

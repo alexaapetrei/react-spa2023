@@ -689,7 +689,7 @@ describe("custom questions integration", () => {
   });
 
   describe(searchCustom, () => {
-    it("matches content rows in the active language only", async () => {
+    it("matches primary text in any language and prefers the active translation", async () => {
       const created = await seedTranslated();
 
       expect(searchCustom("animale", userStore())).toStrictEqual([
@@ -702,7 +702,16 @@ describe("custom questions integration", () => {
           position: expect.any(Number),
         },
       ]);
-      expect(searchCustom("animale", userStore(), "en")).toStrictEqual([]);
+      expect(searchCustom("animale", userStore(), "en")).toStrictEqual([
+        {
+          id: created.id,
+          categoria: "a",
+          text: "Întrebare despre animale",
+          lang: "ro",
+          source: "custom",
+          position: expect.any(Number),
+        },
+      ]);
       expect(searchCustom("animals", userStore(), "en")).toStrictEqual([
         {
           id: created.id,

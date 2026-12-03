@@ -70,6 +70,7 @@ const isDraft = (value: unknown): value is CustomQuestionDraft =>
 const QuestionFormProps = Schema.Struct({
   questionId: Schema.optional(Schema.String),
   draft: Schema.optional(Schema.declare(isDraft)),
+  initialCategory: Schema.optional(Schema.String),
 });
 
 type QuestionFormProps = typeof QuestionFormProps.Type;
@@ -577,10 +578,15 @@ const QuestionFormBase = Html.component({
     },
   },
 }).make({
-  init: () => {
+  init: ($) => {
     const language = currentLanguage();
+    const initialCategory = $.props.initialCategory?.trim().toLowerCase();
     return {
       ...resetFields(),
+      categoria:
+        initialCategory === undefined || initialCategory.length === 0
+          ? FIRST_CATEGORY
+          : initialCategory,
       primaryLang: language,
       language,
       uiLanguage: language,

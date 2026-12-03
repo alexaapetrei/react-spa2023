@@ -2,7 +2,11 @@ import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Schema, Stream } from "effect";
 
-import { Categories, hiddenCategoriesOf } from "@/app/queries/Categories.ts";
+import {
+  Categories,
+  categoriesOf,
+  hiddenCategoriesOf,
+} from "@/app/queries/Categories.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { Button } from "@/app/ui/button.ts";
@@ -129,8 +133,15 @@ const CustomQuestionsModel = Schema.Struct({
 
 export const CustomQuestionsPage = Html.component({
   name: "CustomQuestionsPage",
+  props: Schema.Struct({ category: Schema.optional(Schema.String) }),
   model: CustomQuestionsModel,
   message: CustomQuestionsMessage,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: () => ({ language: currentLanguage(), editingId: null }),
   update: ($, message) =>
@@ -153,6 +164,16 @@ export const CustomQuestionsPage = Html.component({
   ],
   view: (h, model) => {
     const { language, editingId } = model;
+    const requestedCategory = h.props.category?.trim().toLowerCase();
+    const initialCategory =
+      requestedCategory === undefined || requestedCategory.length === 0
+        ? undefined
+        : categoriesOf(h.queries.categories).some(
+              (category) => category.id === requestedCategory
+            )
+          ? requestedCategory
+          : undefined;
+    const formKey = editingId ?? `new-${initialCategory ?? "default"}`;
 
     return h.div.class("mx-auto flex max-w-6xl flex-col gap-6").children(
       h.header
@@ -174,8 +195,12 @@ export const CustomQuestionsPage = Html.component({
         .class("grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]")
         .children(
           QuestionForm(h, {
-            key: editingId ?? "new-question",
-            props: { questionId: editingId ?? undefined },
+            key: formKey,
+            props: {
+              questionId: editingId ?? undefined,
+              initialCategory:
+                editingId === null ? initialCategory : undefined,
+            },
             onEmit: {
               Saved: () => CustomQuestionsMessage.SavedQuestion(),
               Cancelled: () => CustomQuestionsMessage.CancelledEdit(),

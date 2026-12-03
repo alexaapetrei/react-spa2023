@@ -15,7 +15,9 @@ import {
   addCustomQuestions,
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
+import { hideCategory } from "@/lib/db/hidden-categories";
 import { recordAnswer } from "@/lib/db/progress";
+import { CATEGORY_IDS } from "@/lib/categories";
 import { createUserStore } from "@/lib/db/store.ts";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import type { Category, Catego } from "@/lib/quiz-types";
@@ -238,4 +240,28 @@ describe(SetsPage, () => {
         .toExist();
     }).pipe(Effect.scoped, Effect.provide(makeFailingLayer(createUserStore())))
   );
+
+  it.effect("offers My Questions when every category is hidden", () => {
+    const store = createUserStore();
+    for (const id of CATEGORY_IDS) {
+      hideCategory(id, store);
+    }
+
+    return Effect.gen(function* offersCallToAction() {
+      const play = yield* HtmlPlay.make(SetsPage, {});
+
+      yield* play
+        .expect(Locator.text("Adaugă propriile categorii și întrebări"))
+        .toExist();
+      yield* play.expect(Locator.attr("data-slot", "card")).toHaveCount(1);
+      yield* play
+        .expect(
+          HtmlLocator.role("link", { name: "Mergi la Întrebări proprii" })
+        )
+        .toHaveAttribute("href", "/intrebari");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeLayer(store, { a: [category("a-1")] }))
+    );
+  });
 });

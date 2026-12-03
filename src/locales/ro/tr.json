@@ -73,6 +73,11 @@
     "sets": "Seturi",
     "share": "Distribuie"
   },
+  "sets": {
+    "emptyTitle": "Adaugă propriile categorii și întrebări",
+    "emptyDescription": "Ai eliminat toate seturile incluse. Creează-ți propriile categorii și întrebări pentru a începe exersarea.",
+    "emptyAction": "Mergi la Întrebări proprii"
+  },
   "categories": {
     "title": "Categorii",
     "subtitle": "Creează-ți propriile categorii. Numele sunt opționale în fiecare limbă, dar cel puțin unul este obligatoriu.",
@@ -80,6 +85,10 @@
     "name": "Nume · {{language}}",
     "add": "Adaugă categoria",
     "added": "Categorie adăugată.",
+    "edited": "Categorie actualizată.",
+    "edit": "Editează",
+    "saveChanges": "Salvează modificările",
+    "cancelEdit": "Anulează",
     "required": "Introdu cel puțin un nume.",
     "storage": "Categoria nu a putut fi salvată. Verifică spațiul disponibil și încearcă din nou.",
     "yourCategories": "Categoriile tale",
@@ -116,6 +125,11 @@
     "savedTitle": "Întrebările tale",
     "savedHint": "Salvate local, pe acest dispozitiv.",
     "empty": "Nu ai adăugat încă nicio întrebare.",
+    "emptyTitle": "Nicio întrebare încă",
+    "addQuestion": "Adaugă o întrebare",
+    "nothingToRetake": "Nu ai nimic de recapitulat încă.",
+    "notFoundTitle": "Categoria nu a fost găsită",
+    "notFoundDescription": "Această categorie nu există. Poate a fost ștearsă.",
     "delete": "Șterge întrebarea",
     "errors": {
       "category": "Alege o categorie.",
@@ -136,6 +150,7 @@
     "removeAnswer": "Șterge varianta",
     "import": "Importă set (.zip)",
     "imported": "Au fost importate {{count}} întrebări. Sunt disponibile acum în categoriile lor.",
+    "importedRestored": "Au fost reactivate {{count}} categorii eliminate.",
     "importError": "Setul nu a putut fi importat. Alege un fișier ZIP valid exportat din această aplicație.",
     "editQuestion": "Editează întrebarea",
     "update": "Actualizează întrebarea",

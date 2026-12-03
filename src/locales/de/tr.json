@@ -73,6 +73,11 @@
     "sets": "Lernsets",
     "share": "Teilen"
   },
+  "sets": {
+    "emptyTitle": "Füge eigene Kategorien und Fragen hinzu",
+    "emptyDescription": "Du hast alle integrierten Sets entfernt. Erstelle eigene Kategorien und Fragen, um mit dem Üben zu beginnen.",
+    "emptyAction": "Zu meinen Fragen"
+  },
   "categories": {
     "title": "Kategorien",
     "subtitle": "Erstelle eigene Kategorien. Namen sind in jeder Sprache optional, mindestens einer ist erforderlich.",
@@ -80,6 +85,10 @@
     "name": "Name · {{language}}",
     "add": "Kategorie hinzufügen",
     "added": "Kategorie hinzugefügt.",
+    "edited": "Kategorie aktualisiert.",
+    "edit": "Bearbeiten",
+    "saveChanges": "Änderungen speichern",
+    "cancelEdit": "Abbrechen",
     "required": "Gib mindestens einen Namen ein.",
     "storage": "Die Kategorie konnte nicht gespeichert werden. Prüfe den Speicherplatz und versuche es erneut.",
     "yourCategories": "Deine Kategorien",
@@ -116,6 +125,11 @@
     "savedTitle": "Deine Fragen",
     "savedHint": "Lokal auf diesem Gerät gespeichert.",
     "empty": "Du hast noch keine Fragen hinzugefügt.",
+    "emptyTitle": "Noch keine Fragen",
+    "addQuestion": "Frage hinzufügen",
+    "nothingToRetake": "Es gibt noch nichts zu wiederholen.",
+    "notFoundTitle": "Kategorie nicht gefunden",
+    "notFoundDescription": "Diese Kategorie existiert nicht. Möglicherweise wurde sie gelöscht.",
     "delete": "Frage löschen",
     "errors": {
       "category": "Wähle eine Kategorie.",
@@ -136,6 +150,7 @@
     "removeAnswer": "Antwort entfernen",
     "import": "Set importieren (.zip)",
     "imported": "{{count}} Fragen importiert. Sie sind jetzt in ihren Kategorien verfügbar.",
+    "importedRestored": "{{count}} entfernte Kategorien wiederhergestellt.",
     "importError": "Dieses Set konnte nicht importiert werden. Wähle eine gültige, von dieser App exportierte ZIP-Datei.",
     "editQuestion": "Frage bearbeiten",
     "update": "Frage aktualisieren",

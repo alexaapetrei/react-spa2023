@@ -178,6 +178,86 @@ describe("progress store", () => {
     });
   });
 
+  describe("stored category cells", () => {
+    it("groups by the row's categoria cell over the id prefix", () => {
+      const store = createUserStore();
+
+      store.setRow("progress", "legacy-1", {
+        questionId: "legacy-1",
+        categoria: "a",
+        verdict: "correct",
+        answeredAt: 1,
+        attempts: 1,
+      });
+      store.setRow("progress", "legacy-2", {
+        questionId: "legacy-2",
+        categoria: "a",
+        verdict: "wrong",
+        answeredAt: 1,
+        attempts: 1,
+      });
+
+      const progress = progressSnapshot(store);
+
+      expect(progress).toStrictEqual({
+        categorii: { "legacy-1": "a", "legacy-2": "a" },
+        corecte: ["legacy-1"],
+        gresite: ["legacy-2"],
+      });
+      expect(categoryStats(progress, "a", 2)).toStrictEqual({
+        correct: 1,
+        wrong: 1,
+        answered: 2,
+        total: 2,
+        accuracy: 50,
+        coverage: 100,
+      });
+      expect(categoryStats(progress, "legacy").answered).toBe(0);
+    });
+
+    it("falls back to the id prefix for a legacy row without a category", () => {
+      const store = createUserStore();
+
+      store.setRow("progress", "dan-1", {
+        questionId: "dan-1",
+        verdict: "correct",
+        answeredAt: 1,
+        attempts: 1,
+      });
+
+      const progress = progressSnapshot(store);
+
+      expect(progress).toStrictEqual({ corecte: ["dan-1"], gresite: [] });
+      expect(categoryStats(progress, "dan").correct).toBe(1);
+    });
+
+    it("clears a category by the stored cell", () => {
+      const store = createUserStore();
+
+      store.setRow("progress", "legacy-1", {
+        questionId: "legacy-1",
+        categoria: "a",
+        verdict: "correct",
+        answeredAt: 1,
+        attempts: 1,
+      });
+      store.setRow("progress", "dan-1", {
+        questionId: "dan-1",
+        categoria: "dan",
+        verdict: "wrong",
+        answeredAt: 1,
+        attempts: 1,
+      });
+
+      clearCategory("a", store);
+
+      expect(progressSnapshot(store)).toStrictEqual({
+        corecte: [],
+        gresite: ["dan-1"],
+      });
+    });
+  });
+
   describe(categoryStats, () => {
     const fixture: QuizProgress = {
       corecte: ["a-1", "a-2", "b-1", "dan-1"],

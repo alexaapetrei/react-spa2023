@@ -73,6 +73,11 @@
     "sets": "Sets",
     "share": "Share"
   },
+  "sets": {
+    "emptyTitle": "Add your own categories and questions",
+    "emptyDescription": "You removed every built-in set. Create your own categories and questions to start practising.",
+    "emptyAction": "Go to My questions"
+  },
   "categories": {
     "title": "Categories",
     "subtitle": "Create your own categories. Names are optional in each language, but at least one is required.",
@@ -80,6 +85,10 @@
     "name": "Name · {{language}}",
     "add": "Add category",
     "added": "Category added.",
+    "edited": "Category updated.",
+    "edit": "Edit",
+    "saveChanges": "Save changes",
+    "cancelEdit": "Cancel",
     "required": "Enter at least one name.",
     "storage": "Could not save the category. Check available space and try again.",
     "yourCategories": "Your categories",
@@ -116,6 +125,11 @@
     "savedTitle": "Your questions",
     "savedHint": "Stored locally on this device.",
     "empty": "You haven't added any questions yet.",
+    "emptyTitle": "No questions yet",
+    "addQuestion": "Add a question",
+    "nothingToRetake": "There is nothing to retake yet.",
+    "notFoundTitle": "Category not found",
+    "notFoundDescription": "This category does not exist. It may have been deleted.",
     "delete": "Delete question",
     "errors": {
       "category": "Choose a category.",
@@ -136,6 +150,7 @@
     "removeAnswer": "Remove answer",
     "import": "Import set (.zip)",
     "imported": "Imported {{count}} questions. They are now available in their categories.",
+    "importedRestored": "Restored {{count}} removed categories.",
     "importError": "Could not import this set. Choose a valid question-set ZIP exported from this app.",
     "editQuestion": "Edit question",
     "update": "Update question",

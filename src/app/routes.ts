@@ -23,7 +23,9 @@ export const AppRoute = Route.union({
   Retake: Route.make("/retake/:categoria/:nr", {
     params: { categoria: categoriaParam, nr: nrParam },
   }),
-  CustomQuestions: Route.make("/intrebari"),
+  CustomQuestions: Route.make("/intrebari", {
+    search: { category: Schema.optional(Schema.String) },
+  }),
   Search: Route.make("/search", {
     search: { q: Schema.optional(Schema.String) },
   }),

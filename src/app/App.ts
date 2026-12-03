@@ -135,7 +135,10 @@ const AppBase = Html.component({
                 props: { location: parseQuestionLocation(current.params) },
               }),
             CustomQuestions: (current) =>
-              CustomQuestionsPage(h, { key: AppRoute.printPath(current) }),
+              CustomQuestionsPage(h, {
+                key: AppRoute.printPath(current),
+                props: { category: current.search.category },
+              }),
             Search: (current) =>
               SearchPage(h, {
                 key: AppRoute.printPath(current),
