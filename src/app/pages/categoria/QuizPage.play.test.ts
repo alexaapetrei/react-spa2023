@@ -7,6 +7,7 @@ import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { Categories } from "@/app/queries/Categories.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
@@ -48,6 +49,7 @@ const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
     ).pipe(Layer.provide(UserData.layerFor(store))),
     Progress.layerFor(store),
     CustomQuestions.layerFor(store),
+    Categories.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Router.memory({ routes: AppRoute, url: "/" })
@@ -370,7 +372,7 @@ describe(QuizPage, () => {
         location: questionAt("a", 0),
       });
 
-      yield* play.expect(Locator.text("A")).toExist();
+      yield* play.expect(Locator.text("Motociclete")).toExist();
       yield* play
         .expect(Locator.text("Nu ai adăugat încă nicio întrebare"))
         .toExist();

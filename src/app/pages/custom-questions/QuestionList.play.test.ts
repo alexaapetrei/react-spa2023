@@ -7,6 +7,7 @@ import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { Categories } from "@/app/queries/Categories.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import {
@@ -78,8 +79,8 @@ describe(QuestionList, () => {
       yield* play.expect(rows()).toHaveCount(2);
       yield* play.expect(Locator.text("Older question")).toExist();
       yield* play.expect(Locator.text("Newer question")).toExist();
-      yield* play.expect(Locator.text("A")).toExist();
-      yield* play.expect(Locator.text("B")).toExist();
+      yield* play.expect(Locator.text("Motociclete")).toExist();
+      yield* play.expect(Locator.text("Autoturisme")).toExist();
       yield* play.expect(Locator.text("2 Variante de răspuns")).toExist();
       yield* play.expect(Locator.text("3 Variante de răspuns")).toExist();
 
@@ -224,6 +225,7 @@ describe(QuestionList, () => {
           })
         ).pipe(Layer.provide(UserData.layerFor(store))),
         CustomQuestions.layerFor(store),
+        Categories.layerFor(store),
         Query.layer()
       ).pipe(Layer.provideMerge(TestHost.layer()));
 

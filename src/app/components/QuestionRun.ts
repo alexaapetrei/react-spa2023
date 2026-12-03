@@ -15,6 +15,7 @@ import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import {
@@ -32,7 +33,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/ui/card.ts";
-import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import { toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import { categoryStats } from "@/lib/db/progress";
@@ -177,6 +178,10 @@ const QuestionRunBase = Html.component({
       query: CustomQuestions,
       args: () => ({}),
     },
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
     progress: {
       query: Progress,
       args: ({ props }) => (props.kind === "retake" ? {} : undefined),
@@ -300,7 +305,11 @@ const QuestionRunBase = Html.component({
 
     if (total === 0) {
       return StatusCard(h, {
-        title: categoryLabel(categoria),
+        title: labelOf(
+          categoriesOf(h.queries.categories),
+          categoria,
+          language
+        ),
         description: translate(language, "custom.empty"),
         linkLabel: translate(language, "common.home"),
         href: AppRoute.Home.href(),

@@ -6,6 +6,10 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import type * as Cause from "effect/Cause";
 
 import { AppRoute } from "@/app/routes.ts";
+import {
+  Categories,
+  categoriesOf,
+} from "@/app/queries/Categories.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import {
@@ -18,6 +22,7 @@ import {
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
@@ -239,15 +244,19 @@ const glowEdgeOf = (
   return undefined;
 };
 
-const headerTitle = (language: Language, route: AppRoute): string => {
+const headerTitle = (
+  language: Language,
+  route: AppRoute,
+  categoryLabelText?: string
+): string => {
   if (route._tag === "Retake") {
-    return `${categoryLabel(route.params.categoria)} · ${translate(
+    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
       language,
       "nav.retake"
     )}`;
   }
   if (route._tag === "Categoria") {
-    return `${categoryLabel(route.params.categoria)} · ${translate(
+    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
       language,
       "common.question"
     )} ${Number(route.params.nr) + 1}`;
@@ -444,6 +453,12 @@ const AppShellBase = Html.component({
   }),
   message: AppShellMessage,
   slots: ["content"],
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
   restore: (model) => ({
     ...model,
     drag: null,
@@ -692,6 +707,14 @@ const AppShellBase = Html.component({
   view: (h, model) => {
     const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const question = questionOf(h.props.route);
+    const categoryLabelText =
+      question === undefined
+        ? undefined
+        : labelOf(
+            categoriesOf(h.queries.categories),
+            question.categoria,
+            language
+          );
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
@@ -772,7 +795,7 @@ const AppShellBase = Html.component({
           .children(
             ShellHeader(h, {
               language,
-              title: headerTitle(language, h.props.route),
+              title: headerTitle(language, h.props.route, categoryLabelText),
               hasProgress: question !== undefined,
             }),
             h.div.class(contentClass).children(h.slots.content),

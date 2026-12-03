@@ -9,6 +9,7 @@ import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Badge } from "@/app/ui/badge.ts";
@@ -22,7 +23,7 @@ import {
 } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Separator } from "@/app/ui/separator.ts";
-import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import { answerKeysOf, toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import { LANGUAGES } from "@/lib/db/types";
@@ -77,6 +78,7 @@ const questionContent = (
 interface QuestionRowOptions<Msg> {
   readonly question: StoredCustomQuestion;
   readonly language: Language;
+  readonly categoryName: string;
   readonly answersLabel: string;
   readonly editLabel: string;
   readonly deleteLabel: string;
@@ -95,7 +97,7 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
           .class("flex min-w-0 flex-wrap items-center gap-2")
           .children(
             Badge(h, { variant: "outline", class: "shrink-0" }).children(
-              categoryLabel(options.question.categoria)
+              options.categoryName
             ),
             h.span
               .class("text-muted-foreground text-xs")
@@ -146,6 +148,10 @@ const QuestionListBase = Html.component({
       query: CustomQuestions,
       args: () => ({}),
     },
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
   },
 }).make({
   init: () => ({
@@ -181,6 +187,7 @@ const QuestionListBase = Html.component({
   view: (h, model) => {
     const { language } = model;
     const questions = customQuestionsOf(h.queries.customQuestions).toReversed();
+    const categories = categoriesOf(h.queries.categories);
     const editLabel = translate(language, "custom.editQuestion");
     const deleteLabel = translate(language, "custom.delete");
     const answersLabel = translate(language, "custom.answers");
@@ -208,6 +215,11 @@ const QuestionListBase = Html.component({
                   QuestionRow(h, {
                     question,
                     language,
+                    categoryName: labelOf(
+                      categories,
+                      question.categoria,
+                      language
+                    ),
                     answersLabel,
                     editLabel,
                     deleteLabel,

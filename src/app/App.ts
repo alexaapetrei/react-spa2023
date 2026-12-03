@@ -3,8 +3,10 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
 import { LANGUAGES } from "@/lib/db/types";
+import { labelOf } from "@/lib/db/categories";
 
 import { AppShell } from "./components/AppShell.ts";
+import { Categories, categoriesOf } from "./queries/Categories.ts";
 import { QuizPage } from "./pages/categoria/QuizPage.ts";
 import { CustomQuestionsPage } from "./pages/custom-questions/CustomQuestionsPage.ts";
 import { HomePage } from "./pages/HomePage.ts";
@@ -43,6 +45,12 @@ const AppBase = Html.component({
     resolved: Schema.Literals(RESOLVED_THEMES),
   }),
   message: AppMessage,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: ($) => ({
     route: $.props.route,
@@ -87,14 +95,24 @@ const AppBase = Html.component({
       )
     ),
   ],
-  head: ({ model }) => [
-    Head.title(documentTitle(model.language, model.route)),
-    HtmlHead.lang(model.language),
-    HtmlHead.meta({
-      name: "theme-color",
-      content: themeColor(model.resolved),
-    }),
-  ],
+  head: ({ model, queries }) => {
+    const categories = queries?.categories
+      ? categoriesOf(queries.categories)
+      : [];
+    const location = model.route;
+    const label =
+      location._tag === "Categoria" || location._tag === "Retake"
+        ? labelOf(categories, location.params.categoria, model.language)
+        : undefined;
+    return [
+      Head.title(documentTitle(model.language, model.route, label)),
+      HtmlHead.lang(model.language),
+      HtmlHead.meta({
+        name: "theme-color",
+        content: themeColor(model.resolved),
+      }),
+    ];
+  },
   view: (h, model) =>
     AppShell(h, {
       key: "shell",

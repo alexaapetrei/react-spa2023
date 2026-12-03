@@ -209,6 +209,7 @@ describe("AppShell drawer", () => {
   it.effect("opens the left rail past the midpoint", () =>
     Effect.gen(function* opensPastTheMidpoint() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       s.send(pressed(10, 0));
       assert.strictEqual(s.model.drag?.pointerId, 1);
@@ -234,6 +235,7 @@ describe("AppShell drawer", () => {
   it.effect("closes the left rail from the panel", () =>
     Effect.gen(function* closesFromThePanel() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       openLeftRail(s);
       assert.strictEqual(s.model.swipe, null);
@@ -261,6 +263,7 @@ describe("AppShell drawer", () => {
   it.effect("commits a flick below the midpoint", () =>
     Effect.gen(function* commitsAFlick() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       s.send(pressed(10, 0));
       s.send(moved(70, 40));
@@ -276,6 +279,7 @@ describe("AppShell drawer", () => {
   it.effect("reverts a slow release below the midpoint", () =>
     Effect.gen(function* revertsASlowRelease() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       s.send(pressed(10, 0));
       s.send(moved(70, 400));
@@ -298,6 +302,7 @@ describe("AppShell drawer", () => {
   it.effect("drops the drag when its pointer is cancelled", () =>
     Effect.gen(function* cancelsThePointer() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       s.send(pressed(10, 0));
       s.send(moved(170, 500));
@@ -312,6 +317,7 @@ describe("AppShell drawer", () => {
   it.effect("ignores a second pointer", () =>
     Effect.gen(function* ignoresASecondPointer() {
       const s = yield* Story.make(AppShell, props);
+      s.keepPending("categories");
 
       s.send(pressed(10, 0, 1));
       const { drag } = s.model;

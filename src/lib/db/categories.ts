@@ -116,3 +116,14 @@ export const labelFor = (
   }
   return category.id;
 };
+
+/** Resolve a label from a snapshot; unknown ids fall back to the id. */
+export const labelOf = (
+  categories: readonly StoredCategory[],
+  id: string,
+  language: Language
+): string => {
+  const key = id.trim().toLowerCase();
+  const category = categories.find((candidate) => candidate.id === key);
+  return category === undefined ? key : labelFor(category, language);
+};
