@@ -1,7 +1,7 @@
 import { Route } from "@effect/ui";
 import { Effect, Option, Schema } from "effect";
 
-import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
+import { categoryLabel } from "@/lib/categories";
 import type { Language } from "@/lib/db/types";
 
 import { translate } from "./services/i18n.ts";
@@ -52,8 +52,8 @@ export const parseQuestionLocation = ({
   categoria,
   nr,
 }: QuestionParams): QuestionLocation => {
-  const normalized = categoria.toLowerCase();
-  if (!CATEGORY_IDS.includes(normalized)) {
+  const normalized = categoria.trim().toLowerCase();
+  if (normalized.length === 0) {
     return { _tag: "InvalidCategory", categoria };
   }
 

@@ -7,6 +7,7 @@ import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
@@ -21,10 +22,13 @@ import {
 import { Progress as ProgressBar } from "@/app/ui/progress.ts";
 import { Skeleton } from "@/app/ui/skeleton.ts";
 import { CATEGORY_IDS } from "@/lib/categories";
+import type { StoredCategory } from "@/lib/db/categories";
+import { labelFor } from "@/lib/db/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { categoryOf, categoryStats } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
+import type { Language } from "@/lib/db/types";
 import type { Catego } from "@/lib/quiz-types";
 
 const CategoryProgressModel = Schema.Struct({
@@ -36,6 +40,7 @@ type CategoryProgress = typeof CategoryProgressModel.Type;
 
 const SetCardProps = Schema.Struct({
   category: Schema.String,
+  label: Schema.String,
   total: Schema.Number,
   correct: Schema.Number,
   wrong: Schema.Number,
@@ -50,7 +55,7 @@ const SetCard = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) => {
-    const { category, total, correct, wrong } = h.props;
+    const { category, label, total, correct, wrong } = h.props;
     const answered = correct + wrong;
     const percentage = total > 0 ? (answered / total) * 100 : 0;
 
@@ -70,7 +75,7 @@ const SetCard = Html.component({
             CardHeader(h, { class: "pb-2" }).children(
               CardTitle(h, {
                 class: "text-center text-2xl font-black",
-              }).children(category.toUpperCase())
+              }).children(label)
             ),
             CardContent(h, { class: "space-y-2" }).children(
               ProgressBar(h, { value: percentage }),
@@ -122,21 +127,25 @@ const categoryGrid = <Msg>(
     readonly stats: Record<string, CategoryProgress>;
     readonly customCounts: Record<string, number>;
     readonly questions: Catego;
+    readonly categories: readonly StoredCategory[];
+    readonly language: Language;
   }
 ) =>
   h.div.class("grid grid-cols-2 gap-3 sm:grid-cols-4").children(
-    ...Object.keys(options.questions).map((category) => {
-      const { correct, wrong } = options.stats[category] ?? {
+    ...options.categories.map((category) => {
+      const { id } = category;
+      const { correct, wrong } = options.stats[id] ?? {
         correct: 0,
         wrong: 0,
       };
       return SetCard(h, {
-        key: category,
+        key: id,
         props: {
-          category,
+          category: id,
+          label: labelFor(category, options.language),
           total:
-            options.questions[category].length +
-            (options.customCounts[category] ?? 0),
+            (options.questions[id]?.length ?? 0) +
+            (options.customCounts[id] ?? 0),
           correct,
           wrong,
         },
@@ -155,6 +164,10 @@ export const SetsPage = Html.component({
     },
     customQuestions: {
       query: CustomQuestions,
+      args: () => ({}),
+    },
+    categories: {
+      query: Categories,
       args: () => ({}),
     },
     progress: {
@@ -182,6 +195,7 @@ export const SetsPage = Html.component({
     const customCounts = countByCategory(
       customQuestionsOf(h.queries.customQuestions)
     );
+    const categories = categoriesOf(h.queries.categories);
     return h.div.class("mx-auto flex max-w-2xl flex-col gap-6").children(
       AsyncResult.match(h.queries.categoria, {
         onInitial: () =>
@@ -204,7 +218,13 @@ export const SetsPage = Html.component({
             )
           ),
         onSuccess: ({ value }) =>
-          categoryGrid(h, { stats, customCounts, questions: value }),
+          categoryGrid(h, {
+            stats,
+            customCounts,
+            questions: value,
+            categories,
+            language: model.language,
+          }),
       })
     );
   },

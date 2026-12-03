@@ -73,6 +73,16 @@
     "sets": "Seturi",
     "share": "Distribuie"
   },
+  "categories": {
+    "title": "Categorii",
+    "subtitle": "Creează-ți propriile categorii. Numele sunt opționale în fiecare limbă, dar cel puțin unul este obligatoriu.",
+    "new": "Categorie nouă",
+    "name": "Nume · {{language}}",
+    "add": "Adaugă categoria",
+    "added": "Categorie adăugată.",
+    "required": "Introdu cel puțin un nume.",
+    "storage": "Categoria nu a putut fi salvată. Verifică spațiul disponibil și încearcă din nou."
+  },
   "custom": {
     "title": "Întrebări proprii",
     "subtitle": "Scrie-ți propriile întrebări și adaugă-le la o categorie existentă.",

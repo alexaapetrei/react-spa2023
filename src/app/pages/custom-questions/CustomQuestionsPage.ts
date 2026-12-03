@@ -6,6 +6,7 @@ import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import type { Language } from "@/lib/db/types";
 import { LANGUAGES } from "@/lib/db/types";
 
+import { CategoryPanel } from "./CategoryPanel.ts";
 import { QuestionForm } from "./QuestionForm.ts";
 import { QuestionList } from "./QuestionList.ts";
 import { ZipPanel } from "./ZipPanel.ts";
@@ -63,6 +64,7 @@ export const CustomQuestionsPage = Html.component({
           )
         ),
       ZipPanel(h, { key: "zip" }),
+      CategoryPanel(h, { key: "categories" }),
       h.div
         .class("grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]")
         .children(

@@ -73,6 +73,16 @@
     "sets": "Feladatsorok",
     "share": "Megosztás"
   },
+  "categories": {
+    "title": "Kategóriák",
+    "subtitle": "Hozz létre saját kategóriákat. A nevek nyelvenként opcionálisak, de legalább egy kötelező.",
+    "new": "Új kategória",
+    "name": "Név · {{language}}",
+    "add": "Kategória hozzáadása",
+    "added": "Kategória hozzáadva.",
+    "required": "Adj meg legalább egy nevet.",
+    "storage": "A kategóriát nem sikerült menteni. Ellenőrizd a szabad helyet, és próbáld újra."
+  },
   "custom": {
     "title": "Saját kérdések",
     "subtitle": "Írd meg a saját kérdéseidet, és sorold be egy meglévő kategóriába.",

@@ -89,10 +89,11 @@ describe(parseQuestionLocation, () => {
     });
   });
 
-  it("reports an unknown category without falling back", () => {
+  it("accepts an unknown category as a route slug", () => {
     expect(parseQuestionLocation({ categoria: "zz", nr: "1" })).toStrictEqual({
-      _tag: "InvalidCategory",
+      _tag: "Question",
       categoria: "zz",
+      nr: 1,
     });
   });
 

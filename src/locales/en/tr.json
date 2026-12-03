@@ -73,6 +73,16 @@
     "sets": "Sets",
     "share": "Share"
   },
+  "categories": {
+    "title": "Categories",
+    "subtitle": "Create your own categories. Names are optional in each language, but at least one is required.",
+    "new": "New category",
+    "name": "Name · {{language}}",
+    "add": "Add category",
+    "added": "Category added.",
+    "required": "Enter at least one name.",
+    "storage": "Could not save the category. Check available space and try again."
+  },
   "custom": {
     "title": "My questions",
     "subtitle": "Write your own questions and file them under an existing category.",

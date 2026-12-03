@@ -62,7 +62,7 @@ describe(SetsPage, () => {
     localStorage.clear();
   });
 
-  it.effect("renders one card per category", () => {
+  it.effect("renders one card per registry category", () => {
     const questions: Catego = {
       a: [category("a-1"), category("a-2")],
       b: [category("b-1")],
@@ -72,7 +72,7 @@ describe(SetsPage, () => {
     return Effect.gen(function* rendersCategories() {
       const play = yield* HtmlPlay.make(SetsPage, {});
 
-      yield* play.expect(Locator.attr("data-slot", "card")).toHaveCount(3);
+      yield* play.expect(Locator.attr("data-slot", "card")).toHaveCount(8);
 
       yield* play
         .expect(
@@ -81,7 +81,7 @@ describe(SetsPage, () => {
             Locator.attr("data-slot", "card-title")
           )
         )
-        .toHaveText("A");
+        .toHaveText("Motociclete");
       yield* play
         .expect(
           Locator.inside(
@@ -89,7 +89,7 @@ describe(SetsPage, () => {
             Locator.attr("data-slot", "card-title")
           )
         )
-        .toHaveText("B");
+        .toHaveText("Autoturisme");
       yield* play
         .expect(
           Locator.inside(
@@ -97,7 +97,7 @@ describe(SetsPage, () => {
             Locator.attr("data-slot", "card-title")
           )
         )
-        .toHaveText("C");
+        .toHaveText("Camioane");
     }).pipe(
       Effect.scoped,
       Effect.provide(makeLayer(createUserStore(), questions))

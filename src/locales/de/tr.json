@@ -73,6 +73,16 @@
     "sets": "Lernsets",
     "share": "Teilen"
   },
+  "categories": {
+    "title": "Kategorien",
+    "subtitle": "Erstelle eigene Kategorien. Namen sind in jeder Sprache optional, mindestens einer ist erforderlich.",
+    "new": "Neue Kategorie",
+    "name": "Name · {{language}}",
+    "add": "Kategorie hinzufügen",
+    "added": "Kategorie hinzugefügt.",
+    "required": "Gib mindestens einen Namen ein.",
+    "storage": "Die Kategorie konnte nicht gespeichert werden. Prüfe den Speicherplatz und versuche es erneut."
+  },
   "custom": {
     "title": "Eigene Fragen",
     "subtitle": "Schreibe eigene Fragen und ordne sie einer bestehenden Kategorie zu.",
