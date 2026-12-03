@@ -1,0 +1,50 @@
+{
+  "a": {
+    "ro": "Motociclete",
+    "en": "Motorcycles",
+    "de": "Motorräder",
+    "hu": "Motorkerékpárok"
+  },
+  "b": {
+    "ro": "Autoturisme",
+    "en": "Cars",
+    "de": "Pkw",
+    "hu": "Személyautók"
+  },
+  "c": {
+    "ro": "Camioane",
+    "en": "Trucks",
+    "de": "Lkw",
+    "hu": "Teherautók"
+  },
+  "d": {
+    "ro": "Autobuze",
+    "en": "Buses",
+    "de": "Busse",
+    "hu": "Autóbuszok"
+  },
+  "e": {
+    "ro": "Tractoare",
+    "en": "Tractors",
+    "de": "Traktoren",
+    "hu": "Traktorok"
+  },
+  "r": {
+    "ro": "Remorci",
+    "en": "Trailers",
+    "de": "Anhänger",
+    "hu": "Utánfutók"
+  },
+  "t": {
+    "ro": "Tramvaie",
+    "en": "Trams",
+    "de": "Straßenbahnen",
+    "hu": "Villamosok"
+  },
+  "dan": {
+    "ro": "Diverse",
+    "en": "Miscellaneous",
+    "de": "Sonstiges",
+    "hu": "Egyéb"
+  }
+}
