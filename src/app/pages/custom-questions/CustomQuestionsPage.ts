@@ -1,8 +1,13 @@
-import { Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Schema, Stream } from "effect";
+import { Effect, Schema, Stream } from "effect";
 
+import { Categories, hiddenCategoriesOf } from "@/app/queries/Categories.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { Button } from "@/app/ui/button.ts";
+import { labelFor } from "@/lib/db/categories";
+import { restoreCategory } from "@/lib/db/hidden-categories";
 import type { Language } from "@/lib/db/types";
 import { LANGUAGES } from "@/lib/db/types";
 
@@ -10,6 +15,105 @@ import { CategoryPanel } from "./CategoryPanel.ts";
 import { QuestionForm } from "./QuestionForm.ts";
 import { QuestionList } from "./QuestionList.ts";
 import { ZipPanel } from "./ZipPanel.ts";
+
+const RemovedCategoriesModel = Schema.Struct({
+  language: Schema.Literals(LANGUAGES),
+});
+
+const RemovedCategoriesMessage = UiSchema.TaggedEnum({
+  ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  RequestedRestore: { id: Schema.String },
+});
+
+class RestoreHiddenCategory extends Command.Service<RestoreHiddenCategory>()(
+  "categories/RestoreHiddenCategoryFromList",
+  { args: { id: Schema.String } }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildHiddenCategoryRestorer() {
+      const store = yield* Effect.serviceOption(UserStore);
+      return ({ id }: { readonly id: string }) =>
+        store._tag === "Some"
+          ? Effect.sync(() => {
+              restoreCategory(id, store.value);
+            })
+          : Effect.void;
+    })
+  );
+}
+
+const RemovedCategoriesBase = Html.component({
+  name: "RemovedCategories",
+  model: RemovedCategoriesModel,
+  message: RemovedCategoriesMessage,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
+}).make({
+  init: () => ({ language: currentLanguage() }),
+  update: ($, message) =>
+    RemovedCategoriesMessage.match(message, {
+      ChangedLanguage: ({ language }) => $.evolve({ language }),
+      RequestedRestore: ({ id }) =>
+        $.run(RestoreHiddenCategory.make({ id })),
+    }),
+  subscriptions: () => [
+    Subscription.make(
+      "language",
+      Stream.fromEffect(I18n).pipe(
+        Stream.flatMap((i18n) => i18n.language),
+        Stream.map((language) =>
+          RemovedCategoriesMessage.ChangedLanguage({ language })
+        )
+      )
+    ),
+  ],
+  view: (h, model) => {
+    const hidden = hiddenCategoriesOf(h.queries.categories);
+    if (hidden.length === 0) {
+      return h.div.class("contents");
+    }
+    return h.section
+      .class("border-border/60 flex flex-col gap-3 border-t pt-5")
+      .attr("data-slot", "removed-categories")
+      .children(
+        h.div.children(
+          h.h2
+            .class("text-base font-semibold")
+            .children(translate(model.language, "removed.title")),
+          h.p
+            .class("text-muted-foreground text-sm")
+            .children(translate(model.language, "removed.description"))
+        ),
+        h.ul.class("divide-border/60 flex flex-col divide-y").children(
+          ...hidden.map((category) =>
+            h.li
+              .class("flex items-center justify-between gap-3 py-2")
+              .attr("data-removed-category", category.id)
+              .children(
+                h.span
+                  .class("font-medium")
+                  .children(labelFor(category, model.language)),
+                Button(h, {
+                  variant: "outline",
+                  size: "sm",
+                  onPress: RemovedCategoriesMessage.RequestedRestore({
+                    id: category.id,
+                  }),
+                }).children(translate(model.language, "removed.restore"))
+              )
+          )
+        )
+      );
+  },
+});
+
+export const RemovedCategories = Component.provide(RemovedCategoriesBase, [
+  RestoreHiddenCategory.layer,
+]);
 
 const CustomQuestionsMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
@@ -65,6 +169,7 @@ export const CustomQuestionsPage = Html.component({
         ),
       ZipPanel(h, { key: "zip" }),
       CategoryPanel(h, { key: "categories" }),
+      RemovedCategories(h, { key: "removed-categories" }),
       h.div
         .class("grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]")
         .children(

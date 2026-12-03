@@ -1,8 +1,10 @@
-import { Subscription, UiSchema } from "@effect/ui";
+import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Schema, Stream } from "effect";
+import { MoreVertical } from "@lucide/icons";
+import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
@@ -12,6 +14,8 @@ import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { Button } from "@/app/ui/button.ts";
 import {
   Card,
   CardContent,
@@ -19,12 +23,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/ui/card.ts";
+import { Icon } from "@/app/ui/icon.ts";
 import { Progress as ProgressBar } from "@/app/ui/progress.ts";
 import { Skeleton } from "@/app/ui/skeleton.ts";
 import { CATEGORY_IDS } from "@/lib/categories";
 import type { StoredCategory } from "@/lib/db/categories";
 import { labelFor } from "@/lib/db/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
+import { hideCategory } from "@/lib/db/hidden-categories";
 import { categoryOf, categoryStats } from "@/lib/db/progress";
 import type { QuizProgress } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
@@ -44,60 +50,152 @@ const SetCardProps = Schema.Struct({
   total: Schema.Number,
   correct: Schema.Number,
   wrong: Schema.Number,
+  builtIn: Schema.Boolean,
+  menuOpen: Schema.Boolean,
+  actionsLabel: Schema.String,
+  removeLabel: Schema.String,
+});
+
+const SetCardEvents = UiSchema.TaggedEnum({
+  ToggledMenu: {},
+  RequestedRemove: {},
+});
+
+const SetCardMessage = UiSchema.TaggedEnum({
+  ToggledMenu: {},
+  RequestedRemove: {},
 });
 
 const SetCard = Html.component({
   name: "SetCard",
   props: SetCardProps,
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: SetCardMessage,
+  events: SetCardEvents,
 }).make({
   init: () => ({}),
-  update: ($) => $.model,
+  update: ($, message) =>
+    SetCardMessage.match(message, {
+      ToggledMenu: () => $.emit(SetCardEvents.ToggledMenu()),
+      RequestedRemove: () => $.emit(SetCardEvents.RequestedRemove()),
+    }),
   view: (h) => {
-    const { category, label, total, correct, wrong } = h.props;
+    const {
+      category,
+      label,
+      total,
+      correct,
+      wrong,
+      builtIn,
+      menuOpen,
+      actionsLabel,
+      removeLabel,
+    } = h.props;
     const answered = correct + wrong;
     const percentage = total > 0 ? (answered / total) * 100 : 0;
 
-    return h.a
-      .attr(
-        "href",
-        AppRoute.Categoria.href({
-          params: { categoria: category, nr: String(answered) },
-        })
-      )
+    return h.div
+      .class("relative")
+      .attrs({ "data-category": category, "data-slot": "set-card" })
       .children(
-        Card(h, {
-          class: "hover:bg-accent/50 cursor-pointer transition-colors",
-        })
-          .attr("data-empty", total === 0 ? "true" : undefined)
-          .children(
-            CardHeader(h, { class: "pb-2" }).children(
-              CardTitle(h, {
-                class: "text-center text-2xl font-black",
-              }).children(label)
-            ),
-            CardContent(h, { class: "space-y-2" }).children(
-              ProgressBar(h, { value: percentage }),
-              h.div
-                .class("text-muted-foreground flex justify-between text-xs")
-                .children(
-                  h.span.class("text-green-600").children(String(correct)),
-                  h.span.class("text-red-600").children(String(wrong))
-                )
-            )
+        h.a
+          .attr(
+            "href",
+            AppRoute.Categoria.href({
+              params: { categoria: category, nr: String(answered) },
+            })
           )
+          .children(
+            Card(h, {
+              class: "hover:bg-accent/50 cursor-pointer transition-colors",
+            })
+              .attr("data-empty", total === 0 ? "true" : undefined)
+              .children(
+                CardHeader(h, { class: "pb-2" }).children(
+                  CardTitle(h, {
+                    class: "text-center text-2xl font-black",
+                  }).children(label)
+                ),
+                CardContent(h, { class: "space-y-2" }).children(
+                  ProgressBar(h, { value: percentage }),
+                  h.div
+                    .class(
+                      "text-muted-foreground flex justify-between text-xs"
+                    )
+                    .children(
+                      h.span.class("text-green-600").children(String(correct)),
+                      h.span.class("text-red-600").children(String(wrong))
+                    )
+                )
+              )
+          ),
+        builtIn
+          ? h.div
+              .class("absolute top-1 right-1")
+              .children(
+                Button(h, {
+                  variant: "ghost",
+                  size: "icon-xs",
+                  onPress: SetCardMessage.ToggledMenu(),
+                })
+                  .attr("aria-label", actionsLabel)
+                  .attr("aria-haspopup", "menu")
+                  .attr("aria-expanded", menuOpen ? "true" : "false")
+                  .children(Icon(h, { icon: MoreVertical })),
+                menuOpen
+                  ? h.div
+                      .class(
+                        "bg-popover text-popover-foreground absolute top-7 right-0 z-20 min-w-44 rounded-lg border p-1 shadow-md"
+                      )
+                      .attr("role", "menu")
+                      .children(
+                        Button(h, {
+                          variant: "ghost",
+                          size: "sm",
+                          class: "w-full justify-start",
+                          onPress: SetCardMessage.RequestedRemove(),
+                        })
+                          .attr("role", "menuitem")
+                          .children(removeLabel)
+                      )
+                  : undefined
+              )
+          : undefined
       );
   },
 });
 
 const SetsPageModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
+  openMenu: Schema.NullOr(Schema.String),
+  pendingRemove: Schema.NullOr(Schema.String),
 });
 
 const SetsPageMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  ToggledMenu: { id: Schema.String },
+  ClosedMenu: {},
+  RequestedRemove: { id: Schema.String },
+  CancelledRemove: {},
+  ConfirmedRemove: {},
 });
+
+class HideBuiltInCategory extends Command.Service<HideBuiltInCategory>()(
+  "categories/HideBuiltInCategory",
+  { args: { id: Schema.String } }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildHiddenCategoryWriter() {
+      const store = yield* Effect.serviceOption(UserStore);
+      return ({ id }: { readonly id: string }) =>
+        store._tag === "Some"
+          ? Effect.sync(() => {
+              hideCategory(id, store.value);
+            })
+          : Effect.void;
+    })
+  );
+}
 
 const statsByCategory = (progress: QuizProgress) => {
   const categories = new Set<string>();
@@ -129,6 +227,9 @@ const categoryGrid = <Msg>(
     readonly questions: Catego;
     readonly categories: readonly StoredCategory[];
     readonly language: Language;
+    readonly openMenu: string | null;
+    readonly onToggleMenu: (id: string) => Msg;
+    readonly onRemove: (id: string) => Msg;
   }
 ) =>
   h.div.class("grid grid-cols-2 gap-3 sm:grid-cols-4").children(
@@ -148,12 +249,20 @@ const categoryGrid = <Msg>(
             (options.customCounts[id] ?? 0),
           correct,
           wrong,
+          builtIn: category.builtIn,
+          menuOpen: options.openMenu === id,
+          actionsLabel: translate(options.language, "removed.actions"),
+          removeLabel: translate(options.language, "removed.removeAction"),
+        },
+        onEmit: {
+          ToggledMenu: () => options.onToggleMenu(id),
+          RequestedRemove: () => options.onRemove(id),
         },
       });
     })
   );
 
-export const SetsPage = Html.component({
+const SetsPageBase = Html.component({
   name: "SetsPage",
   model: SetsPageModel,
   message: SetsPageMessage,
@@ -176,10 +285,30 @@ export const SetsPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ language: currentLanguage() }),
+  init: () => ({
+    language: currentLanguage(),
+    openMenu: null,
+    pendingRemove: null,
+  }),
   update: ($, message) =>
     SetsPageMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ToggledMenu: ({ id }) =>
+        $.evolve({
+          openMenu: $.model.openMenu === id ? null : id,
+        }),
+      ClosedMenu: () => $.evolve({ openMenu: null }),
+      RequestedRemove: ({ id }) =>
+        $.evolve({ openMenu: null, pendingRemove: id }),
+      CancelledRemove: () => $.evolve({ pendingRemove: null }),
+      ConfirmedRemove: () => {
+        const id = $.model.pendingRemove;
+        return id === null
+          ? $.model
+          : $.evolve({ pendingRemove: null }).run(
+              HideBuiltInCategory.make({ id })
+            );
+      },
     }),
   subscriptions: () => [
     Subscription.make(
@@ -196,6 +325,10 @@ export const SetsPage = Html.component({
       customQuestionsOf(h.queries.customQuestions)
     );
     const categories = categoriesOf(h.queries.categories);
+    const pending =
+      model.pendingRemove === null
+        ? undefined
+        : categories.find((category) => category.id === model.pendingRemove);
     return h.div.class("mx-auto flex max-w-2xl flex-col gap-6").children(
       AsyncResult.match(h.queries.categoria, {
         onInitial: () =>
@@ -224,8 +357,29 @@ export const SetsPage = Html.component({
             questions: value,
             categories,
             language: model.language,
+            openMenu: model.openMenu,
+            onToggleMenu: (id) => SetsPageMessage.ToggledMenu({ id }),
+            onRemove: (id) => SetsPageMessage.RequestedRemove({ id }),
           }),
+      }),
+      ConfirmDialog(h, {
+        key: "confirm-remove-set",
+        open: model.pendingRemove !== null && pending !== undefined,
+        title: translate(model.language, "removed.removeTitle"),
+        description:
+          pending === undefined
+            ? undefined
+            : translate(model.language, "removed.removeDescription", {
+                category: labelFor(pending, model.language),
+                questions: String(customCounts[pending.id] ?? 0),
+              }),
+        cancelLabel: translate(model.language, "common.cancel"),
+        confirmLabel: translate(model.language, "removed.removeAction"),
+        onConfirm: SetsPageMessage.ConfirmedRemove(),
+        onClose: SetsPageMessage.CancelledRemove(),
       })
     );
   },
 });
+
+export const SetsPage = Component.provide(SetsPageBase, [HideBuiltInCategory.layer]);

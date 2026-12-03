@@ -6,6 +6,7 @@ import type { MergeableStore } from "tinybase";
 import { UserStore } from "@/app/services/user-store.ts";
 import { categoriesSnapshot } from "@/lib/db/categories";
 import type { StoredCategory } from "@/lib/db/categories";
+import { hiddenCategoriesSnapshot } from "@/lib/db/hidden-categories";
 
 import { tableStream } from "./table-stream.ts";
 
@@ -24,19 +25,25 @@ const StoredCategories = Schema.Array(
   })
 );
 
+const CategoriesSnapshot = Schema.Struct({
+  visible: StoredCategories,
+  hidden: StoredCategories,
+});
+
 const EMPTY_CATEGORIES: readonly StoredCategory[] = Object.freeze([]);
 
 export class Categories extends Query.StreamService<Categories>()("Categories", {
-  success: StoredCategories,
+  success: CategoriesSnapshot,
   idleTimeToLive: Duration.zero,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* buildCategoriesStream() {
       const store = yield* UserStore;
       return () =>
-        tableStream(store, ["categories", "hiddenCategories"], () =>
-          categoriesSnapshot(store)
-        );
+        tableStream(store, ["categories", "hiddenCategories"], () => ({
+          visible: categoriesSnapshot(store),
+          hidden: hiddenCategoriesSnapshot(store),
+        }));
     })
   );
 
@@ -46,6 +53,11 @@ export class Categories extends Query.StreamService<Categories>()("Categories", 
 }
 
 export const categoriesOf = (
-  result: AsyncResult<readonly StoredCategory[], never>
+  result: AsyncResult<typeof CategoriesSnapshot.Type, never>
 ): readonly StoredCategory[] =>
-  result._tag === "Success" ? result.value : EMPTY_CATEGORIES;
+  result._tag === "Success" ? result.value.visible : EMPTY_CATEGORIES;
+
+export const hiddenCategoriesOf = (
+  result: AsyncResult<typeof CategoriesSnapshot.Type, never>
+): readonly StoredCategory[] =>
+  result._tag === "Success" ? result.value.hidden : EMPTY_CATEGORIES;
