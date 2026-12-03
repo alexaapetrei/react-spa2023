@@ -96,7 +96,13 @@ describe("custom questions integration", () => {
       await persistence.ready;
 
       const created = await addCustomQuestion(
-        baseDraft({ q: { text: { ro: "Întrebare", en: "Question" } } }),
+        baseDraft({
+          q: { text: { ro: "Întrebare", en: "Question" } },
+          ans: {
+            a: { text: { ro: "Răspuns A", en: "Answer A" } },
+            b: { text: { ro: "Răspuns B", en: "Answer B" } },
+          },
+        }),
         store
       );
       const before = customQuestionsSnapshot(store);
@@ -193,6 +199,134 @@ describe("custom questions integration", () => {
       expect(stored.content.hu?.q.text).toBe("Kérdés");
     });
 
+    it("stores and reads the explicit primary language", async () => {
+      const store = createUserStore();
+      const created = await addCustomQuestion(
+        baseDraft({
+          primaryLang: "en",
+          q: { text: { en: "Question" } },
+          ans: {
+            a: { text: { en: "Answer A" } },
+            b: { text: { en: "Answer B" } },
+          },
+        }),
+        store
+      );
+
+      expect({
+        primaryLang: created.primaryLang,
+        stored: store.getCell("customQuestions", created.id, "primaryLang"),
+        snapshot: customQuestionsSnapshot(store)[0]?.primaryLang,
+        ro: store.hasRow("customContent", customContentRowId(created.id, "ro")),
+        en: store.hasRow("customContent", customContentRowId(created.id, "en")),
+      }).toStrictEqual({
+        primaryLang: "en",
+        stored: "en",
+        snapshot: "en",
+        ro: false,
+        en: true,
+      });
+    });
+
+    it("infers the primary language for rows stored before it existed", async () => {
+      const store = createUserStore();
+      const legacyRow = {
+        categoria: "a",
+        correct: "a",
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const content = (lang: "ro" | "en", text: string) => ({
+        questionId: "a-custom-legacy",
+        lang,
+        text,
+        answers: {
+          a: { text: `${lang}-a`, imageId: null },
+          b: { text: `${lang}-b`, imageId: null },
+        },
+        search: "",
+        imageId: null,
+      });
+
+      store.setRow("customQuestions", "a-custom-legacy", legacyRow);
+      store.setRow(
+        "customContent",
+        customContentRowId("a-custom-legacy", "en"),
+        content("en", "English only")
+      );
+
+      expect(customQuestionsSnapshot(store)[0]?.primaryLang).toBe("en");
+
+      store.setRow(
+        "customContent",
+        customContentRowId("a-custom-legacy", "ro"),
+        content("ro", "Doar română")
+      );
+
+      expect(customQuestionsSnapshot(store)[0]?.primaryLang).toBe("ro");
+    });
+
+    it("rejects a draft with a half-translated language", async () => {
+      const store = createUserStore();
+
+      await expect(
+        addCustomQuestion(
+          baseDraft({
+            q: { text: { ro: "Întrebare", en: "Question" } },
+          }),
+          store
+        )
+      ).rejects.toThrow(/"en" translation/u);
+
+      expect(store.getRowCount("customQuestions")).toBe(0);
+      expect(store.getRowCount("customContent")).toBe(0);
+    });
+
+    it("lets the primary language change only to a complete language", async () => {
+      const store = createUserStore();
+      const created = await addCustomQuestion(
+        baseDraft({
+          q: { text: { ro: "Întrebare", en: "Question" } },
+          ans: {
+            a: { text: { ro: "Răspuns A", en: "Answer A" } },
+            b: { text: { ro: "Răspuns B", en: "Answer B" } },
+          },
+        }),
+        store
+      );
+
+      await expect(
+        updateCustomQuestion(
+          created.id,
+          baseDraft({
+            primaryLang: "de",
+            q: { text: { ro: "Întrebare", en: "Question" } },
+            ans: {
+              a: { text: { ro: "Răspuns A", en: "Answer A" } },
+              b: { text: { ro: "Răspuns B", en: "Answer B" } },
+            },
+          }),
+          store
+        )
+      ).rejects.toThrow(/primary language "de"/u);
+
+      const updated = await updateCustomQuestion(
+        created.id,
+        baseDraft({
+          primaryLang: "en",
+          q: { text: { ro: "Întrebare", en: "Question" } },
+          ans: {
+            a: { text: { ro: "Răspuns A", en: "Answer A" } },
+            b: { text: { ro: "Răspuns B", en: "Answer B" } },
+          },
+        }),
+        store
+      );
+
+      expect(updated?.primaryLang).toBe("en");
+      expect(customQuestionsSnapshot(store)[0]?.primaryLang).toBe("en");
+    });
+
     it("gives every question a distinct id in a batch", async () => {
       const store = createUserStore();
       const created = await addCustomQuestions(
@@ -223,18 +357,18 @@ describe("custom questions integration", () => {
       });
       expect(store.getRow("customQuestions", "a-custom-pinned")).toMatchObject({
         categoria: "a",
+        primaryLang: "ro",
         correct: "a",
         createdAt: 1_700_000_000_000,
         updatedAt: 1_700_000_000_000,
       });
-      for (const lang of LANGUAGES) {
-        expect(
-          store.hasRow(
-            "customContent",
-            customContentRowId("a-custom-pinned", lang)
-          )
-        ).toBeTruthy();
-      }
+      expect(created.primaryLang).toBe("ro");
+      expect(
+        store.hasRow("customContent", customContentRowId("a-custom-pinned", "ro"))
+      ).toBeTruthy();
+      expect(
+        store.hasRow("customContent", customContentRowId("a-custom-pinned", "en"))
+      ).toBeFalsy();
       expect(customQuestionsSnapshot(store)[0]).toStrictEqual(created);
     });
 
@@ -292,7 +426,7 @@ describe("custom questions integration", () => {
         hasNew: store.hasRow("customQuestions", "b-custom-new"),
       }).toStrictEqual({
         questions: before,
-        contentCount: LANGUAGES.length,
+        contentCount: 1,
         content: beforeContent,
         hasNew: false,
       });
@@ -350,14 +484,15 @@ describe("custom questions integration", () => {
         oldQuestion: false,
         oldProgress: false,
       });
-      for (const lang of LANGUAGES) {
-        expect(
-          store.hasRow("customContent", customContentRowId(created.id, lang))
-        ).toBeFalsy();
-        expect(
-          store.hasRow("customContent", customContentRowId(nextId, lang))
-        ).toBeTruthy();
-      }
+      expect(
+        store.hasRow("customContent", customContentRowId(created.id, "ro"))
+      ).toBeFalsy();
+      expect(
+        store.hasRow("customContent", customContentRowId(nextId, "ro"))
+      ).toBeTruthy();
+      expect(
+        store.hasRow("customContent", customContentRowId(nextId, "en"))
+      ).toBeFalsy();
       expect({
         progress: { ...store.getRow("progress", nextId) },
         ids: customQuestionsSnapshot(store).map((question) => question.id),
@@ -473,7 +608,7 @@ describe("custom questions integration", () => {
       ).rejects.toThrow(Error);
 
       expect(customQuestionsSnapshot(store)).toStrictEqual([created]);
-      expect(store.getRowCount("customContent")).toBe(LANGUAGES.length);
+      expect(store.getRowCount("customContent")).toBe(1);
     });
 
     it("returns undefined when updating a missing question", async () => {

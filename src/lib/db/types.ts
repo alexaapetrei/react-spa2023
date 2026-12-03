@@ -87,6 +87,7 @@ export interface CustomQuestionDraft {
   correct: string[];
   q: CustomQuestionContent;
   ans: Record<string, CustomQuestionContent>;
+  primaryLang?: Language;
   id?: string;
   createdAt?: number;
 }

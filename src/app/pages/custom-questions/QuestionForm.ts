@@ -35,6 +35,7 @@ import {
   MAX_ANSWERS,
   MIN_ANSWERS,
   draftFromStored,
+  primaryLanguageOfDraft,
   validateDraft,
 } from "@/lib/db/custom-question-codec";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
@@ -56,6 +57,8 @@ const FIRST_CATEGORY = CATEGORY_IDS[0] ?? "a";
 const QUESTION_TABS_LABEL = "Question content language";
 const ANSWER_TABS_LABEL = "Answers content language";
 const CATEGORY_CONTROL_ID = "custom-question-category";
+const PRIMARY_LANGUAGE_CONTROL_ID = "custom-question-primary-language";
+const MAX_IMAGE_BYTES = 1_000_000;
 
 const isDraft = (value: unknown): value is CustomQuestionDraft =>
   isRecord(value) &&
@@ -74,6 +77,7 @@ type QuestionFormProps = typeof QuestionFormProps.Type;
 const SaveQuestionArgs = Schema.Struct({
   editingId: Schema.NullOr(Schema.String),
   categoria: Schema.String,
+  primaryLang: Schema.Literals(LANGUAGES),
   question: ContentFields,
   answers: Schema.Array(ContentFields),
   correct: Schema.Array(Schema.String),
@@ -117,25 +121,70 @@ const emptyAnswers = (): ContentFields[] => [emptyContent(), emptyContent()];
 const hasText = (text: Partial<Record<Language, string>>): boolean =>
   LANGUAGES.some((language) => (text[language] ?? "").trim().length > 0);
 
-const hasDraftContent = (content: CustomQuestionContent): boolean =>
-  hasText(content.text) || content.image !== undefined;
-
 const hasFields = (content: ContentFields): boolean =>
   hasText(content.text) || content.imageId !== null;
 
+const hasDraftLanguage = (
+  content: CustomQuestionContent,
+  language: Language,
+  allowImage: boolean
+): boolean =>
+  (content.text[language] ?? "").trim().length > 0 ||
+  (allowImage && content.image !== undefined);
+
+const hasFieldsLanguage = (
+  content: ContentFields,
+  language: Language,
+  allowImage: boolean
+): boolean =>
+  (content.text[language] ?? "").trim().length > 0 ||
+  (allowImage && content.imageId !== null);
+
+const draftTranslationAbsent = (
+  draft: CustomQuestionDraft,
+  language: Language
+): boolean =>
+  (draft.q.text[language] ?? "").trim().length === 0 &&
+  Object.values(draft.ans).every(
+    (answer) => (answer.text[language] ?? "").trim().length === 0
+  );
+
+const draftTranslationComplete = (
+  draft: CustomQuestionDraft,
+  language: Language
+): boolean =>
+  hasDraftLanguage(draft.q, language, false) &&
+  Object.values(draft.ans).every((answer) =>
+    hasDraftLanguage(answer, language, false)
+  );
+
+const incompleteTranslation = (draft: CustomQuestionDraft): boolean => {
+  const primaryLang = primaryLanguageOfDraft(draft);
+  return LANGUAGES.some(
+    (language) =>
+      language !== primaryLang &&
+      !draftTranslationAbsent(draft, language) &&
+      !draftTranslationComplete(draft, language)
+  );
+};
+
 const invalidDraftKey = (draft: CustomQuestionDraft): string => {
+  const primaryLang = primaryLanguageOfDraft(draft);
   if (draft.categoria.trim().length === 0) {
     return "custom.errors.category";
   }
-  if (!hasDraftContent(draft.q)) {
+  if (!hasDraftLanguage(draft.q, primaryLang, true)) {
     return "custom.errors.question";
   }
   const answers = Object.values(draft.ans);
   if (answers.length < MIN_ANSWERS || answers.length > MAX_ANSWERS) {
     return "custom.errors.answers";
   }
-  if (answers.some((answer) => !hasDraftContent(answer))) {
+  if (answers.some((answer) => !hasDraftLanguage(answer, primaryLang, true))) {
     return "custom.errors.answers";
+  }
+  if (incompleteTranslation(draft)) {
+    return "custom.errors.translation";
   }
   if (draft.correct.length === 0) {
     return "custom.errors.correct";
@@ -220,6 +269,7 @@ const fieldsFromDraft = (
     return {
       editingId,
       categoria: draft.categoria,
+      primaryLang: draft.primaryLang ?? primaryLanguageOfDraft(draft),
       question,
       answers: [...answers, ...padding],
       correct: draft.correct.flatMap((key) => {
@@ -244,6 +294,7 @@ const saveQuestion = (
     }
     const draft: CustomQuestionDraft = {
       categoria: args.categoria,
+      primaryLang: args.primaryLang,
       correct: args.correct.filter((key) =>
         populated.some((item) => item.key === key)
       ),
@@ -394,6 +445,8 @@ const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
 interface LanguageToggleOptions<Msg> {
   readonly label: string;
   readonly language: Language;
+  readonly missing: readonly Language[];
+  readonly missingLabel: string;
   readonly onChange: (language: Language) => Msg;
 }
 
@@ -419,19 +472,30 @@ const LanguageToggle = <Msg>(
           h.div.class("flex flex-wrap gap-1").attr("aria-label", options.label)
         )
         .children(
-          ...LANGUAGES.map((code) =>
-            toggleGroup
+          ...LANGUAGES.map((code) => {
+            const missing = options.missing.includes(code);
+            return toggleGroup
               .item({
-                element: h.button.class(
-                  buttonVariants({
-                    variant: code === options.language ? "secondary" : "ghost",
-                    size: "sm",
-                  })
-                ),
+                element: h.button
+                  .class(
+                    buttonVariants({
+                      variant: code === options.language ? "secondary" : "ghost",
+                      size: "sm",
+                    })
+                  )
+                  .attr("title", missing ? options.missingLabel : undefined),
                 value: code,
               })
-              .children(languageLabels[code])
-          )
+              .children(
+                languageLabels[code],
+                missing
+                  ? h.span
+                      .class("text-destructive")
+                      .attr("aria-hidden", "true")
+                      .children(" *")
+                  : undefined
+              );
+          })
         ),
   });
 
@@ -454,6 +518,7 @@ const clearError = (error: string | null, cleared: string): string | null =>
   error === cleared ? null : error;
 
 const CategoryControl = Html.ref("QuestionFormCategory", "select");
+const PrimaryLanguageControl = Html.ref("QuestionFormPrimaryLanguage", "select");
 const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
 const AnswerControl = Html.ref("QuestionFormAnswer", "input");
 
@@ -470,6 +535,7 @@ const focusCommand = (field: InvalidField) => {
 const QuestionFormModel = Schema.Struct({
   editingId: Schema.NullOr(Schema.String),
   categoria: Schema.String,
+  primaryLang: Schema.Literals(LANGUAGES),
   language: Schema.Literals(LANGUAGES),
   uiLanguage: Schema.Literals(LANGUAGES),
   question: ContentFields,
@@ -479,6 +545,7 @@ const QuestionFormModel = Schema.Struct({
   status: Schema.Literals(["idle", "saving", "saved"]),
   uploadingSlot: Schema.NullOr(Schema.String),
   imageErrorSlot: Schema.NullOr(Schema.String),
+  imageErrorReason: Schema.Literals(["file", "size"]),
   sourceLoaded: Schema.Boolean,
 });
 
@@ -494,6 +561,7 @@ const resetFields = () =>
     error: null,
     uploadingSlot: null,
     imageErrorSlot: null,
+    imageErrorReason: "file" as const,
   }) satisfies UiStruct.EvolveFields<QuestionFormModel>;
 
 const QuestionFormBase = Html.component({
@@ -509,17 +577,45 @@ const QuestionFormBase = Html.component({
     },
   },
 }).make({
-  init: () => ({
-    ...resetFields(),
-    language: "ro",
-    uiLanguage: currentLanguage(),
-    status: "idle",
-    sourceLoaded: false,
-  }),
+  init: () => {
+    const language = currentLanguage();
+    return {
+      ...resetFields(),
+      primaryLang: language,
+      language,
+      uiLanguage: language,
+      status: "idle",
+      sourceLoaded: false,
+    };
+  },
   update: ($, message) =>
     QuestionFormMessage.match(message, {
-      ChangedUiLanguage: ({ language }) => $.evolve({ uiLanguage: language }),
+      ChangedUiLanguage: ({ language }) => {
+        const untouched =
+          $.model.editingId === null &&
+          !hasFields($.model.question) &&
+          $.model.answers.every((answer) => !hasFields(answer));
+        return $.evolve({
+          uiLanguage: language,
+          primaryLang: untouched ? language : $.model.primaryLang,
+        });
+      },
       PickedContentLanguage: ({ language }) => $.evolve({ language }),
+      PickedPrimaryLanguage: ({ language }) =>
+        $.evolve({
+          primaryLang: language,
+          error: (error) =>
+            clearError(
+              clearError(
+                clearError(
+                  clearError(error, "custom.errors.translation"),
+                  "custom.errors.question"
+                ),
+                "custom.errors.answers"
+              ),
+              "custom.errors.correct"
+            ),
+        }),
       PickedCategory: ({ categoria }) =>
         $.evolve({
           categoria,
@@ -532,7 +628,11 @@ const QuestionFormBase = Html.component({
             ...question,
             text: { ...question.text, [language]: value },
           }),
-          error: (error) => clearError(error, "custom.errors.question"),
+          error: (error) =>
+            clearError(
+              clearError(error, "custom.errors.question"),
+              "custom.errors.translation"
+            ),
         });
       },
       UpdatedAnswerText: ({ index, value }) => {
@@ -547,7 +647,11 @@ const QuestionFormBase = Html.component({
                   }
                 : answer
             ),
-          error: (error) => clearError(error, "custom.errors.answers"),
+          error: (error) =>
+            clearError(
+              clearError(error, "custom.errors.answers"),
+              "custom.errors.translation"
+            ),
         });
       },
       PressedAddAnswer: () =>
@@ -587,7 +691,10 @@ const QuestionFormBase = Html.component({
           return $.model;
         }
         if (!file.type.startsWith("image/")) {
-          return $.evolve({ imageErrorSlot: slot });
+          return $.evolve({ imageErrorSlot: slot, imageErrorReason: "file" });
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          return $.evolve({ imageErrorSlot: slot, imageErrorReason: "size" });
         }
         return $.evolve({ uploadingSlot: slot, imageErrorSlot: null }).run(
           UploadQuestionImage.make({ slot, file })
@@ -624,11 +731,16 @@ const QuestionFormBase = Html.component({
         });
       },
       FailedUploadImage: ({ slot }) =>
-        $.evolve({ uploadingSlot: null, imageErrorSlot: slot }),
+        $.evolve({
+          uploadingSlot: null,
+          imageErrorSlot: slot,
+          imageErrorReason: "file",
+        }),
       LoadedSource: ({ fields }) =>
         $.evolve({
           editingId: fields.editingId,
           categoria: fields.categoria,
+          primaryLang: fields.primaryLang,
           question: fields.question,
           answers: fields.answers,
           correct: fields.correct,
@@ -645,6 +757,7 @@ const QuestionFormBase = Html.component({
               SaveCustomQuestion.make({
                 editingId: $.model.editingId,
                 categoria: $.model.categoria,
+                primaryLang: $.model.primaryLang,
                 question: $.model.question,
                 answers: $.model.answers,
                 correct: $.model.correct,
@@ -653,6 +766,7 @@ const QuestionFormBase = Html.component({
       SucceededSaveQuestion: ({ id }) =>
         $.evolve({
           ...resetFields(),
+          primaryLang: $.model.uiLanguage,
           status: "saved",
         }).emit(QuestionFormEvents.Saved({ id })),
       FailedSaveQuestion: ({ reason }) => {
@@ -663,6 +777,7 @@ const QuestionFormBase = Html.component({
       PressedCancelEdit: () =>
         $.evolve({
           ...resetFields(),
+          primaryLang: $.model.uiLanguage,
           status: "idle",
         }).emit(QuestionFormEvents.Cancelled()),
     }),
@@ -701,6 +816,23 @@ const QuestionFormBase = Html.component({
     const invalidField = invalidFieldOf(model.error);
     const errorText = (field: InvalidField): string =>
       invalidField === field && model.error !== null ? t(model.error) : "";
+    const populatedAnswers = model.answers.filter(hasFields);
+    const translationComplete = (language: Language): boolean =>
+      hasFieldsLanguage(model.question, language, false) &&
+      populatedAnswers.every((answer) =>
+        hasFieldsLanguage(answer, language, false)
+      );
+    const missingTranslations = LANGUAGES.filter(
+      (language) =>
+        language !== model.primaryLang && !translationComplete(language)
+    );
+    const missingTranslationLabel = t("custom.missingTranslation");
+    const imageErrorLabel = (slot: string): string =>
+      t(
+        model.imageErrorSlot === slot && model.imageErrorReason === "size"
+          ? "custom.errors.imageTooLarge"
+          : "custom.errors.image"
+      );
 
     return Card(h).children(
       CardHeader(h).children(
@@ -739,6 +871,30 @@ const QuestionFormBase = Html.component({
                   ),
               }),
               Field(h, {
+                key: "primaryLanguage",
+                props: { id: PRIMARY_LANGUAGE_CONTROL_ID },
+                view: (field) =>
+                  field.root(h.div.class("space-y-2")).children(
+                    field
+                      .label(h.label.class(labelClass))
+                      .children(t("custom.primaryLanguage")),
+                    Select(h, {
+                      key: "primaryLanguage",
+                      element: field.control(h.select.ref(PrimaryLanguageControl)),
+                      value: model.primaryLang,
+                      items: LANGUAGES.map((language) => ({
+                        value: language,
+                        label: languageLabels[language],
+                      })),
+                      onSelect: (language) =>
+                        QuestionFormMessage.PickedPrimaryLanguage({ language }),
+                    }),
+                    h.p
+                      .class("text-muted-foreground text-xs")
+                      .children(t("custom.primaryLanguageHint"))
+                  ),
+              }),
+              Field(h, {
                 key: "question",
                 props: { invalid: invalidField === "question" },
                 view: (field) =>
@@ -749,6 +905,8 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: QUESTION_TABS_LABEL,
                       language: model.language,
+                      missing: missingTranslations,
+                      missingLabel: missingTranslationLabel,
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),
@@ -768,7 +926,7 @@ const QuestionFormBase = Html.component({
                       slot: "question",
                       imageId: model.question.imageId,
                       label: t("custom.addImage"),
-                      errorLabel: t("custom.errors.image"),
+                      errorLabel: imageErrorLabel("question"),
                       processingLabel: t("custom.processingImage"),
                       removeLabel: t("custom.removeImage"),
                       uploading: model.uploadingSlot === "question",
@@ -811,6 +969,8 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: ANSWER_TABS_LABEL,
                       language: model.language,
+                      missing: missingTranslations,
+                      missingLabel: missingTranslationLabel,
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),
@@ -894,7 +1054,7 @@ const QuestionFormBase = Html.component({
                               slot: key,
                               imageId: answer.imageId,
                               label: t("custom.addImage"),
-                              errorLabel: t("custom.errors.image"),
+                              errorLabel: imageErrorLabel(key),
                               processingLabel: t("custom.processingImage"),
                               removeLabel: t("custom.removeImage"),
                               uploading: model.uploadingSlot === key,

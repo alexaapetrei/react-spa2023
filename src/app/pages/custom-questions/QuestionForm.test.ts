@@ -5,7 +5,11 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
-import { I18n, createI18n } from "@/app/services/i18n.ts";
+import {
+  I18n,
+  LANGUAGE_STORAGE_KEY,
+  createI18n,
+} from "@/app/services/i18n.ts";
 import { Categories } from "@/app/queries/Categories.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
@@ -49,6 +53,15 @@ const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" })
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
 
+const primaryLanguageField = () =>
+  HtmlLocator.role("combobox", { name: "Limba principală" });
+
+const languageGroup = () =>
+  HtmlLocator.role("group", { name: "Question content language" });
+
+const languageButton = (name: string) =>
+  Locator.inside(languageGroup(), HtmlLocator.role("button", { name }));
+
 const answerField = (letter: string) =>
   HtmlLocator.placeholder(`Varianta ${letter}`);
 
@@ -83,6 +96,7 @@ describe("Question form", () => {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
       yield* play.expect(categoryField()).toHaveValue("a");
+      yield* play.expect(primaryLanguageField()).toHaveValue("ro");
       yield* play
         .expect(HtmlLocator.role("textbox", { name: /Varianta A/u }))
         .toExist();
@@ -110,6 +124,7 @@ describe("Question form", () => {
       }
 
       assert.strictEqual(question.categoria, "a");
+      assert.strictEqual(question.primaryLang, "ro");
       assert.strictEqual(question.v, "a");
       assert.strictEqual(question.content.ro?.q.text, "Capitala Franței?");
       assert.strictEqual(question.content.ro?.ans.a?.text, "Paris");
@@ -386,6 +401,99 @@ describe("Question form", () => {
       yield* play.click(german);
 
       yield* play.expect(questionField()).toHaveValue("Frage");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("defaults the primary language to the UI language", () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+    const store = createUserStore();
+
+    return Effect.gen(function* defaultsPrimaryLanguage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play
+        .expect(HtmlLocator.role("combobox", { name: "Hauptsprache" }))
+        .toHaveValue("de");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("saves the primary language chosen in the select", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* savesPrimaryLanguage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.change(primaryLanguageField(), "en");
+      yield* play.click(languageButton("English"));
+      yield* play.type(questionField(), "Capital of France?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      const [question] = questionsOf(store);
+
+      assert.strictEqual(question?.primaryLang, "en");
+      assert.strictEqual(question?.content.en?.q.text, "Capital of France?");
+      assert.isUndefined(question?.content.ro);
+      assert.strictEqual(question?.content.en?.ans.a?.text, "Paris");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("refuses to save an incomplete translation", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* refusesPartialTranslation() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(languageButton("Deutsch"));
+      yield* play.type(questionField(), "Hauptstadt Frankreichs?");
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText(
+          "Completează întrebarea și fiecare variantă în această limbă sau șterge traducerea."
+        );
+      assert.strictEqual(questionsOf(store).length, 0);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("marks a language with a missing translation", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* marksMissingTranslation() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play
+        .expect(languageButton("Deutsch"))
+        .toHaveAttribute("title", "Traducere lipsă");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("rejects an image larger than 1 MB", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* rejectsLargeImage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+      const file = new File([new Uint8Array(1_000_001)], "large.png", {
+        type: "image/png",
+      });
+
+      yield* play.fire(
+        Locator.inside(answerGroup("A"), HtmlLocator.label("Adaugă imagine")),
+        "change",
+        { files: [file] }
+      );
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Imaginea depășește 1 MB. Alege o imagine mai mică.");
+      assert.isNull(play.root.model()?.answers[0]?.imageId ?? null);
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 

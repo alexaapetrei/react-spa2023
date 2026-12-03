@@ -81,7 +81,20 @@
     "add": "Add category",
     "added": "Category added.",
     "required": "Enter at least one name.",
-    "storage": "Could not save the category. Check available space and try again."
+    "storage": "Could not save the category. Check available space and try again.",
+    "yourCategories": "Your categories",
+    "delete": "Delete",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteEmpty": "This category has no questions or progress. Deleting it cannot be undone.",
+    "deleteQuestions": "Questions",
+    "deleteAnswered": "Answered",
+    "deleteAttempts": "Attempts",
+    "deletePermanent": "This permanently deletes the category, its questions, their images and all their progress. This cannot be undone.",
+    "slideHint": "Slide to the end to confirm.",
+    "slideLabel": "Slide to confirm deletion",
+    "deleteConfirm": "Delete category",
+    "deleted": "Category deleted.",
+    "deleteFailed": "Could not delete the category. Try again."
   },
   "custom": {
     "title": "My questions",
@@ -91,6 +104,9 @@
     "category": "Category",
     "question": "Question",
     "questionPlaceholder": "Write the question prompt…",
+    "primaryLanguage": "Primary language",
+    "primaryLanguageHint": "The question and every answer must be written in the primary language.",
+    "missingTranslation": "Missing translation",
     "answers": "Answer options",
     "answersHint": "Add 2 to 20 options. Each option can contain text, an image, or both. Fill in translations in each language and mark correct answers.",
     "answerPlaceholder": "Option {{letter}}",
@@ -107,6 +123,8 @@
       "answers": "Fill in at least two options.",
       "correct": "Mark at least one correct answer.",
       "image": "This image could not be processed. Try another image.",
+      "imageTooLarge": "This image is larger than 1 MB. Choose a smaller image.",
+      "translation": "Complete the question and every answer in this language, or clear the translation.",
       "storage": "Could not save to browser storage. Check available space and try again."
     },
     "export": "Export + images (.zip)",
@@ -122,6 +140,17 @@
     "editQuestion": "Edit question",
     "update": "Update question",
     "cancelEdit": "Cancel editing"
+  },
+  "removed": {
+    "title": "Removed categories",
+    "description": "These sets are hidden from your sets. Restore any of them at any time.",
+    "restore": "Restore",
+    "actions": "Set actions",
+    "removeAction": "Remove from sets",
+    "removeTitle": "Remove from sets?",
+    "removeDescription": "“{{category}}” will leave your sets. Nothing is deleted — your questions filed here ({{questions}}), progress, and images stay on this device. You can restore it from My questions.",
+    "cardTitle": "This category is removed from your sets",
+    "cardDescription": "Restore it to bring back its questions, images, and progress."
   },
   "home": {
     "welcome": "Welcome to UrsSur",

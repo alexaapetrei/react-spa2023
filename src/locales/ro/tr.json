@@ -81,7 +81,20 @@
     "add": "Adaugă categoria",
     "added": "Categorie adăugată.",
     "required": "Introdu cel puțin un nume.",
-    "storage": "Categoria nu a putut fi salvată. Verifică spațiul disponibil și încearcă din nou."
+    "storage": "Categoria nu a putut fi salvată. Verifică spațiul disponibil și încearcă din nou.",
+    "yourCategories": "Categoriile tale",
+    "delete": "Șterge",
+    "deleteTitle": "Ștergi „{{name}}”?",
+    "deleteEmpty": "Categoria nu are întrebări sau progres. Ștergerea nu poate fi anulată.",
+    "deleteQuestions": "Întrebări",
+    "deleteAnswered": "Întrebări cu răspuns",
+    "deleteAttempts": "Încercări",
+    "deletePermanent": "Această acțiune șterge definitiv categoria, întrebările ei, imaginile și tot progresul. Nu poate fi anulată.",
+    "slideHint": "Glisează până la capăt pentru a confirma.",
+    "slideLabel": "Glisează pentru a confirma ștergerea",
+    "deleteConfirm": "Șterge categoria",
+    "deleted": "Categorie ștearsă.",
+    "deleteFailed": "Categoria nu a putut fi ștearsă. Încearcă din nou."
   },
   "custom": {
     "title": "Întrebări proprii",
@@ -91,6 +104,9 @@
     "category": "Categoria",
     "question": "Întrebarea",
     "questionPlaceholder": "Scrie enunțul întrebării…",
+    "primaryLanguage": "Limba principală",
+    "primaryLanguageHint": "Întrebarea și fiecare variantă trebuie scrise în limba principală.",
+    "missingTranslation": "Traducere lipsă",
     "answers": "Variante de răspuns",
     "answersHint": "Adaugă între 2 și 20 de variante. Fiecare poate conține text, imagine sau ambele. Completează traducerile dorite și marchează răspunsurile corecte.",
     "answerPlaceholder": "Varianta {{letter}}",
@@ -107,6 +123,8 @@
       "answers": "Completează cel puțin două variante.",
       "correct": "Alege cel puțin un răspuns corect.",
       "image": "Imaginea nu a putut fi procesată. Încearcă altă imagine.",
+      "imageTooLarge": "Imaginea depășește 1 MB. Alege o imagine mai mică.",
+      "translation": "Completează întrebarea și fiecare variantă în această limbă sau șterge traducerea.",
       "storage": "Nu s-a putut salva în spațiul browserului. Verifică spațiul disponibil și încearcă din nou."
     },
     "export": "Exportă + imagini (.zip)",
@@ -122,6 +140,17 @@
     "editQuestion": "Editează întrebarea",
     "update": "Actualizează întrebarea",
     "cancelEdit": "Anulează editarea"
+  },
+  "removed": {
+    "title": "Categorii eliminate",
+    "description": "Aceste seturi sunt ascunse din seturile tale. Poți readuce oricare dintre ele oricând.",
+    "restore": "Readu",
+    "actions": "Acțiuni set",
+    "removeAction": "Elimină din seturi",
+    "removeTitle": "Elimini din seturi?",
+    "removeDescription": "„{{category}}” va dispărea din seturi. Nimic nu este șters — întrebările tale din această categorie ({{questions}}), progresul și imaginile rămân pe acest dispozitiv. Poți readuce categoria din Întrebările proprii.",
+    "cardTitle": "Această categorie a fost eliminată din seturile tale",
+    "cardDescription": "Readu-o pentru a-i recupera întrebările, imaginile și progresul."
   },
   "home": {
     "welcome": "Bun venit la UrsSur",

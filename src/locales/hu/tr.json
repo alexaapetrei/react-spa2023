@@ -81,7 +81,20 @@
     "add": "Kategória hozzáadása",
     "added": "Kategória hozzáadva.",
     "required": "Adj meg legalább egy nevet.",
-    "storage": "A kategóriát nem sikerült menteni. Ellenőrizd a szabad helyet, és próbáld újra."
+    "storage": "A kategóriát nem sikerült menteni. Ellenőrizd a szabad helyet, és próbáld újra.",
+    "yourCategories": "Saját kategóriáid",
+    "delete": "Törlés",
+    "deleteTitle": "Törlöd a(z) „{{name}}” kategóriát?",
+    "deleteEmpty": "Ennek a kategóriának nincsenek kérdései és nincs haladása. A törlés nem vonható vissza.",
+    "deleteQuestions": "Kérdések",
+    "deleteAnswered": "Megválaszolt",
+    "deleteAttempts": "Próbálkozások",
+    "deletePermanent": "Ez véglegesen törli a kategóriát, a kérdéseit, a képeit és az összes haladást. Nem vonható vissza.",
+    "slideHint": "A megerősítéshez csúsztasd a végéig.",
+    "slideLabel": "Csúsztatás a törlés megerősítéséhez",
+    "deleteConfirm": "Kategória törlése",
+    "deleted": "Kategória törölve.",
+    "deleteFailed": "A kategóriát nem sikerült törölni. Próbáld újra."
   },
   "custom": {
     "title": "Saját kérdések",
@@ -91,6 +104,9 @@
     "category": "Kategória",
     "question": "Kérdés",
     "questionPlaceholder": "Írd le a kérdést…",
+    "primaryLanguage": "Elsődleges nyelv",
+    "primaryLanguageHint": "A kérdést és minden választ az elsődleges nyelven kell megadni.",
+    "missingTranslation": "Hiányzó fordítás",
     "answers": "Válaszlehetőségek",
     "answersHint": "Adj meg 2–20 lehetőséget. Mindegyik tartalmazhat szöveget, képet vagy mindkettőt. Add meg a kívánt fordításokat, és jelöld be a helyes válaszokat.",
     "answerPlaceholder": "{{letter}} válasz",
@@ -107,6 +123,8 @@
       "answers": "Tölts ki legalább két választ.",
       "correct": "Jelölj meg legalább egy helyes választ.",
       "image": "A képet nem sikerült feldolgozni. Próbálj másik képet.",
+      "imageTooLarge": "A kép nagyobb, mint 1 MB. Válassz kisebb képet.",
+      "translation": "Egészítsd ki a kérdést és minden választ ezen a nyelven, vagy töröld a fordítást.",
       "storage": "Nem sikerült a böngésző tárhelyére menteni. Ellenőrizd a szabad tárhelyet, majd próbáld újra."
     },
     "export": "Export + képek (.zip)",
@@ -122,6 +140,17 @@
     "editQuestion": "Kérdés szerkesztése",
     "update": "Kérdés frissítése",
     "cancelEdit": "Szerkesztés megszakítása"
+  },
+  "removed": {
+    "title": "Eltávolított kategóriák",
+    "description": "Ezek a készletek rejtve vannak a készleteid közül. Bármelyiket bármikor visszaállíthatod.",
+    "restore": "Visszaállítás",
+    "actions": "Készlet műveletei",
+    "removeAction": "Eltávolítás a készletekből",
+    "removeTitle": "Eltávolítod a készletekből?",
+    "removeDescription": "A(z) „{{category}}” eltűnik a készleteid közül. Semmi nem törlődik — az ide sorolt kérdéseid ({{questions}}), a haladásod és a képeid ezen az eszközön maradnak. A Saját kérdések oldalon visszaállíthatod.",
+    "cardTitle": "Ez a kategória el lett távolítva a készleteidből",
+    "cardDescription": "Állítsd vissza, hogy visszakapd a kérdéseit, a képeit és a haladásodat."
   },
   "home": {
     "welcome": "Üdvözöl az UrsSur",

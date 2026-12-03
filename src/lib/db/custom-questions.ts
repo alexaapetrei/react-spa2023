@@ -5,6 +5,7 @@ import {
   contentFromRow,
   contentRow,
   metaFromRow,
+  primaryLanguageOfContent,
   questionRow,
   storedFromDraft,
   validateDraft,
@@ -13,7 +14,12 @@ import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
 import { LANGUAGES } from "./types.ts";
-import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
+import type {
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+  Verdict,
+} from "./types.ts";
 
 export { searchCustom } from "./custom-search.ts";
 export { toQuizQuestion } from "./custom-question-codec.ts";
@@ -87,6 +93,7 @@ const compareQuestions = (
 
 const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
   const questions = new Map<string, StoredCustomQuestion>();
+  const storedPrimary = new Map<string, Language>();
   for (const [rowId, row] of Object.entries(
     store.getTable("customQuestions")
   )) {
@@ -94,7 +101,15 @@ const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
     if (meta === undefined) {
       continue;
     }
-    questions.set(rowId, { id: rowId, ...meta, content: {} });
+    questions.set(rowId, {
+      id: rowId,
+      ...meta,
+      primaryLang: meta.primaryLang ?? "ro",
+      content: {},
+    });
+    if (meta.primaryLang !== undefined) {
+      storedPrimary.set(rowId, meta.primaryLang);
+    }
   }
   if (questions.size === 0) {
     return EMPTY;
@@ -109,6 +124,10 @@ const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
       continue;
     }
     question.content[decoded.lang] = decoded.content;
+  }
+  for (const [id, question] of questions) {
+    question.primaryLang =
+      storedPrimary.get(id) ?? primaryLanguageOfContent(question.content);
   }
   return [...questions.values()].toSorted(compareQuestions);
 };

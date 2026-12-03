@@ -81,7 +81,20 @@
     "add": "Kategorie hinzufügen",
     "added": "Kategorie hinzugefügt.",
     "required": "Gib mindestens einen Namen ein.",
-    "storage": "Die Kategorie konnte nicht gespeichert werden. Prüfe den Speicherplatz und versuche es erneut."
+    "storage": "Die Kategorie konnte nicht gespeichert werden. Prüfe den Speicherplatz und versuche es erneut.",
+    "yourCategories": "Deine Kategorien",
+    "delete": "Löschen",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteEmpty": "Diese Kategorie enthält keine Fragen und keinen Fortschritt. Das Löschen kann nicht rückgängig gemacht werden.",
+    "deleteQuestions": "Fragen",
+    "deleteAnswered": "Beantwortet",
+    "deleteAttempts": "Versuche",
+    "deletePermanent": "Dadurch werden die Kategorie, ihre Fragen, ihre Bilder und der gesamte Fortschritt dauerhaft gelöscht. Das kann nicht rückgängig gemacht werden.",
+    "slideHint": "Zum Bestätigen bis zum Ende schieben.",
+    "slideLabel": "Zum Bestätigen des Löschens schieben",
+    "deleteConfirm": "Kategorie löschen",
+    "deleted": "Kategorie gelöscht.",
+    "deleteFailed": "Die Kategorie konnte nicht gelöscht werden. Versuche es erneut."
   },
   "custom": {
     "title": "Eigene Fragen",
@@ -91,6 +104,9 @@
     "category": "Kategorie",
     "question": "Frage",
     "questionPlaceholder": "Schreibe die Frage…",
+    "primaryLanguage": "Hauptsprache",
+    "primaryLanguageHint": "Die Frage und jede Antwort müssen in der Hauptsprache verfasst sein.",
+    "missingTranslation": "Fehlende Übersetzung",
     "answers": "Antwortmöglichkeiten",
     "answersHint": "Füge 2 bis 20 Optionen hinzu. Jede Option kann Text, ein Bild oder beides enthalten. Trage die gewünschten Übersetzungen ein und markiere die richtigen Antworten.",
     "answerPlaceholder": "Antwort {{letter}}",
@@ -107,6 +123,8 @@
       "answers": "Fülle mindestens zwei Antworten aus.",
       "correct": "Markiere mindestens eine richtige Antwort.",
       "image": "Dieses Bild konnte nicht verarbeitet werden. Versuche ein anderes Bild.",
+      "imageTooLarge": "Dieses Bild ist größer als 1 MB. Wähle ein kleineres Bild.",
+      "translation": "Vervollständige die Frage und jede Antwort in dieser Sprache oder entferne die Übersetzung.",
       "storage": "Speichern im Browserspeicher fehlgeschlagen. Prüfe den verfügbaren Speicherplatz und versuche es erneut."
     },
     "export": "Export + Bilder (.zip)",
@@ -122,6 +140,17 @@
     "editQuestion": "Frage bearbeiten",
     "update": "Frage aktualisieren",
     "cancelEdit": "Bearbeitung abbrechen"
+  },
+  "removed": {
+    "title": "Entfernte Kategorien",
+    "description": "Diese Sets sind aus deinen Sets ausgeblendet. Du kannst jedes jederzeit wiederherstellen.",
+    "restore": "Wiederherstellen",
+    "actions": "Set-Aktionen",
+    "removeAction": "Aus Sets entfernen",
+    "removeTitle": "Aus Sets entfernen?",
+    "removeDescription": "„{{category}}“ wird aus deinen Sets entfernt. Nichts wird gelöscht — deine Fragen in dieser Kategorie ({{questions}}), dein Fortschritt und deine Bilder bleiben auf diesem Gerät. Du kannst die Kategorie unter „Eigene Fragen“ wiederherstellen.",
+    "cardTitle": "Diese Kategorie wurde aus deinen Sets entfernt",
+    "cardDescription": "Stelle sie wieder her, um ihre Fragen, Bilder und ihren Fortschritt zurückzuholen."
   },
   "home": {
     "welcome": "Willkommen bei UrsSur",
