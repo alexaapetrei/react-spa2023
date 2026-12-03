@@ -51,11 +51,14 @@ export const searchCustom = (
   }
   const activeLang = resolveSearchLanguage(store, lang);
   const terms = normalizedQuery.split(" ");
-  const ranked: SearchResult[] = [];
+  const best = new Map<
+    string,
+    { readonly preference: number; readonly result: SearchResult }
+  >();
 
   for (const rowId of store.getRowIds("customContent")) {
     const decoded = contentFromRow(rowId, store.getRow("customContent", rowId));
-    if (decoded === undefined || decoded.lang !== activeLang) {
+    if (decoded === undefined) {
       continue;
     }
     const search = store.getCell("customContent", rowId, "search");
@@ -74,17 +77,39 @@ export const searchCustom = (
     if (typeof categoria !== "string") {
       continue;
     }
-    ranked.push({
-      id: decoded.questionId,
-      categoria,
-      text: decoded.content.q.text,
-      lang: activeLang,
-      source: "custom",
-      position,
-    });
+    const storedPrimary = store.getCell(
+      "customQuestions",
+      decoded.questionId,
+      "primaryLang"
+    );
+    const primaryLang = isLanguage(storedPrimary)
+      ? storedPrimary
+      : decoded.lang;
+    const preference =
+      decoded.lang === activeLang ? 0 : decoded.lang === primaryLang ? 1 : 2;
+    const existing = best.get(decoded.questionId);
+    if (
+      existing === undefined ||
+      preference < existing.preference ||
+      (preference === existing.preference &&
+        position < existing.result.position)
+    ) {
+      best.set(decoded.questionId, {
+        preference,
+        result: {
+          id: decoded.questionId,
+          categoria,
+          text: decoded.content.q.text,
+          lang: decoded.lang,
+          source: "custom",
+          position,
+        },
+      });
+    }
   }
 
-  return ranked
+  return [...best.values()]
+    .map(({ result }) => result)
     .toSorted((left, right) =>
       left.position === right.position
         ? left.id.localeCompare(right.id)
