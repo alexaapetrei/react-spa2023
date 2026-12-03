@@ -4,11 +4,13 @@ import { Effect, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
-import type { CustomQuestions } from "@/app/queries/CustomQuestions";
 import type { Categories } from "@/app/queries/Categories";
+import type { CustomQuestions } from "@/app/queries/CustomQuestions";
 import type { Progress } from "@/app/queries/Progress";
 import { UserData } from "@/app/services/user-data";
 import type { UserDataShape } from "@/app/services/user-data";
+import { categoriesSnapshot } from "@/lib/db/categories";
+import { addCategory } from "@/lib/db/category-write";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot } from "@/lib/db/progress";
@@ -233,4 +235,62 @@ describe("UserData writes", () => {
       })
     );
   });
+
+  it.effect(
+    "round-trips custom categories and primary languages through export and import",
+    () => {
+      const source = createUserStore();
+      const target = createUserStore();
+      const category = addCategory(
+        { ro: "Legislație nouă", en: "New legislation" },
+        source
+      );
+
+      return Effect.gen(function* transfersCustomCategory() {
+        const parsed = yield* withUserData(source, (service) =>
+          Effect.gen(function* writesAndExports() {
+            yield* service.saveCustomQuestion(
+              draft({
+                categoria: category.id,
+                primaryLang: "en",
+                q: { text: { en: "What is the speed limit?" } },
+                ans: {
+                  a: { text: { en: "50 km/h" } },
+                  b: { text: { en: "90 km/h" } },
+                },
+              })
+            );
+            const blob = yield* service.exportSet();
+            const archive = yield* Effect.promise(() => blob.arrayBuffer());
+            return parseQuestionSetZip(new Uint8Array(archive));
+          })
+        );
+
+        assert.strictEqual(parsed.version, 2);
+        assert.deepStrictEqual(parsed.categories, [
+          {
+            id: category.id,
+            labels: { ro: "Legislație nouă", en: "New legislation" },
+          },
+        ]);
+
+        const result = yield* withUserData(target, (targetService) =>
+          targetService.importSet({ set: parsed, language: "ro" })
+        );
+        assert.deepStrictEqual(result, { imported: 1, restored: 0 });
+        assert.deepStrictEqual(
+          categoriesSnapshot(target).find((entry) => entry.id === category.id)
+            ?.labels,
+          { ro: "Legislație nouă", en: "New legislation" }
+        );
+        const [question] = customQuestionsSnapshot(target);
+        assert.strictEqual(question?.categoria, category.id);
+        assert.strictEqual(question?.primaryLang, "en");
+        assert.strictEqual(
+          question?.content.en?.q.text,
+          "What is the speed limit?"
+        );
+      });
+    }
+  );
 });

@@ -1,18 +1,25 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
+import type { CategoryLabels } from "../categories.ts";
+import { isBuiltInCategory } from "./categories.ts";
+import { primaryLanguageOfDraft } from "./custom-question-codec.ts";
 import { isLanguage, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
   CustomQuestionDraft,
+  JsonRecord,
   Language,
 } from "./types.ts";
 
 export const QUESTION_SET_FORMAT = "first-principles-question-set";
-export const QUESTION_SET_VERSION = 1;
+export const QUESTION_SET_VERSION = 2;
+export const QUESTION_SET_VERSIONS = [1, 2] as const;
+export const QUESTION_SET_SUPPORTED_VERSIONS = QUESTION_SET_VERSIONS;
 export const QUESTION_SET_MAX_BYTES = 100 * 1024 * 1024;
 
 const SET_FILE = "set.json";
 const IMAGE_DIRECTORY = "images/";
+const ANSWER_KEY = /^[a-t]$/u;
 
 const MIME_EXTENSIONS = {
   "image/jpeg": "jpg",
@@ -37,6 +44,12 @@ const EXTENSION_MIMES = {
 type ImageMime = keyof typeof MIME_EXTENSIONS;
 type ImageExtension = keyof typeof EXTENSION_MIMES;
 
+type QuestionSetVersion = (typeof QUESTION_SET_VERSIONS)[number];
+
+const isQuestionSetVersion = (value: unknown): value is QuestionSetVersion =>
+  typeof value === "number" &&
+  (QUESTION_SET_VERSIONS as readonly number[]).includes(value);
+
 const isImageMime = (value: string): value is ImageMime =>
   Object.hasOwn(MIME_EXTENSIONS, value);
 
@@ -49,10 +62,16 @@ interface ExportedContent {
 }
 
 interface ExportedQuestion {
-  categoria: string;
+  categoryId: string;
+  primaryLang: Language;
   v: string;
   q: ExportedContent;
   ans: Record<string, ExportedContent>;
+}
+
+export interface QuestionSetCategory {
+  readonly id: string;
+  readonly labels: CategoryLabels;
 }
 
 interface PlannedImage {
@@ -61,7 +80,15 @@ interface PlannedImage {
 }
 
 export interface ParsedQuestionSet {
-  drafts: CustomQuestionDraft[];
+  readonly version: QuestionSetVersion;
+  readonly categories: readonly QuestionSetCategory[];
+  readonly drafts: CustomQuestionDraft[];
+}
+
+interface ExportableCategory {
+  readonly id: string;
+  readonly labels: CategoryLabels;
+  readonly builtIn: boolean;
 }
 
 const extensionFor = (blob: Blob): string => {
@@ -73,12 +100,36 @@ const extensionFor = (blob: Blob): string => {
   return extension;
 };
 
+const exportedText = (
+  text: Partial<Record<Language, string>>
+): Partial<Record<Language, string>> => {
+  const exported: Partial<Record<Language, string>> = {};
+  for (const language of ["ro", "en", "de", "hu"] as const) {
+    const value = text[language];
+    if (typeof value === "string" && value.trim().length > 0) {
+      exported[language] = value;
+    }
+  }
+  return exported;
+};
+
+const exportedLabels = (labels: CategoryLabels): CategoryLabels => {
+  const exported: CategoryLabels = {};
+  for (const language of ["ro", "en", "de", "hu"] as const) {
+    const value = labels[language];
+    if (typeof value === "string" && value.trim().length > 0) {
+      exported[language] = value;
+    }
+  }
+  return exported;
+};
+
 const planContent = (
   content: CustomQuestionContent,
   slot: string,
   images: PlannedImage[]
 ): ExportedContent => {
-  const exported: ExportedContent = { text: { ...content.text } };
+  const exported: ExportedContent = { text: exportedText(content.text) };
   if (content.image) {
     const filename = `${IMAGE_DIRECTORY}${slot}.${extensionFor(content.image)}`;
     images.push({ filename, blob: content.image });
@@ -158,7 +209,8 @@ const planQuestion = (
     ])
   );
   return {
-    categoria: draft.categoria,
+    categoryId: draft.categoria,
+    primaryLang: primaryLanguageOfDraft(draft),
     v: draft.correct.join(""),
     q,
     ans,
@@ -166,11 +218,17 @@ const planQuestion = (
 };
 
 export const buildQuestionSetZip = async (
-  drafts: readonly CustomQuestionDraft[]
+  drafts: readonly CustomQuestionDraft[],
+  categories: readonly ExportableCategory[] = []
 ): Promise<Blob> => {
   const planned: PlannedImage[] = [];
   const questions = drafts.map((draft, index) =>
     planQuestion(draft, index, planned)
+  );
+  const exportedCategories = categories.flatMap((category) =>
+    category.builtIn
+      ? []
+      : [{ id: category.id, labels: exportedLabels(category.labels) }]
   );
   const buffers = await Promise.all(
     planned.map(({ blob }) => blob.arrayBuffer())
@@ -184,6 +242,7 @@ export const buildQuestionSetZip = async (
   const document = {
     format: QUESTION_SET_FORMAT,
     version: QUESTION_SET_VERSION,
+    categories: exportedCategories,
     questions,
   };
   const archive = zipSync({
@@ -193,16 +252,102 @@ export const buildQuestionSetZip = async (
   return new Blob([archive], { type: "application/zip" });
 };
 
+const parseCategory = (value: unknown): QuestionSetCategory => {
+  if (!isRecord(value) || typeof value.id !== "string") {
+    throw new TypeError("Invalid category");
+  }
+  const id = value.id.trim().toLowerCase();
+  if (id.length === 0) {
+    throw new Error("Invalid category");
+  }
+  if (!isRecord(value.labels)) {
+    throw new Error("Invalid category labels");
+  }
+  const labels: CategoryLabels = {};
+  for (const [language, label] of Object.entries(value.labels)) {
+    if (!isLanguage(language) || typeof label !== "string") {
+      throw new Error("Invalid category label");
+    }
+    const trimmed = label.trim();
+    if (trimmed.length > 0) {
+      labels[language] = trimmed;
+    }
+  }
+  if (Object.keys(labels).length === 0) {
+    throw new Error("Empty category labels");
+  }
+  return { id, labels };
+};
+
+const parseCategoryList = (value: unknown): QuestionSetCategory[] => {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new TypeError("Invalid categories");
+  }
+  const categories = value.map(parseCategory);
+  const ids = new Set<string>();
+  for (const category of categories) {
+    if (ids.has(category.id)) {
+      throw new Error(
+        `The category "${category.id}" is defined more than once.`
+      );
+    }
+    ids.add(category.id);
+  }
+  return categories;
+};
+
+interface ParseQuestionOptions {
+  readonly version: QuestionSetVersion;
+  readonly categoryIds: ReadonlySet<string>;
+  readonly files: Record<string, Uint8Array>;
+}
+
+const questionCategory = (
+  value: JsonRecord,
+  version: QuestionSetVersion,
+  categoryIds: ReadonlySet<string>
+): string => {
+  const rawCategory = version === 1 ? value.categoria : value.categoryId;
+  if (typeof rawCategory !== "string" || rawCategory.trim().length === 0) {
+    throw new TypeError("Invalid category");
+  }
+  const categoria =
+    version === 1 ? rawCategory.trim() : rawCategory.trim().toLowerCase();
+  if (
+    version === 2 &&
+    !isBuiltInCategory(categoria) &&
+    !categoryIds.has(categoria)
+  ) {
+    throw new Error(`The category "${categoria}" is not defined in this set.`);
+  }
+  return categoria;
+};
+
+const parseAnswers = (
+  rawAnswers: JsonRecord,
+  files: Record<string, Uint8Array>
+) => {
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const [key, content] of Object.entries(rawAnswers)) {
+    if (!ANSWER_KEY.test(key)) {
+      throw new Error("Invalid answer key");
+    }
+    ans[key] = parseContent(content, files);
+  }
+  return ans;
+};
+
 const parseQuestion = (
   value: unknown,
-  files: Record<string, Uint8Array>
+  { version, categoryIds, files }: ParseQuestionOptions
 ): CustomQuestionDraft => {
   if (!isRecord(value)) {
     throw new TypeError("Invalid question");
   }
-  if (typeof value.categoria !== "string") {
-    throw new TypeError("Invalid category");
-  }
+  const categoria = questionCategory(value, version, categoryIds);
   if (typeof value.v !== "string") {
     throw new TypeError("Invalid answers");
   }
@@ -218,16 +363,23 @@ const parseQuestion = (
   ) {
     throw new Error("Invalid correct answers");
   }
-  const ans: Record<string, CustomQuestionContent> = {};
-  for (const [key, content] of Object.entries(rawAnswers)) {
-    ans[key] = parseContent(content, files);
-  }
-  return {
-    categoria: value.categoria,
+  const ans = parseAnswers(rawAnswers, files);
+  const draft: CustomQuestionDraft = {
+    categoria,
     correct,
     q: parseContent(value.q, files),
     ans,
   };
+  if (version === 2 && value.primaryLang !== undefined) {
+    if (!isLanguage(value.primaryLang)) {
+      throw new Error("Invalid primary language");
+    }
+    draft.primaryLang = value.primaryLang;
+  }
+  if (version === 1 || draft.primaryLang === undefined) {
+    draft.primaryLang = primaryLanguageOfDraft(draft);
+  }
+  return draft;
 };
 
 export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
@@ -253,13 +405,18 @@ export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
   if (
     !isRecord(document) ||
     document.format !== QUESTION_SET_FORMAT ||
-    document.version !== QUESTION_SET_VERSION
+    !isQuestionSetVersion(document.version)
   ) {
     throw new Error("Unsupported question set");
   }
+  const { version } = document;
   if (!Array.isArray(document.questions) || document.questions.length === 0) {
     throw new Error("Question set has no questions");
   }
-  const drafts = document.questions.map((value) => parseQuestion(value, files));
-  return { drafts };
+  const categories = parseCategoryList(document.categories);
+  const categoryIds = new Set(categories.map((category) => category.id));
+  const drafts = document.questions.map((value) =>
+    parseQuestion(value, { version, categoryIds, files })
+  );
+  return { version, categories, drafts };
 };

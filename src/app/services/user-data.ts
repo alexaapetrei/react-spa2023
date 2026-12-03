@@ -4,6 +4,7 @@ import type { MergeableStore, Store } from "tinybase";
 import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
+import { categoriesSnapshot } from "@/lib/db/categories";
 import {
   categoryDeleteCounts as countsForCategory,
   deleteCategory as deleteCategoryCascade,
@@ -18,14 +19,17 @@ import {
   updateCustomQuestion,
 } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
+import { importQuestionSet } from "@/lib/db/import-question-set";
+import type { ImportedQuestionSetSummary } from "@/lib/db/import-question-set";
 import { getMedia, putMedia } from "@/lib/db/media";
 import {
   clearAllProgress,
   clearCategory,
   recordAnswer,
 } from "@/lib/db/progress";
-import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
+import type { CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
+import type { ParsedQuestionSet } from "@/lib/db/zip";
 
 import { UserStore } from "./user-store.ts";
 
@@ -33,6 +37,13 @@ export interface AnswerInput {
   readonly id: string;
   readonly correct: boolean;
 }
+
+export interface QuestionSetImport {
+  readonly set: ParsedQuestionSet;
+  readonly language: Language;
+}
+
+export type ImportResult = ImportedQuestionSetSummary | number;
 
 export interface UserDataShape {
   readonly mediaUrl: (id: MediaId) => Stream.Stream<string | undefined>;
@@ -49,8 +60,8 @@ export interface UserDataShape {
   ) => Effect.Effect<CategoryDeleteCounts>;
   readonly deleteCategory?: (id: string) => Effect.Effect<CategoryDeleteCounts>;
   readonly importSet: (
-    drafts: readonly CustomQuestionDraft[]
-  ) => Effect.Effect<number>;
+    input: readonly CustomQuestionDraft[] | QuestionSetImport
+  ) => Effect.Effect<ImportResult>;
   readonly exportSet: () => Effect.Effect<Blob>;
 }
 
@@ -94,6 +105,10 @@ const saveQuestion = (
     return updated;
   });
 
+const isQuestionSetImport = (
+  input: readonly CustomQuestionDraft[] | QuestionSetImport
+): input is QuestionSetImport => !Array.isArray(input);
+
 const createUserData = (store: Store): UserDataShape => ({
   mediaUrl: createMediaUrl,
   uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
@@ -115,17 +130,22 @@ const createUserData = (store: Store): UserDataShape => ({
   categoryDeleteCounts: (id) => Effect.sync(() => countsForCategory(id, store)),
   deleteCategory: (id) =>
     Effect.promise(() => deleteCategoryCascade(id, store)),
-  importSet: (drafts) =>
+  importSet: (input) =>
     Effect.promise(async () => {
-      const added = await addCustomQuestions(drafts, store);
-      return added.length;
+      if (!isQuestionSetImport(input)) {
+        const added = await addCustomQuestions(input, store);
+        return added.length;
+      }
+      return await importQuestionSet(input.set, store, {
+        language: input.language,
+      });
     }),
   exportSet: () =>
     Effect.promise(async () => {
       const drafts = await Promise.all(
         customQuestionsSnapshot(store).map(draftFromStored)
       );
-      return await buildQuestionSetZip(drafts);
+      return await buildQuestionSetZip(drafts, categoriesSnapshot(store));
     }),
 });
 
