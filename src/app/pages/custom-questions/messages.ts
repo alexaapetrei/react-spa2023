@@ -34,8 +34,6 @@ export type QuestionFields = typeof QuestionFields.Type;
 export const QuestionFormMessage = UiSchema.TaggedEnum({
   ChangedUiLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedContentLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedOpenCategory: {},
-  RequestedCloseCategory: {},
   PickedCategory: { categoria: Schema.String },
   UpdatedQuestionText: { value: Schema.String },
   UpdatedAnswerText: { index: Schema.Number, value: Schema.String },

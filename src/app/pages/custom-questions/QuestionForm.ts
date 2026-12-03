@@ -3,9 +3,11 @@ import type { UiStruct } from "@effect/ui";
 import { Field, Form, makeToggleGroup } from "@effect/ui-kit";
 import { Html, HtmlCommand } from "@effect/ui/html";
 import { Check, ImagePlus, Plus, Trash2, X } from "@lucide/icons";
+import { cn } from "cn";
 import { Effect, Exit, Schema, Stream } from "effect";
 
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   I18n,
   currentLanguage,
@@ -36,6 +38,7 @@ import {
   validateDraft,
 } from "@/lib/db/custom-question-codec";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import { labelFor } from "@/lib/db/categories";
 import { getMedia } from "@/lib/db/media";
 import { LANGUAGES, isRecord } from "@/lib/db/types";
 import type {
@@ -447,7 +450,10 @@ const invalidFieldOf = (error: string | null): InvalidField | null => {
   return null;
 };
 
-const CategoryControl = Html.ref("QuestionFormCategory", "button");
+const clearError = (error: string | null, cleared: string): string | null =>
+  error === cleared ? null : error;
+
+const CategoryControl = Html.ref("QuestionFormCategory", "select");
 const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
 const AnswerControl = Html.ref("QuestionFormAnswer", "input");
 
@@ -473,7 +479,6 @@ const QuestionFormModel = Schema.Struct({
   status: Schema.Literals(["idle", "saving", "saved"]),
   uploadingSlot: Schema.NullOr(Schema.String),
   imageErrorSlot: Schema.NullOr(Schema.String),
-  categoryOpen: Schema.Boolean,
   sourceLoaded: Schema.Boolean,
 });
 
@@ -497,23 +502,29 @@ const QuestionFormBase = Html.component({
   model: QuestionFormModel,
   message: QuestionFormMessage,
   events: QuestionFormEvents,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: () => ({
     ...resetFields(),
     language: "ro",
     uiLanguage: currentLanguage(),
     status: "idle",
-    categoryOpen: false,
     sourceLoaded: false,
   }),
   update: ($, message) =>
     QuestionFormMessage.match(message, {
       ChangedUiLanguage: ({ language }) => $.evolve({ uiLanguage: language }),
       PickedContentLanguage: ({ language }) => $.evolve({ language }),
-      RequestedOpenCategory: () => $.evolve({ categoryOpen: true }),
-      RequestedCloseCategory: () => $.evolve({ categoryOpen: false }),
       PickedCategory: ({ categoria }) =>
-        $.evolve({ categoria, categoryOpen: false }),
+        $.evolve({
+          categoria,
+          error: (error) => clearError(error, "custom.errors.category"),
+        }),
       UpdatedQuestionText: ({ value }) => {
         const { language } = $.model;
         return $.evolve({
@@ -521,6 +532,7 @@ const QuestionFormBase = Html.component({
             ...question,
             text: { ...question.text, [language]: value },
           }),
+          error: (error) => clearError(error, "custom.errors.question"),
         });
       },
       UpdatedAnswerText: ({ index, value }) => {
@@ -535,12 +547,16 @@ const QuestionFormBase = Html.component({
                   }
                 : answer
             ),
+          error: (error) => clearError(error, "custom.errors.answers"),
         });
       },
       PressedAddAnswer: () =>
         $.model.answers.length >= MAX_ANSWERS
           ? $.model
-          : $.evolve({ answers: [...$.model.answers, emptyContent()] }),
+          : $.evolve({
+              answers: [...$.model.answers, emptyContent()],
+              error: (error) => clearError(error, "custom.errors.answers"),
+            }),
       PressedRemoveAnswer: ({ index }) => {
         const removed = keyAt(index);
         if (
@@ -563,6 +579,7 @@ const QuestionFormBase = Html.component({
             keys.includes(key)
               ? keys.filter((item) => item !== key)
               : [...keys, key],
+          error: (error) => clearError(error, "custom.errors.correct"),
         }),
       ChoseImage: ({ slot, files }) => {
         const [file] = files;
@@ -669,10 +686,17 @@ const QuestionFormBase = Html.component({
   ],
   view: (h, model) => {
     const t = (key: string): string => translate(model.uiLanguage, key);
-    const categoryItems = CATEGORY_IDS.map((id) => ({
-      value: id,
-      label: categoryLabel(id),
-    }));
+    const categories = categoriesOf(h.queries.categories);
+    const categoryItems =
+      categories.length > 0
+        ? categories.map((category) => ({
+            value: category.id,
+            label: labelFor(category, model.uiLanguage),
+          }))
+        : CATEGORY_IDS.map((id) => ({
+            value: id,
+            label: categoryLabel(id),
+          }));
     const editing = model.editingId !== null;
     const invalidField = invalidFieldOf(model.error);
     const errorText = (field: InvalidField): string =>
@@ -703,22 +727,11 @@ const QuestionFormBase = Html.component({
                       .children(t("custom.category")),
                     Select(h, {
                       key: "category",
-                      element: field.control(h.button.ref(CategoryControl)),
-                      class: "w-full",
-                      props: {
-                        id: CATEGORY_CONTROL_ID,
-                        open: model.categoryOpen,
-                        value: model.categoria,
-                        items: categoryItems,
-                      },
-                      onRequestOpen: () =>
-                        QuestionFormMessage.RequestedOpenCategory(),
-                      onRequestClose: () =>
-                        QuestionFormMessage.RequestedCloseCategory(),
-                      onPicked: (value) =>
-                        QuestionFormMessage.PickedCategory({
-                          categoria: value,
-                        }),
+                      element: field.control(h.select.ref(CategoryControl)),
+                      value: model.categoria,
+                      items: categoryItems,
+                      onSelect: (categoria) =>
+                        QuestionFormMessage.PickedCategory({ categoria }),
                     }),
                     field
                       .error(h.p.class("text-destructive text-sm"))
@@ -813,7 +826,12 @@ const QuestionFormBase = Html.component({
                         const correct = model.correct.includes(key);
                         return h.div
                           .class(
-                            "border-border dark:bg-muted/30 space-y-2 rounded-lg border p-3"
+                            cn(
+                              "space-y-2 rounded-lg border p-3",
+                              correct
+                                ? "border-green-500/60 bg-green-500/5 dark:border-green-400/60 dark:bg-green-400/10"
+                                : "border-border dark:bg-muted/30"
+                            )
                           )
                           .attrs({ role: "group", "aria-label": placeholder })
                           .children(
@@ -842,6 +860,9 @@ const QuestionFormBase = Html.component({
                               Button(h, {
                                 variant: correct ? "default" : "outline",
                                 size: "icon",
+                                class: correct
+                                  ? "border-green-500 bg-green-500 text-green-950 hover:bg-green-500/90 dark:border-green-400 dark:bg-green-400 dark:text-green-950 dark:hover:bg-green-400/90"
+                                  : undefined,
                                 onPress:
                                   QuestionFormMessage.ToggledCorrectAnswer({
                                     key,

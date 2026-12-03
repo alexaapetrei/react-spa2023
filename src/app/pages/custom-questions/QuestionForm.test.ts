@@ -6,6 +6,7 @@ import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { I18n, createI18n } from "@/app/services/i18n.ts";
+import { Categories } from "@/app/queries/Categories.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
@@ -34,12 +35,15 @@ const failingUserData: UserDataShape = {
   exportSet: () => Effect.succeed(new Blob()),
 };
 
-const failingLayer = () =>
-  Layer.mergeAll(
+const failingLayer = () => {
+  const store = createUserStore();
+  return Layer.mergeAll(
     I18n.layerFor(createI18n()),
     Layer.succeed(UserData, failingUserData),
-    UserStore.layerFor(createUserStore())
+    UserStore.layerFor(store),
+    Categories.layerFor(store)
   ).pipe(Layer.provideMerge(TestHost.layer()));
+};
 
 const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
 
@@ -78,9 +82,7 @@ describe("Question form", () => {
     return Effect.gen(function* createsQuestion() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
-      yield* play
-        .expect(categoryField())
-        .toHaveAttribute("aria-expanded", "false");
+      yield* play.expect(categoryField()).toHaveValue("a");
       yield* play
         .expect(HtmlLocator.role("textbox", { name: /Varianta A/u }))
         .toExist();
@@ -116,6 +118,25 @@ describe("Question form", () => {
         _tag: "Saved",
         id: question.id,
       });
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("picks a category with the native select", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* picksCategory() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.change(categoryField(), "b");
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      const [question] = questionsOf(store);
+
+      assert.strictEqual(question?.categoria, "b");
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -187,6 +208,7 @@ describe("Question form", () => {
   it.effect("keeps correct answer keys aligned when answers change", () =>
     Effect.gen(function* alignsAnswerKeys() {
       const story = yield* Story.make(QuestionForm, {});
+      story.keepPending("categories");
 
       story.send(QuestionFormMessage.PressedAddAnswer());
 
@@ -301,6 +323,30 @@ describe("Question form", () => {
         .expect(answerField("A"))
         .toHaveAttribute("aria-invalid", "true");
       yield* play.expect(answerField("A")).toBeFocused();
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("clears the correct answer warning once one is picked", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* clearsCorrectWarning() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Alege cel puțin un răspuns corect.");
+
+      yield* play.click(correctButton("A"));
+
+      yield* play.expect(alert()).toBeAbsent();
+      yield* play
+        .expect(questionField())
+        .toHaveAttribute("aria-invalid", false);
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
