@@ -99,6 +99,33 @@ describe(CategoryPanel, () => {
     }).pipe(Effect.scoped, Effect.provide(panelLayer(store)));
   });
 
+  it.effect("renames a category without changing its id", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* renamesCategory() {
+      addCategory({ ro: "Vechi" }, store, { id: "renamecat" });
+
+      const play = yield* HtmlPlay.make(CategoryPanel, {});
+
+      yield* play.click(HtmlLocator.role("button", { name: "Editează" }));
+      yield* play.type(
+        HtmlLocator.role("textbox", { name: "Nume · Română" }),
+        "Nou"
+      );
+      yield* play.click(
+        HtmlLocator.role("button", { name: "Salvează modificările" })
+      );
+
+      yield* play.expect(Locator.text("Nou")).toExist();
+      yield* play.expect(Locator.text("Categorie actualizată.")).toExist();
+      assert.strictEqual(
+        store.getCell("categories", "renamecat", "labelRo"),
+        "Nou"
+      );
+      assert.isTrue(store.hasRow("categories", "renamecat"));
+    }).pipe(Effect.scoped, Effect.provide(panelLayer(store)));
+  });
+
   it.effect("deletes an empty category with a plain confirm", () => {
     const store = createUserStore();
 

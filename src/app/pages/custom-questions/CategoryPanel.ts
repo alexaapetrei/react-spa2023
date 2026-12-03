@@ -1,6 +1,6 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Trash2 } from "@lucide/icons";
+import { Trash2, Pencil } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
 
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
@@ -19,7 +19,7 @@ import { Input } from "@/app/ui/input.ts";
 import { labelClass } from "@/app/ui/label.ts";
 import { labelFor } from "@/lib/db/categories";
 import type { CategoryDeleteCounts } from "@/lib/db/category-delete";
-import { addCategory } from "@/lib/db/category-write";
+import { addCategory, renameCategory } from "@/lib/db/category-write";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
@@ -59,6 +59,8 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Saved: {},
   Failed: {},
+  RequestedEdit: { id: Schema.String, labels: CategoryPanelArgs },
+  CancelledEdit: {},
   OpenedDelete: { id: Schema.String },
   LoadedCounts: {
     id: Schema.String,
@@ -87,10 +89,12 @@ const CategoryPanelModel = Schema.Struct({
     "idle",
     "saving",
     "saved",
+    "edited",
     "error",
     "deleted",
     "deleteError",
   ]),
+  editingId: Schema.NullOr(Schema.String),
   pendingDelete: Schema.NullOr(Schema.String),
   counts: Schema.NullOr(CategoryCounts),
   slide: Schema.Number,
@@ -98,7 +102,7 @@ const CategoryPanelModel = Schema.Struct({
 });
 
 const CategoryCommandArgs = Schema.Struct({
-  action: Schema.Literals(["save", "counts", "delete"]),
+  action: Schema.Literals(["save", "rename", "counts", "delete"]),
   labels: Schema.optionalKey(CategoryPanelArgs),
   id: Schema.optionalKey(Schema.String),
 });
@@ -137,18 +141,24 @@ class CategoryCommand extends Command.Service<CategoryCommand>()(
       return (
         args: typeof CategoryCommandArgs.Type
       ): Effect.Effect<typeof CategoryPanelMessage.Type> => {
-        if (args.action === "save") {
-          const { labels } = args;
-          if (labels === undefined) {
+        if (args.action === "save" || args.action === "rename") {
+          const { labels, id } = args;
+          if (labels === undefined || (args.action === "rename" && id === undefined)) {
             return Effect.succeed(CategoryPanelMessage.Failed());
           }
           return Effect.try({
-            try: () => addCategory(labels, store),
+            try: () =>
+              args.action === "rename"
+                ? renameCategory(id as string, labels, store)
+                : addCategory(labels, store),
             catch: (cause) => cause,
           }).pipe(
             Effect.match({
               onFailure: () => CategoryPanelMessage.Failed(),
-              onSuccess: () => CategoryPanelMessage.Saved(),
+              onSuccess: (result) =>
+                args.action === "rename" && result === undefined
+                  ? CategoryPanelMessage.Failed()
+                  : CategoryPanelMessage.Saved(),
             })
           );
         }
@@ -199,6 +209,7 @@ const CategoryPanelBase = Html.component({
     counts: null,
     slide: 0,
     armed: false,
+    editingId: null,
   }),
   update: ($, message) =>
     CategoryPanelMessage.match(message, {
@@ -215,12 +226,39 @@ const CategoryPanelBase = Html.component({
         if (!hasLabel || $.model.status === "saving") {
           return $.evolve({ status: "idle" });
         }
+        const editingId = $.model.editingId;
         return $.evolve({ status: "saving" }).run(
-          CategoryCommand.make({ action: "save", labels: $.model.labels })
+          CategoryCommand.make(
+            editingId === null
+              ? { action: "save", labels: $.model.labels }
+              : { action: "rename", id: editingId, labels: $.model.labels }
+          )
         );
       },
-      Saved: () => $.evolve({ labels: emptyLabels(), status: "saved" }),
+      Saved: () =>
+        $.evolve({
+          labels: emptyLabels(),
+          editingId: null,
+          status: $.model.editingId === null ? "saved" : "edited",
+        }),
       Failed: () => $.evolve({ status: "error" }),
+      RequestedEdit: ({ id, labels }) =>
+        $.evolve({
+          editingId: id,
+          labels: {
+            ro: labels.ro,
+            en: labels.en,
+            de: labels.de,
+            hu: labels.hu,
+          },
+          status: "idle",
+        }),
+      CancelledEdit: () =>
+        $.evolve({
+          editingId: null,
+          labels: emptyLabels(),
+          status: "idle",
+        }),
       OpenedDelete: ({ id }) =>
         $.evolve({ status: "idle" }).run(
           CategoryCommand.make({ action: "counts", id })
@@ -294,6 +332,12 @@ const CategoryPanelBase = Html.component({
           .attr("role", "status")
           .children(t("categories.added"));
       }
+      if (model.status === "edited") {
+        return h.p
+          .class("text-sm text-green-600")
+          .attr("role", "status")
+          .children(t("categories.edited"));
+      }
       if (model.status === "deleted") {
         return h.p
           .class("text-sm text-green-600")
@@ -342,7 +386,7 @@ const CategoryPanelBase = Html.component({
             )
           )
         ),
-        h.div.class("flex items-center gap-3").children(
+        h.div.class("flex flex-wrap items-center gap-3").children(
           Button(h, {
             props: {
               disabled:
@@ -352,7 +396,17 @@ const CategoryPanelBase = Html.component({
                 ),
             },
             onPress: CategoryPanelMessage.Submitted(),
-          }).children(t("categories.add")),
+          }).children(
+            model.editingId === null
+              ? t("categories.add")
+              : t("categories.saveChanges")
+          ),
+          model.editingId === null
+            ? undefined
+            : Button(h, {
+                variant: "outline",
+                onPress: CategoryPanelMessage.CancelledEdit(),
+              }).children(t("categories.cancelEdit")),
           status
         ),
         customCategories.length === 0
@@ -371,19 +425,40 @@ const CategoryPanelBase = Html.component({
                       h.span
                         .class("min-w-0 truncate text-sm")
                         .children(labelFor(category, model.language)),
-                      Button(h, {
-                        variant: "ghost",
-                        size: "sm",
-                        onPress: CategoryPanelMessage.OpenedDelete({
-                          id: category.id,
-                        }),
-                      })
-                        .attr("aria-label", t("categories.delete"))
-                        .attr("title", t("categories.delete"))
-                        .children(
-                          Icon(h, { icon: Trash2 }),
-                          t("categories.delete")
-                        )
+                      h.div.class("flex items-center gap-1").children(
+                        Button(h, {
+                          variant: "ghost",
+                          size: "sm",
+                          onPress: CategoryPanelMessage.RequestedEdit({
+                            id: category.id,
+                            labels: {
+                              ro: category.labels.ro ?? "",
+                              en: category.labels.en ?? "",
+                              de: category.labels.de ?? "",
+                              hu: category.labels.hu ?? "",
+                            },
+                          }),
+                        })
+                          .attr("aria-label", t("categories.edit"))
+                          .attr("title", t("categories.edit"))
+                          .children(
+                            Icon(h, { icon: Pencil }),
+                            t("categories.edit")
+                          ),
+                        Button(h, {
+                          variant: "ghost",
+                          size: "sm",
+                          onPress: CategoryPanelMessage.OpenedDelete({
+                            id: category.id,
+                          }),
+                        })
+                          .attr("aria-label", t("categories.delete"))
+                          .attr("title", t("categories.delete"))
+                          .children(
+                            Icon(h, { icon: Trash2 }),
+                            t("categories.delete")
+                          )
+                      )
                     )
                 )
               ),
