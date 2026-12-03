@@ -1,9 +1,14 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
 import type { MergeableStore, Store } from "tinybase";
 
-import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Categories } from "@/app/queries/Categories.ts";
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
+import {
+  categoryDeleteCounts as countsForCategory,
+  deleteCategory as deleteCategoryCascade,
+} from "@/lib/db/category-delete";
+import type { CategoryDeleteCounts } from "@/lib/db/category-delete";
 import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
@@ -39,6 +44,10 @@ export interface UserDataShape {
     draft: CustomQuestionDraft
   ) => Effect.Effect<StoredCustomQuestion>;
   readonly deleteCustomQuestion: (id: string) => Effect.Effect<void>;
+  readonly categoryDeleteCounts?: (
+    id: string
+  ) => Effect.Effect<CategoryDeleteCounts>;
+  readonly deleteCategory?: (id: string) => Effect.Effect<CategoryDeleteCounts>;
   readonly importSet: (
     drafts: readonly CustomQuestionDraft[]
   ) => Effect.Effect<number>;
@@ -103,6 +112,9 @@ const createUserData = (store: Store): UserDataShape => ({
   saveCustomQuestion: (draft) => saveQuestion(store, draft),
   deleteCustomQuestion: (id) =>
     Effect.promise(() => removeCustomQuestion(id, store)),
+  categoryDeleteCounts: (id) => Effect.sync(() => countsForCategory(id, store)),
+  deleteCategory: (id) =>
+    Effect.promise(() => deleteCategoryCascade(id, store)),
   importSet: (drafts) =>
     Effect.promise(async () => {
       const added = await addCustomQuestions(drafts, store);
