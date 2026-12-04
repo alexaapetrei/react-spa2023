@@ -84,19 +84,16 @@ describe(CustomQuestionsPage, () => {
         const router = yield* Router.Router;
 
         yield* play.click(
-          Locator.inside(
-            peek(),
-            HtmlLocator.role("button", {
-              name: "Deschide categoriile",
-            })
-          )
+          HtmlLocator.role("button", {
+            name: "Deschide categoriile",
+          })
         );
 
         yield* play.expect(sheet()).toExist();
 
         yield* play.click(sheetRow("Autoturisme"));
 
-        yield* play.expect(sheet()).toBeAbsent();
+        yield* play.expect(peek()).toHaveAttribute("aria-expanded", "false");
         yield* play.expect(peek()).toHaveText(/Autoturisme/u);
         assert.strictEqual(router.location().url, "/intrebari?category=b");
       }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
