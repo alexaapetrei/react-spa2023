@@ -54,9 +54,9 @@
 
 - **Subagent Handoff Rule:** Subagents must run scoped checks for their assigned files. Report the exact command and exit code. A scoped run is not the full gate.
 - **Coordinator Full Gate:** The coordinator owns the full integration gate. A task is complete only when all four checks below pass and report their exact command and exit code:
-  1. `pnpm check` (`ultracite check && vp check --no-fmt --no-lint`) exits with code 0 (never disable rules).
-  2. `pnpm test` (full Vitest suite via `vp test run`) exits with code 0.
-  3. `pnpm build` (`vp build`) exits with code 0.
+  1. `vp run check` (`ultracite check && vp check --no-fmt --no-lint`) exits with code 0 (never disable rules).
+  2. `vp run test` (full Vitest suite via `vp test run`) exits with code 0.
+  3. `vp run build` (`vp build`) exits with code 0.
   4. Bundle audit on `dist`: `rg -l '__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED|react-dom' dist/**/*.js` returns no output (exit code 1 is expected; any match fails the gate; do not rely on `src` import searches).
 - **Browser Verification:**
   - Confirm the dev server serves fresh modules after edits (hard-reload the page or check module timestamps).
@@ -97,9 +97,9 @@ This project uses **Ultracite**, a zero-config preset that enforces strict code 
 
 ## Quick Reference
 
-- **Format code**: `pnpm exec ultracite fix`
-- **Check for issues**: `pnpm exec ultracite check`
-- **Diagnose setup**: `pnpm exec ultracite doctor`
+- **Format code**: `vp exec ultracite fix`
+- **Check for issues**: `vp exec ultracite check`
+- **Diagnose setup**: `vp exec ultracite doctor`
 
 Oxlint + Oxfmt (the underlying engine) provides robust linting and formatting. Most issues are automatically fixable.
 
@@ -207,4 +207,4 @@ Oxlint + Oxfmt will catch most mechanical issues automatically. Focus your atten
 
 ---
 
-Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `pnpm exec ultracite fix` before committing to ensure compliance.
+Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `vp exec ultracite fix` before committing to ensure compliance.

@@ -4,7 +4,7 @@ Four read-only audits of the finished migration. Ordered by what is wrong today,
 cheap, then what is structural.
 
 Rules for every task: work in `/home/alapet/worktrees/react-spa2023-tinybase` on
-`tinybase-state-layer`. No source comments. Named exports. Gate with `pnpm exec ultracite check`,
+`tinybase-state-layer`. No source comments. Named exports. Gate with `vp exec ultracite check`,
 `vp check --no-fmt --no-lint`, `vp test run`, `vp build`. Do not commit.
 
 ## Wave 1 — defects (parallel, disjoint files)
