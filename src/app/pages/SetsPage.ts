@@ -5,11 +5,11 @@ import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
-import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
@@ -119,9 +119,7 @@ const SetCard = Html.component({
                 CardContent(h, { class: "space-y-2" }).children(
                   ProgressBar(h, { value: percentage }),
                   h.div
-                    .class(
-                      "text-muted-foreground flex justify-between text-xs"
-                    )
+                    .class("text-muted-foreground flex justify-between text-xs")
                     .children(
                       h.span.class("text-green-600").children(String(correct)),
                       h.span.class("text-red-600").children(String(wrong))
@@ -130,36 +128,34 @@ const SetCard = Html.component({
               )
           ),
         builtIn
-          ? h.div
-              .class("absolute top-1 right-1")
-              .children(
-                Button(h, {
-                  variant: "ghost",
-                  size: "icon-xs",
-                  onPress: SetCardMessage.ToggledMenu(),
-                })
-                  .attr("aria-label", actionsLabel)
-                  .attr("aria-haspopup", "menu")
-                  .attr("aria-expanded", menuOpen ? "true" : "false")
-                  .children(Icon(h, { icon: MoreVertical })),
-                menuOpen
-                  ? h.div
-                      .class(
-                        "bg-popover text-popover-foreground absolute top-7 right-0 z-20 min-w-44 rounded-lg border p-1 shadow-md"
-                      )
-                      .attr("role", "menu")
-                      .children(
-                        Button(h, {
-                          variant: "ghost",
-                          size: "sm",
-                          class: "w-full justify-start",
-                          onPress: SetCardMessage.RequestedRemove(),
-                        })
-                          .attr("role", "menuitem")
-                          .children(removeLabel)
-                      )
-                  : undefined
-              )
+          ? h.div.class("absolute top-1 right-1").children(
+              Button(h, {
+                variant: "ghost",
+                size: "icon-xs",
+                onPress: SetCardMessage.ToggledMenu(),
+              })
+                .attr("aria-label", actionsLabel)
+                .attr("aria-haspopup", "menu")
+                .attr("aria-expanded", menuOpen ? "true" : "false")
+                .children(Icon(h, { icon: MoreVertical })),
+              menuOpen
+                ? h.div
+                    .class(
+                      "bg-popover text-popover-foreground absolute top-7 right-0 z-20 min-w-44 rounded-lg border p-1 shadow-md"
+                    )
+                    .attr("role", "menu")
+                    .children(
+                      Button(h, {
+                        variant: "ghost",
+                        size: "sm",
+                        class: "w-full justify-start",
+                        onPress: SetCardMessage.RequestedRemove(),
+                      })
+                        .attr("role", "menuitem")
+                        .children(removeLabel)
+                    )
+                : undefined
+            )
           : undefined
       );
   },
@@ -404,4 +400,6 @@ const SetsPageBase = Html.component({
   },
 });
 
-export const SetsPage = Component.provide(SetsPageBase, [HideBuiltInCategory.layer]);
+export const SetsPage = Component.provide(SetsPageBase, [
+  HideBuiltInCategory.layer,
+]);

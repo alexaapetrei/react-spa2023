@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isUlid } from "./ulid.ts";
 import {
   addCategory,
   CATEGORY_LABEL_MAX_LENGTH,
@@ -8,6 +7,7 @@ import {
   renameCategory,
 } from "./category-write.ts";
 import { createUserStore } from "./store.ts";
+import { isUlid } from "./ulid.ts";
 
 describe(normalizeCategoryLabels, () => {
   it("trims, drops empty slots, and caps at 40 characters", () => {

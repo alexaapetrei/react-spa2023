@@ -4,16 +4,16 @@ import { Search } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
-import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { Label } from "@/app/ui/label.ts";
 import { labelOf } from "@/lib/db/categories";
-import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import type { StoredCategory } from "@/lib/db/categories";
+import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
@@ -137,11 +137,7 @@ const Groups = <Msg>(
                 "text-muted-foreground text-xs font-semibold tracking-wide uppercase"
               )
               .children(
-                labelOf(
-                  options.categories,
-                  group.categoria,
-                  options.language
-                )
+                labelOf(options.categories, group.categoria, options.language)
               ),
             h.ul
               .class("space-y-2")

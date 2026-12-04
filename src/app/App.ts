@@ -2,11 +2,10 @@ import { Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
-import { LANGUAGES } from "@/lib/db/types";
 import { labelOf } from "@/lib/db/categories";
+import { LANGUAGES } from "@/lib/db/types";
 
 import { AppShell } from "./components/AppShell.ts";
-import { Categories, categoriesOf } from "./queries/Categories.ts";
 import { QuizPage } from "./pages/categoria/QuizPage.ts";
 import { CustomQuestionsPage } from "./pages/custom-questions/CustomQuestionsPage.ts";
 import { HomePage } from "./pages/HomePage.ts";
@@ -14,6 +13,7 @@ import { NotFoundPage } from "./pages/NotFoundPage.ts";
 import { RetakePage } from "./pages/retake/RetakePage.ts";
 import { SearchPage } from "./pages/search/SearchPage.ts";
 import { SetsPage } from "./pages/SetsPage.ts";
+import { Categories, categoriesOf } from "./queries/Categories.ts";
 import { AppRoute, documentTitle, parseQuestionLocation } from "./routes.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
 import {

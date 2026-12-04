@@ -5,14 +5,11 @@ import { cn } from "cn";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
-import {
-  Categories,
-  categoriesOf,
-} from "@/app/queries/Categories.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";

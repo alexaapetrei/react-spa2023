@@ -51,8 +51,7 @@ const customCategories = (store: Store): readonly StoredCategory[] =>
       if (!hasLabel(labels)) {
         return [];
       }
-      const createdAt =
-        typeof row.createdAt === "number" ? row.createdAt : 0;
+      const createdAt = typeof row.createdAt === "number" ? row.createdAt : 0;
       return [{ createdAt, id, labels }];
     })
     .toSorted((left, right) =>

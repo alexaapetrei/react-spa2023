@@ -12,14 +12,14 @@ import { RecordQuizAnswer } from "@/app/components/RecordQuizAnswer.ts";
 import { RecordRetakeAnswer } from "@/app/components/RecordRetakeAnswer.ts";
 import { TestView, correctKeysOf } from "@/app/pages/categoria/TestView.ts";
 import {
-  CustomQuestions,
-  customQuestionsOf,
-} from "@/app/queries/CustomQuestions.ts";
-import {
   Categories,
   categoriesOf,
   hiddenCategoriesOf,
 } from "@/app/queries/Categories.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import {
@@ -402,9 +402,7 @@ const QuestionRunBase = Html.component({
           title: label,
           description: translate(
             language,
-            kind === "retake"
-              ? "custom.nothingToRetake"
-              : "custom.emptyTitle"
+            kind === "retake" ? "custom.nothingToRetake" : "custom.emptyTitle"
           ),
           linkLabel: translate(language, "custom.addQuestion"),
           href: AppRoute.CustomQuestions.href({

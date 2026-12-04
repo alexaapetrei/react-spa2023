@@ -105,8 +105,7 @@ export const documentTitle = (
       return `${translate(language, "nav.sets")} · UrsSur`;
     }
     case "Categoria": {
-      const label =
-        categoryLabelText ?? categoryLabel(route.params.categoria);
+      const label = categoryLabelText ?? categoryLabel(route.params.categoria);
       return `${questionTitle(
         language,
         route.params.categoria,
@@ -115,8 +114,7 @@ export const documentTitle = (
       )} · UrsSur`;
     }
     case "Retake": {
-      const label =
-        categoryLabelText ?? categoryLabel(route.params.categoria);
+      const label = categoryLabelText ?? categoryLabel(route.params.categoria);
       return `${label} · ${translate(language, "nav.retake")} · UrsSur`;
     }
     case "CustomQuestions": {

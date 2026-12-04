@@ -60,7 +60,10 @@ const unusedId = (store: Store, preferred?: string): string => {
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const candidate = ulid();
-    if (!isBuiltInCategory(candidate) && !store.hasRow("categories", candidate)) {
+    if (
+      !isBuiltInCategory(candidate) &&
+      !store.hasRow("categories", candidate)
+    ) {
       return candidate;
     }
   }

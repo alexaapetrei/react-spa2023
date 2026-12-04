@@ -43,9 +43,9 @@ describe(categoriesSnapshot, () => {
     });
 
     const categories = categoriesSnapshot(store);
-    expect(categories.slice(0, CATEGORY_IDS.length).map(({ id }) => id)).toStrictEqual(
-      [...CATEGORY_IDS]
-    );
+    expect(
+      categories.slice(0, CATEGORY_IDS.length).map(({ id }) => id)
+    ).toStrictEqual([...CATEGORY_IDS]);
     expect(categories.slice(-2).map(({ id }) => id)).toStrictEqual([
       "a-custom",
       "b-custom",
@@ -57,7 +57,9 @@ describe(categoriesSnapshot, () => {
   it("skips custom rows without a label", () => {
     const store = createUserStore();
     store.setRow("categories", "empty", { createdAt: 1 });
-    expect(categoriesSnapshot(store).some(({ id }) => id === "empty")).toBeFalsy();
+    expect(
+      categoriesSnapshot(store).some(({ id }) => id === "empty")
+    ).toBeFalsy();
   });
 
   it("excludes hidden built-ins unless asked", () => {
@@ -78,9 +80,9 @@ describe(categoriesSnapshot, () => {
     const store = createUserStore();
     store.setRow("categories", "01j8z6m8c9x4q2v7w3t5y6b1n0", customRow);
 
-    expect(
-      categoryById(store, "01J8Z6M8C9X4Q2V7W3T5Y6B1N0")?.labels.ro
-    ).toBe("Legislație nouă");
+    expect(categoryById(store, "01J8Z6M8C9X4Q2V7W3T5Y6B1N0")?.labels.ro).toBe(
+      "Legislație nouă"
+    );
     expect(categoryById(store, "missing")).toBeUndefined();
     expect(isBuiltInCategory("B")).toBeTruthy();
     expect(isBuiltInCategory("custom")).toBeFalsy();

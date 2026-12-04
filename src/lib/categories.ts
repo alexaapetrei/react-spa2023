@@ -1,5 +1,5 @@
-import categoryLabels from "@/data/category-labels.json";
 import catego from "@/data/catego.json";
+import categoryLabels from "@/data/category-labels.json";
 
 import type { Language } from "./db/types";
 

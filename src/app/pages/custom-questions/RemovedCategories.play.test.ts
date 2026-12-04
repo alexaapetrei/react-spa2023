@@ -54,8 +54,7 @@ const layer = (store: MergeableStore, questions: Catego) =>
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const removedSection = () => Locator.attr("data-slot", "removed-categories");
-const removedRow = (id: string) =>
-  Locator.attr("data-removed-category", id);
+const removedRow = (id: string) => Locator.attr("data-removed-category", id);
 const card = (id: string) => Locator.attr("data-category", id);
 
 describe(RemovedCategories, () => {
@@ -99,38 +98,39 @@ describe(RemovedCategories, () => {
     }).pipe(Effect.scoped, Effect.provide(layer(store, corpus)));
   });
 
-  it.effect("puts a restored card back with its old counts and progress", () => {
-    const store = createUserStore();
-    hideCategory("a", store);
-    recordAnswer("a-1", true, store);
+  it.effect(
+    "puts a restored card back with its old counts and progress",
+    () => {
+      const store = createUserStore();
+      hideCategory("a", store);
+      recordAnswer("a-1", true, store);
 
-    return Effect.gen(function* restoresCounts() {
-      yield* Effect.promise(() =>
-        addCustomQuestions([draft("a", "Custom one")], store)
-      );
+      return Effect.gen(function* restoresCounts() {
+        yield* Effect.promise(() =>
+          addCustomQuestions([draft("a", "Custom one")], store)
+        );
 
-      const removed = yield* HtmlPlay.make(RemovedCategories, {});
-      yield* removed.click(
-        Locator.inside(
-          removedRow("a"),
-          HtmlLocator.role("button", { name: "Readu" })
-        )
-      );
-      yield* removed.expect(removedSection()).toHaveCount(0);
+        const removed = yield* HtmlPlay.make(RemovedCategories, {});
+        yield* removed.click(
+          Locator.inside(
+            removedRow("a"),
+            HtmlLocator.role("button", { name: "Readu" })
+          )
+        );
+        yield* removed.expect(removedSection()).toHaveCount(0);
 
-      const sets = yield* HtmlPlay.make(SetsPage, {});
-      const restored = card("a");
+        const sets = yield* HtmlPlay.make(SetsPage, {});
+        const restored = card("a");
 
-      yield* sets.expect(restored).toExist();
-      yield* sets.expect(removedRow("a")).toHaveCount(0);
-      yield* sets
-        .expect(Locator.inside(restored, Locator.tag("a")))
-        .toHaveAttribute("href", "/categoria/a/1");
-      yield* sets
-        .expect(
-          Locator.inside(restored, Locator.className("text-green-600"))
-        )
-        .toHaveText("1");
-    }).pipe(Effect.scoped, Effect.provide(layer(store, corpus)));
-  });
+        yield* sets.expect(restored).toExist();
+        yield* sets.expect(removedRow("a")).toHaveCount(0);
+        yield* sets
+          .expect(Locator.inside(restored, Locator.tag("a")))
+          .toHaveAttribute("href", "/categoria/a/1");
+        yield* sets
+          .expect(Locator.inside(restored, Locator.className("text-green-600")))
+          .toHaveText("1");
+      }).pipe(Effect.scoped, Effect.provide(layer(store, corpus)));
+    }
+  );
 });

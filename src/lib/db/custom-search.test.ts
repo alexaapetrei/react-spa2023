@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { searchCustom } from "./custom-search.ts";
 import { addCustomQuestion } from "./custom-questions.ts";
+import { searchCustom } from "./custom-search.ts";
 import { createUserStore } from "./store.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 

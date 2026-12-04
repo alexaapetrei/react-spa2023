@@ -11,13 +11,13 @@ import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
+import { CATEGORY_IDS } from "@/lib/categories";
 import {
   addCustomQuestions,
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
 import { hideCategory } from "@/lib/db/hidden-categories";
 import { recordAnswer } from "@/lib/db/progress";
-import { CATEGORY_IDS } from "@/lib/categories";
 import { createUserStore } from "@/lib/db/store.ts";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import type { Category, Catego } from "@/lib/quiz-types";
@@ -206,7 +206,8 @@ describe(SetsPage, () => {
     );
   });
 
-  it.effect("renders a category with no questions as its empty state", () => {const questions: Catego = { a: [], b: [category("b-1")] };
+  it.effect("renders a category with no questions as its empty state", () => {
+    const questions: Catego = { a: [], b: [category("b-1")] };
 
     return Effect.gen(function* rendersEmptyCategory() {
       const play = yield* HtmlPlay.make(SetsPage, {});

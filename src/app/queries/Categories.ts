@@ -32,10 +32,13 @@ const CategoriesSnapshot = Schema.Struct({
 
 const EMPTY_CATEGORIES: readonly StoredCategory[] = Object.freeze([]);
 
-export class Categories extends Query.StreamService<Categories>()("Categories", {
-  success: CategoriesSnapshot,
-  idleTimeToLive: Duration.zero,
-}) {
+export class Categories extends Query.StreamService<Categories>()(
+  "Categories",
+  {
+    success: CategoriesSnapshot,
+    idleTimeToLive: Duration.zero,
+  }
+) {
   static readonly layer = this.toLayer(
     Effect.gen(function* buildCategoriesStream() {
       const store = yield* UserStore;

@@ -5,11 +5,8 @@ import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type * as Cause from "effect/Cause";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { AppRoute } from "@/app/routes.ts";
-import {
-  Categories,
-  categoriesOf,
-} from "@/app/queries/Categories.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import {
