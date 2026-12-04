@@ -214,7 +214,7 @@ export const CustomQuestionsPage = Html.component({
     };
 
     return h.div
-      .class("mx-auto flex max-w-6xl flex-col gap-8 pt-32 lg:pt-0")
+      .class("mx-auto flex max-w-6xl flex-col gap-8 pt-[72px] lg:pt-0")
       .attr("data-slot", "custom-questions-page")
       .children(
         h.header

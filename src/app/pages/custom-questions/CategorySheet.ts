@@ -13,7 +13,7 @@ import { ZipPanel } from "./ZipPanel.ts";
 
 const BAR_HEIGHT = 72;
 const HEADER_HEIGHT = 56;
-const DRAG_SLOP = 6;
+const DRAG_SLOP = 10;
 const FLING_VELOCITY = 0.5;
 
 const CategorySheetEvents = UiSchema.TaggedEnum({
@@ -171,7 +171,14 @@ const CategorySheetBase = Html.component({
           return $.model;
         }
         if (!drag.moved) {
-          return $.evolve({ drag: null });
+          return $.evolve({
+            drag: null,
+            suppressPointerId: pointerId,
+          }).emit(
+            $.props.open
+              ? CategorySheetEvents.RequestedClose()
+              : CategorySheetEvents.RequestedOpen()
+          );
         }
         const velocity = velocityOver(
           drag.samples.map((sample) => ({ t: sample.t, x: sample.y })),
@@ -323,11 +330,6 @@ const CategorySheetBase = Html.component({
               h.span
                 .class("flex w-full items-center gap-2 px-1 py-1.5")
                 .children(
-                  h.span
-                    .class(
-                      "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold"
-                    )
-                    .children("•"),
                   h.span
                     .class("flex min-w-0 flex-1 flex-col")
                     .children(
