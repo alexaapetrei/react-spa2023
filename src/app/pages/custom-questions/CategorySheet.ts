@@ -3,6 +3,7 @@ import { Html, HtmlSubscription } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, X } from "@lucide/icons";
 import { Effect, Queue, Schema, Stream } from "effect";
 
+import { velocityOver } from "@/app/components/swipe.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { LANGUAGES } from "@/lib/db/types";
@@ -44,8 +45,8 @@ const CategorySheetMessage = UiSchema.TaggedEnum({
     y: Schema.Number,
     t: Schema.Number,
   },
-  CancelledDrag: {},
-  ToggledPeek: {},
+  CancelledDrag: { pointerId: Schema.Number },
+  ToggledPeek: { pointerId: Schema.Number },
   RequestedClose: {},
   Selected: { id: Schema.String },
 });
@@ -69,7 +70,7 @@ const dragPointerEvents = (): Stream.Stream<typeof CategorySheetMessage.Type> =>
           CategorySheetMessage.MovedPointer({
             pointerId: event.pointerId,
             y: event.clientY,
-            t: event.timeStamp,
+            t: performance.now(),
           })
         );
       };
@@ -80,13 +81,16 @@ const dragPointerEvents = (): Stream.Stream<typeof CategorySheetMessage.Type> =>
           CategorySheetMessage.ReleasedPointer({
             pointerId: event.pointerId,
             y: event.clientY,
-            t: event.timeStamp,
+            t: performance.now(),
           })
         );
       };
       // eslint-disable-next-line unicorn/consistent-function-scoping
-      const cancel = (): void => {
-        Queue.offerUnsafe(queue, CategorySheetMessage.CancelledDrag());
+      const cancel = (event: PointerEvent): void => {
+        Queue.offerUnsafe(
+          queue,
+          CategorySheetMessage.CancelledDrag({ pointerId: event.pointerId })
+        );
       };
 
       window.addEventListener("pointermove", move);
@@ -114,7 +118,7 @@ const CategorySheetBase = Html.component({
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
     drag: Schema.NullOr(DragState),
-    suppressClick: Schema.Boolean,
+    suppressPointerId: Schema.NullOr(Schema.Number),
   }),
   message: CategorySheetMessage,
   events: CategorySheetEvents,
@@ -122,7 +126,7 @@ const CategorySheetBase = Html.component({
   init: () => ({
     language: currentLanguage(),
     drag: null,
-    suppressClick: false,
+    suppressPointerId: null,
   }),
   update: ($, message) =>
     CategorySheetMessage.match(message, {
@@ -134,7 +138,7 @@ const CategorySheetBase = Html.component({
         const maxHeight = openHeight();
         const startHeight = $.props.open ? maxHeight : BAR_HEIGHT;
         return $.evolve({
-          suppressClick: false,
+          suppressPointerId: null,
           drag: {
             pointerId,
             startY: y,
@@ -169,33 +173,37 @@ const CategorySheetBase = Html.component({
         if (!drag.moved) {
           return $.evolve({ drag: null });
         }
-        const samples = [...drag.samples, { t, y }];
-        const [first] = samples;
-        const last = samples.at(-1);
-        const elapsed =
-          first === undefined || last === undefined
-            ? 0
-            : Math.max(1, last.t - first.t);
-        const velocity =
-          first === undefined || last === undefined
-            ? 0
-            : (last.y - first.y) / elapsed;
+        const velocity = velocityOver(
+          drag.samples.map((sample) => ({ t: sample.t, x: sample.y })),
+          t
+        );
+        const finalHeight = clamp(
+          drag.startHeight + y - drag.startY,
+          BAR_HEIGHT,
+          drag.maxHeight
+        );
         const midpoint = (drag.maxHeight + BAR_HEIGHT) / 2;
         const shouldOpen =
           velocity > FLING_VELOCITY ||
-          (velocity >= -FLING_VELOCITY && drag.height > midpoint);
-        return $.evolve({ drag: null, suppressClick: true }).emit(
+          (velocity >= -FLING_VELOCITY && finalHeight > midpoint);
+        return $.evolve({
+          drag: null,
+          suppressPointerId: pointerId,
+        }).emit(
           shouldOpen
             ? CategorySheetEvents.RequestedOpen()
             : CategorySheetEvents.RequestedClose()
         );
       },
-      CancelledDrag: () => $.evolve({ drag: null }),
-      ToggledPeek: () => {
-        if ($.model.suppressClick) {
-          return $.evolve({ suppressClick: false });
+      CancelledDrag: ({ pointerId }) =>
+        $.model.drag?.pointerId === pointerId
+          ? $.evolve({ drag: null, suppressPointerId: null })
+          : $.model,
+      ToggledPeek: ({ pointerId }) => {
+        if ($.model.suppressPointerId === pointerId) {
+          return $.evolve({ suppressPointerId: null });
         }
-        return $.emit(
+        return $.evolve({ suppressPointerId: null }).emit(
           $.props.open
             ? CategorySheetEvents.RequestedClose()
             : CategorySheetEvents.RequestedOpen()
@@ -259,65 +267,71 @@ const CategorySheetBase = Html.component({
         .attr("data-open", expanded ? "" : undefined)
         .style({ height })
         .children(
-          expanded
-            ? h.div
-                .class(
-                  "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-4 pb-2"
-                )
-                .attr("aria-hidden", expanded ? undefined : "true")
-                .attr("inert", expanded ? undefined : "")
-                .children(
-                  h.div
-                    .class("flex items-center justify-between gap-3 pb-3")
-                    .children(
-                      h.h2
-                        .class("text-sm font-semibold")
-                        .children(t("categories.title")),
-                      h.button
-                        .class(
-                          "hover:bg-accent grid size-8 place-items-center rounded-md"
-                        )
-                        .attr("type", "button")
-                        .attr("aria-label", t("custom.closeCategories"))
-                        .on("click", CategorySheetMessage.RequestedClose())
-                        .children(Icon(h, { icon: X }))
-                    ),
-                  CategoryPanel(h, {
-                    key: "sheet-categories",
-                    props: {
-                      variant: "sheet" as const,
-                      selected: h.props.selected,
-                    },
-                    onEmit: {
-                      Selected: ({ id }) =>
-                        CategorySheetMessage.Selected({ id }),
-                    },
-                  }),
-                  h.div
-                    .class("border-border/60 mt-2 border-t pt-3")
-                    .children(ZipPanel(h, { key: "sheet-zip" }))
-                )
-            : undefined,
+          h.div
+            .class(
+              "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            )
+            .attr("aria-hidden", expanded ? undefined : "true")
+            .attr("inert", expanded ? undefined : "")
+            .children(
+              expanded
+                ? h.div.class("px-4 pt-4 pb-2").children(
+                    h.div
+                      .class("flex items-center justify-between gap-3 pb-3")
+                      .children(
+                        h.h2
+                          .class("text-sm font-semibold")
+                          .children(t("categories.title")),
+                        h.button
+                          .class(
+                            "hover:bg-accent grid size-8 place-items-center rounded-md"
+                          )
+                          .attr("type", "button")
+                          .attr("aria-label", t("custom.closeCategories"))
+                          .on("click", CategorySheetMessage.RequestedClose())
+                          .children(Icon(h, { icon: X }))
+                      ),
+                    CategoryPanel(h, {
+                      key: "sheet-categories",
+                      props: {
+                        variant: "sheet" as const,
+                        selected: h.props.selected,
+                      },
+                      onEmit: {
+                        Selected: ({ id }) =>
+                          CategorySheetMessage.Selected({ id }),
+                      },
+                    }),
+                    h.div
+                      .class("border-border/60 mt-2 border-t pt-3")
+                      .children(ZipPanel(h, { key: "sheet-zip" }))
+                  )
+                : undefined
+            ),
           h.button
             .class(
               "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-between rounded-b-2xl px-3 py-1.5 text-left select-none"
             )
             .attr("data-slot", "category-peek")
             .attr("type", "button")
-            .attr("aria-label", t("custom.openCategories"))
+            .attr(
+              "aria-label",
+              h.props.open
+                ? t("custom.closeCategories")
+                : t("custom.openCategories")
+            )
             .attr("aria-expanded", h.props.open ? "true" : "false")
             .attr("aria-controls", "category-sheet-panel")
-            .on(
-              "pointerdown",
-              ({ pointerId, y }) =>
-                CategorySheetMessage.PressedPeek({
-                  pointerId,
-                  y,
-                  t: performance.now(),
-                }),
-              { preventDefault: true }
+            .on("pointerdown", ({ pointerId, y }) =>
+              CategorySheetMessage.PressedPeek({
+                pointerId,
+                y,
+                t: performance.now(),
+              })
             )
-            .on("click", CategorySheetMessage.ToggledPeek())
+            .on("click", ({ pointerId }) =>
+              CategorySheetMessage.ToggledPeek({ pointerId })
+            )
             .children(
               h.span
                 .class("flex w-full items-center gap-2 px-1 py-1.5")
