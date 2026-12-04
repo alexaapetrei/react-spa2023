@@ -5,17 +5,13 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
-import {
-  I18n,
-  LANGUAGE_STORAGE_KEY,
-  createI18n,
-} from "@/app/services/i18n.ts";
 import { Categories } from "@/app/queries/Categories.ts";
+import { I18n, LANGUAGE_STORAGE_KEY, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { addCategory } from "@/lib/db/category-write";
+import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { hasMedia } from "@/lib/db/media";
 import { createUserStore } from "@/lib/db/store";
 
@@ -156,18 +152,30 @@ describe("Question form", () => {
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
-  it.effect("starts with the category passed by the page", () => {
-    const store = createUserStore();
-    addCategory({ ro: "Categoria mea" }, store, { id: "emptycat" });
+  it.effect(
+    "saves under the category passed by the page without a select",
+    () => {
+      const store = createUserStore();
+      addCategory({ ro: "Categoria mea" }, store, { id: "emptycat" });
 
-    return Effect.gen(function* startsWithInitialCategory() {
-      const play = yield* HtmlPlay.make(QuestionForm, {
-        initialCategory: "emptycat",
-      });
+      return Effect.gen(function* savesUnderPageCategory() {
+        const play = yield* HtmlPlay.make(QuestionForm, {
+          category: "emptycat",
+        });
 
-      yield* play.expect(categoryField()).toHaveValue("emptycat");
-    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
-  });
+        yield* play.expect(categoryField()).toBeAbsent();
+        yield* play.type(questionField(), "Capitala Franței?");
+        yield* play.type(answerField("A"), "Paris");
+        yield* play.type(answerField("B"), "Lyon");
+        yield* play.click(correctButton("A"));
+        yield* play.click(saveButton());
+
+        const [question] = questionsOf(store);
+
+        assert.strictEqual(question?.categoria, "emptycat");
+      }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+    }
+  );
 
   it.effect("pre-fills the fields from a stored question", () => {
     const store = createUserStore();

@@ -5,22 +5,15 @@ import { Effect, Schema, Stream } from "effect";
 
 import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
-import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Badge } from "@/app/ui/badge.ts";
 import { Button } from "@/app/ui/button.ts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Separator } from "@/app/ui/separator.ts";
 import { labelOf } from "@/lib/db/categories";
@@ -82,6 +75,7 @@ interface QuestionRowOptions<Msg> {
   readonly answersLabel: string;
   readonly editLabel: string;
   readonly deleteLabel: string;
+  readonly showCategory: boolean;
   readonly onEdit: Msg;
   readonly onDelete: Msg;
 }
@@ -96,9 +90,11 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
         h.div
           .class("flex min-w-0 flex-wrap items-center gap-2")
           .children(
-            Badge(h, { variant: "outline", class: "shrink-0" }).children(
-              options.categoryName
-            ),
+            options.showCategory
+              ? Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                  options.categoryName
+                )
+              : undefined,
             h.span
               .class("text-muted-foreground text-xs")
               .children(
@@ -140,6 +136,7 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
 
 const QuestionListBase = Html.component({
   name: "QuestionList",
+  props: Schema.Struct({ category: Schema.optional(Schema.String) }),
   model: QuestionListModel,
   message: QuestionListMessage,
   events: QuestionListEvents,
@@ -186,28 +183,45 @@ const QuestionListBase = Html.component({
   ],
   view: (h, model) => {
     const { language } = model;
-    const questions = customQuestionsOf(h.queries.customQuestions).toReversed();
+    const { category } = h.props;
+    const all = customQuestionsOf(h.queries.customQuestions).toReversed();
+    const questions =
+      category === undefined
+        ? all
+        : all.filter((question) => question.categoria === category);
     const categories = categoriesOf(h.queries.categories);
     const editLabel = translate(language, "custom.editQuestion");
     const deleteLabel = translate(language, "custom.delete");
     const answersLabel = translate(language, "custom.answers");
+    const title =
+      category === undefined
+        ? translate(language, "custom.savedTitle")
+        : labelOf(categories, category, language);
     const pending =
       model.pendingDelete === null
         ? undefined
         : questions.find((question) => question.id === model.pendingDelete);
 
     return h.div.class("contents").children(
-      Card(h, { class: "h-fit" }).children(
-        CardHeader(h).children(
-          CardTitle(h, { class: "flex items-center gap-2" }).children(
-            translate(language, "custom.savedTitle"),
-            Badge(h, { variant: "secondary" }).children(
-              String(questions.length)
-            )
-          ),
-          CardDescription(h).children(translate(language, "custom.savedHint"))
-        ),
-        CardContent(h, { class: "space-y-3" }).children(
+      h.section
+        .class("flex flex-col gap-4")
+        .attr("data-slot", "question-list")
+        .children(
+          h.div
+            .class("flex flex-col gap-1")
+            .children(
+              h.h2
+                .class("flex items-center gap-2 text-base font-semibold")
+                .children(
+                  title,
+                  Badge(h, { variant: "secondary" }).children(
+                    String(questions.length)
+                  )
+                ),
+              h.p
+                .class("text-muted-foreground text-sm")
+                .children(translate(language, "custom.savedHint"))
+            ),
           questions.length > 0
             ? questions.map((question, index) =>
                 h.div.children(
@@ -223,6 +237,7 @@ const QuestionListBase = Html.component({
                     answersLabel,
                     editLabel,
                     deleteLabel,
+                    showCategory: category === undefined,
                     onEdit: QuestionListMessage.PressedEdit({
                       id: question.id,
                     }),
@@ -232,11 +247,28 @@ const QuestionListBase = Html.component({
                   })
                 )
               )
-            : h.p
-                .class("text-muted-foreground text-sm")
-                .children(translate(language, "custom.empty"))
-        )
-      ),
+            : h.div
+                .class("flex flex-col gap-1")
+                .children(
+                  h.p
+                    .class("text-sm font-medium")
+                    .children(
+                      translate(
+                        language,
+                        category === undefined
+                          ? "custom.empty"
+                          : "custom.emptyTitle"
+                      )
+                    ),
+                  category === undefined
+                    ? undefined
+                    : h.p
+                        .class("text-muted-foreground text-sm")
+                        .children(
+                          translate(language, "custom.emptyCategoryHint")
+                        )
+                )
+        ),
       ConfirmDialog(h, {
         key: "confirm-delete",
         open: model.pendingDelete !== null,

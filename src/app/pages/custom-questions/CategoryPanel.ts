@@ -1,9 +1,20 @@
+/* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Trash2, Pencil } from "@lucide/icons";
+import { MoreVertical, Pencil, Plus, Trash2 } from "@lucide/icons";
+import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 
-import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
+import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
+import {
+  Categories,
+  categoriesOf,
+  hiddenCategoriesOf,
+} from "@/app/queries/Categories.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
 import {
   I18n,
   currentLanguage,
@@ -18,11 +29,14 @@ import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { labelClass } from "@/app/ui/label.ts";
 import { labelFor } from "@/lib/db/categories";
+import type { StoredCategory } from "@/lib/db/categories";
 import type { CategoryDeleteCounts } from "@/lib/db/category-delete";
 import { addCategory, renameCategory } from "@/lib/db/category-write";
+import { hideCategory, restoreCategory } from "@/lib/db/hidden-categories";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
+import { categoryQuestionCount, customQuestionCounts } from "./counts.ts";
 import {
   DeleteCategoryDialog,
   isEmptyCategory,
@@ -50,8 +64,14 @@ const CategoryCounts = Schema.Struct({
   attempts: Schema.Number,
 });
 
+const CategoryPanelEvents = UiSchema.TaggedEnum({
+  Selected: { id: Schema.String },
+});
+
 const CategoryPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  RequestedCreate: {},
+  SelectedCategory: { id: Schema.String },
   UpdatedLabel: {
     language: Schema.Literals(LANGUAGES),
     value: Schema.String,
@@ -61,6 +81,10 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
   Failed: {},
   RequestedEdit: { id: Schema.String, labels: CategoryPanelArgs },
   CancelledEdit: {},
+  RequestedRemove: { id: Schema.String },
+  CancelledRemove: {},
+  ConfirmedRemove: {},
+  RequestedRestore: { id: Schema.String },
   OpenedDelete: { id: Schema.String },
   LoadedCounts: {
     id: Schema.String,
@@ -94,7 +118,9 @@ const CategoryPanelModel = Schema.Struct({
     "deleted",
     "deleteError",
   ]),
+  creating: Schema.Boolean,
   editingId: Schema.NullOr(Schema.String),
+  pendingRemove: Schema.NullOr(Schema.String),
   pendingDelete: Schema.NullOr(Schema.String),
   counts: Schema.NullOr(CategoryCounts),
   slide: Schema.Number,
@@ -143,7 +169,10 @@ class CategoryCommand extends Command.Service<CategoryCommand>()(
       ): Effect.Effect<typeof CategoryPanelMessage.Type> => {
         if (args.action === "save" || args.action === "rename") {
           const { labels, id } = args;
-          if (labels === undefined || (args.action === "rename" && id === undefined)) {
+          if (
+            labels === undefined ||
+            (args.action === "rename" && id === undefined)
+          ) {
             return Effect.succeed(CategoryPanelMessage.Failed());
           }
           return Effect.try({
@@ -190,13 +219,63 @@ class CategoryCommand extends Command.Service<CategoryCommand>()(
   );
 }
 
+class HideBuiltInCategory extends Command.Service<HideBuiltInCategory>()(
+  "categories/HideBuiltInCategoryFromPanel",
+  { args: { id: Schema.String } }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildHiddenCategoryWriter() {
+      const store = yield* Effect.serviceOption(UserStore);
+      return ({ id }: { readonly id: string }) =>
+        store._tag === "Some"
+          ? Effect.sync(() => {
+              hideCategory(id, store.value);
+            })
+          : Effect.void;
+    })
+  );
+}
+
+class RestoreHiddenCategory extends Command.Service<RestoreHiddenCategory>()(
+  "categories/RestoreHiddenCategoryFromPanel",
+  { args: { id: Schema.String } }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildHiddenCategoryRestorer() {
+      const store = yield* Effect.serviceOption(UserStore);
+      return ({ id }: { readonly id: string }) =>
+        store._tag === "Some"
+          ? Effect.sync(() => {
+              restoreCategory(id, store.value);
+            })
+          : Effect.void;
+    })
+  );
+}
+
+const groupLabelClass =
+  "text-muted-foreground mt-2 text-[10px] font-semibold tracking-wider uppercase first:mt-0";
+const rowButtonClass =
+  "flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left";
+const rowKeyClass =
+  "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold";
+
 const CategoryPanelBase = Html.component({
   name: "CategoryPanel",
+  props: Schema.Struct({
+    selected: Schema.optional(Schema.String),
+    variant: Schema.optional(Schema.Literals(["rail", "sheet"])),
+  }),
   model: CategoryPanelModel,
   message: CategoryPanelMessage,
+  events: CategoryPanelEvents,
   queries: {
     categories: {
       query: Categories,
+      args: () => ({}),
+    },
+    customQuestions: {
+      query: CustomQuestions,
       args: () => ({}),
     },
   },
@@ -205,6 +284,8 @@ const CategoryPanelBase = Html.component({
     language: currentLanguage(),
     labels: emptyLabels(),
     status: "idle",
+    creating: false,
+    pendingRemove: null,
     pendingDelete: null,
     counts: null,
     slide: 0,
@@ -214,6 +295,15 @@ const CategoryPanelBase = Html.component({
   update: ($, message) =>
     CategoryPanelMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
+      RequestedCreate: () =>
+        $.evolve({
+          creating: true,
+          editingId: null,
+          labels: emptyLabels(),
+          status: "idle",
+        }),
+      SelectedCategory: ({ id }) =>
+        $.emit(CategoryPanelEvents.Selected({ id })),
       UpdatedLabel: ({ language, value }) =>
         $.evolve({
           labels: { ...$.model.labels, [language]: value },
@@ -226,7 +316,7 @@ const CategoryPanelBase = Html.component({
         if (!hasLabel || $.model.status === "saving") {
           return $.evolve({ status: "idle" });
         }
-        const editingId = $.model.editingId;
+        const { editingId } = $.model;
         return $.evolve({ status: "saving" }).run(
           CategoryCommand.make(
             editingId === null
@@ -239,11 +329,13 @@ const CategoryPanelBase = Html.component({
         $.evolve({
           labels: emptyLabels(),
           editingId: null,
+          creating: false,
           status: $.model.editingId === null ? "saved" : "edited",
         }),
       Failed: () => $.evolve({ status: "error" }),
       RequestedEdit: ({ id, labels }) =>
         $.evolve({
+          creating: true,
           editingId: id,
           labels: {
             ro: labels.ro,
@@ -255,10 +347,22 @@ const CategoryPanelBase = Html.component({
         }),
       CancelledEdit: () =>
         $.evolve({
+          creating: false,
           editingId: null,
           labels: emptyLabels(),
           status: "idle",
         }),
+      RequestedRemove: ({ id }) => $.evolve({ pendingRemove: id }),
+      CancelledRemove: () => $.evolve({ pendingRemove: null }),
+      ConfirmedRemove: () => {
+        const id = $.model.pendingRemove;
+        return id === null
+          ? $.model
+          : $.evolve({ pendingRemove: null }).run(
+              HideBuiltInCategory.make({ id })
+            );
+      },
+      RequestedRestore: ({ id }) => $.run(RestoreHiddenCategory.make({ id })),
       OpenedDelete: ({ id }) =>
         $.evolve({ status: "idle" }).run(
           CategoryCommand.make({ action: "counts", id })
@@ -316,9 +420,20 @@ const CategoryPanelBase = Html.component({
   view: (h, model) => {
     const t = (key: string, vars?: Record<string, string>): string =>
       translate(model.language, key, vars);
-    const customCategories = categoriesOf(h.queries.categories).filter(
-      (category) => !category.builtIn
+    const categories = categoriesOf(h.queries.categories);
+    const hidden = hiddenCategoriesOf(h.queries.categories);
+    const customCategories = categories.filter((category) => !category.builtIn);
+    const builtInCategories = categories.filter((category) => category.builtIn);
+    const customCounts = customQuestionCounts(
+      customQuestionsOf(h.queries.customQuestions)
     );
+    const countOf = (id: string): number =>
+      categoryQuestionCount(id, customCounts);
+    const { selected } = h.props;
+    const pendingRemove =
+      model.pendingRemove === null
+        ? undefined
+        : categories.find((category) => category.id === model.pendingRemove);
     const pending =
       model.pendingDelete === null
         ? undefined
@@ -359,109 +474,199 @@ const CategoryPanelBase = Html.component({
       return null;
     };
     const status = renderStatus();
+    const sheet = h.props.variant === "sheet";
 
-    return h.section
-      .class("border-border/60 flex flex-col gap-3 border-t pt-5")
-      .children(
-        h.div.children(
-          h.h2.class("text-base font-semibold").children(t("categories.title")),
-          h.p
-            .class("text-muted-foreground text-sm")
-            .children(t("categories.subtitle"))
-        ),
-        h.div.class("grid gap-3 sm:grid-cols-2").children(
-          ...LANGUAGES.map((language) =>
-            h.label.class("flex flex-col gap-1.5").children(
-              h.span.class(labelClass).children(
-                t("categories.name", {
-                  language: languageLabels[language],
-                })
-              ),
-              Input(h, {
-                value: model.labels[language],
-                class: "w-full",
-                onUpdate: ({ value }) =>
-                  CategoryPanelMessage.UpdatedLabel({ language, value }),
-              })
-            )
+    const row = (category: StoredCategory) => {
+      const { id } = category;
+      const active = selected === id;
+      return h.div
+        .class(
+          cn(
+            "flex min-h-10 items-center gap-1 rounded-lg",
+            active && "bg-muted"
           )
-        ),
-        h.div.class("flex flex-wrap items-center gap-3").children(
-          Button(h, {
-            props: {
-              disabled:
-                model.status === "saving" ||
-                !LANGUAGES.some(
-                  (language) => model.labels[language].trim().length > 0
-                ),
-            },
-            onPress: CategoryPanelMessage.Submitted(),
-          }).children(
-            model.editingId === null
-              ? t("categories.add")
-              : t("categories.saveChanges")
-          ),
-          model.editingId === null
-            ? undefined
-            : Button(h, {
-                variant: "outline",
-                onPress: CategoryPanelMessage.CancelledEdit(),
-              }).children(t("categories.cancelEdit")),
-          status
-        ),
-        customCategories.length === 0
-          ? undefined
-          : h.div
-              .class("border-border/60 flex flex-col gap-2 border-t pt-4")
-              .children(
-                h.h3
-                  .class("text-sm font-semibold")
-                  .children(t("categories.yourCategories")),
-                ...customCategories.map((category) =>
-                  h.div
-                    .class("flex items-center justify-between gap-3")
-                    .attr("data-slot", "custom-category-row")
-                    .children(
-                      h.span
-                        .class("min-w-0 truncate text-sm")
-                        .children(labelFor(category, model.language)),
-                      h.div.class("flex items-center gap-1").children(
-                        Button(h, {
-                          variant: "ghost",
-                          size: "sm",
-                          onPress: CategoryPanelMessage.RequestedEdit({
-                            id: category.id,
-                            labels: {
-                              ro: category.labels.ro ?? "",
-                              en: category.labels.en ?? "",
-                              de: category.labels.de ?? "",
-                              hu: category.labels.hu ?? "",
-                            },
-                          }),
-                        })
-                          .attr("aria-label", t("categories.edit"))
-                          .attr("title", t("categories.edit"))
-                          .children(
-                            Icon(h, { icon: Pencil }),
-                            t("categories.edit")
-                          ),
-                        Button(h, {
-                          variant: "ghost",
-                          size: "sm",
-                          onPress: CategoryPanelMessage.OpenedDelete({
-                            id: category.id,
-                          }),
-                        })
-                          .attr("aria-label", t("categories.delete"))
-                          .attr("title", t("categories.delete"))
-                          .children(
-                            Icon(h, { icon: Trash2 }),
-                            t("categories.delete")
-                          )
-                      )
-                    )
+        )
+        .attr("data-slot", "category-row")
+        .attr("data-selected", active ? "true" : undefined)
+        .children(
+          h.button
+            .class(rowButtonClass)
+            .attr("type", "button")
+            .attr("aria-current", active ? "true" : undefined)
+            .on("click", () => CategoryPanelMessage.SelectedCategory({ id }))
+            .children(
+              h.span
+                .class(rowKeyClass)
+                .children(category.builtIn ? id.toUpperCase() : "•"),
+              h.span
+                .class("min-w-0 flex-1 truncate text-sm")
+                .children(labelFor(category, model.language)),
+              h.span
+                .class("text-muted-foreground text-xs tabular-nums")
+                .children(String(countOf(id)))
+            ),
+          category.builtIn
+            ? Button(h, {
+                variant: "ghost",
+                size: "icon-sm",
+                onPress: CategoryPanelMessage.RequestedRemove({ id }),
+              })
+                .attr("aria-label", t("removed.removeAction"))
+                .attr("title", t("removed.removeAction"))
+                .children(Icon(h, { icon: MoreVertical }))
+            : h.div.class("flex items-center gap-1").children(
+                Button(h, {
+                  variant: "ghost",
+                  size: "icon-sm",
+                  onPress: CategoryPanelMessage.RequestedEdit({
+                    id,
+                    labels: {
+                      ro: category.labels.ro ?? "",
+                      en: category.labels.en ?? "",
+                      de: category.labels.de ?? "",
+                      hu: category.labels.hu ?? "",
+                    },
+                  }),
+                })
+                  .attr("aria-label", t("categories.edit"))
+                  .attr("title", t("categories.edit"))
+                  .children(Icon(h, { icon: Pencil })),
+                Button(h, {
+                  variant: "ghost",
+                  size: "icon-sm",
+                  onPress: CategoryPanelMessage.OpenedDelete({ id }),
+                })
+                  .attr("aria-label", t("categories.delete"))
+                  .attr("title", t("categories.delete"))
+                  .children(Icon(h, { icon: Trash2 }))
+              )
+        );
+    };
+
+    const editor = model.creating
+      ? h.div
+          .class("border-border/60 flex flex-col gap-3 border-b pb-4")
+          .attr("data-slot", "category-editor")
+          .children(
+            h.div.class("grid gap-2").children(
+              ...LANGUAGES.map((language) =>
+                h.label.class("flex flex-col gap-1").children(
+                  h.span.class(labelClass).children(
+                    t("categories.name", {
+                      language: languageLabels[language],
+                    })
+                  ),
+                  Input(h, {
+                    value: model.labels[language],
+                    class: "w-full",
+                    onUpdate: ({ value }) =>
+                      CategoryPanelMessage.UpdatedLabel({ language, value }),
+                  })
                 )
+              )
+            ),
+            h.div.class("flex flex-wrap items-center gap-2").children(
+              Button(h, {
+                size: "sm",
+                props: {
+                  disabled:
+                    model.status === "saving" ||
+                    !LANGUAGES.some(
+                      (language) => model.labels[language].trim().length > 0
+                    ),
+                },
+                onPress: CategoryPanelMessage.Submitted(),
+              }).children(
+                model.editingId === null
+                  ? t("categories.add")
+                  : t("categories.saveChanges")
               ),
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                onPress: CategoryPanelMessage.CancelledEdit(),
+              }).children(t("categories.cancelEdit"))
+            ),
+            status
+          )
+      : status;
+
+    return h.div
+      .class("flex flex-col gap-4")
+      .attr("data-slot", "category-manager")
+      .children(
+        h.div.class("flex items-center justify-between gap-2").children(
+          sheet
+            ? undefined
+            : h.h2
+                .class("text-base font-semibold")
+                .children(t("categories.title")),
+          Button(h, {
+            variant: "outline",
+            size: "sm",
+            onPress: CategoryPanelMessage.RequestedCreate(),
+          }).children(Icon(h, { icon: Plus }), t("categories.new"))
+        ),
+        sheet
+          ? undefined
+          : h.p
+              .class("text-muted-foreground text-sm")
+              .children(t("categories.subtitle")),
+        editor,
+        h.nav
+          .class("flex flex-col gap-0.5")
+          .attr("aria-label", t("categories.title"))
+          .children(
+            builtInCategories.length === 0
+              ? undefined
+              : h.p
+                  .class(groupLabelClass)
+                  .children(t("custom.builtInCategories")),
+            ...builtInCategories.map((category) => row(category)),
+            customCategories.length === 0
+              ? undefined
+              : h.p
+                  .class(groupLabelClass)
+                  .children(t("categories.yourCategories")),
+            ...customCategories.map((category) => row(category)),
+            hidden.length === 0
+              ? undefined
+              : h.section
+                  .class(
+                    "border-border/60 mt-2 flex flex-col gap-0.5 border-t pt-3"
+                  )
+                  .attr("data-slot", "removed-categories")
+                  .children(
+                    h.p.class(groupLabelClass).children(t("removed.title")),
+                    h.p
+                      .class("text-muted-foreground mb-1 text-xs")
+                      .children(t("removed.description")),
+                    ...hidden.map((category) =>
+                      h.div
+                        .class("flex min-h-10 items-center gap-2 py-1")
+                        .attr("data-removed-category", category.id)
+                        .children(
+                          h.span
+                            .class(cn(rowKeyClass, "opacity-50"))
+                            .children(
+                              category.builtIn ? category.id.toUpperCase() : "•"
+                            ),
+                          h.span
+                            .class(
+                              "text-muted-foreground min-w-0 flex-1 truncate text-sm line-through"
+                            )
+                            .children(labelFor(category, model.language)),
+                          Button(h, {
+                            variant: "ghost",
+                            size: "sm",
+                            onPress: CategoryPanelMessage.RequestedRestore({
+                              id: category.id,
+                            }),
+                          }).children(t("removed.restore"))
+                        )
+                    )
+                  )
+          ),
         DeleteCategoryDialog(h, {
           key: "delete-category",
           open: model.pendingDelete !== null && model.counts !== null,
@@ -480,6 +685,22 @@ const CategoryPanelBase = Html.component({
           onRelease: (value) => CategoryPanelMessage.ReleasedSlide({ value }),
           onConfirm: CategoryPanelMessage.ConfirmedDelete(),
           onClose: CategoryPanelMessage.ClosedDelete(),
+        }),
+        ConfirmDialog(h, {
+          key: "confirm-remove-category",
+          open: model.pendingRemove !== null && pendingRemove !== undefined,
+          title: t("removed.removeTitle"),
+          description:
+            pendingRemove === undefined
+              ? undefined
+              : t("removed.removeDescription", {
+                  category: labelFor(pendingRemove, model.language),
+                  questions: String(customCounts[pendingRemove.id] ?? 0),
+                }),
+          cancelLabel: t("common.cancel"),
+          confirmLabel: t("removed.removeAction"),
+          onConfirm: CategoryPanelMessage.ConfirmedRemove(),
+          onClose: CategoryPanelMessage.CancelledRemove(),
         })
       );
   },
@@ -487,4 +708,6 @@ const CategoryPanelBase = Html.component({
 
 export const CategoryPanel = Component.provide(CategoryPanelBase, [
   CategoryCommand.layer,
+  HideBuiltInCategory.layer,
+  RestoreHiddenCategory.layer,
 ]);

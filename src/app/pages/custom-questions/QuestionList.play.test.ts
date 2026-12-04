@@ -6,8 +6,8 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
-import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Categories } from "@/app/queries/Categories.ts";
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import {
@@ -88,6 +88,30 @@ describe(QuestionList, () => {
       assert.ok(
         text.indexOf("Newer question") < text.indexOf("Older question")
       );
+    }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
+  });
+
+  it.effect("shows only the questions filed under the given category", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* filtersByCategory() {
+      yield* Effect.promise(() =>
+        addCustomQuestions(
+          [
+            draft("a", "Question in A", { id: "a-question" }),
+            draft("b", "Question in B", { id: "b-question" }),
+          ],
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
+
+      yield* play.expect(Locator.text("Question in A")).toExist();
+      yield* play.expect(Locator.text("Question in B")).toBeAbsent();
+      yield* play.expect(rows()).toHaveCount(1);
+      yield* play.expect(Locator.text("1")).toExist();
+      yield* play.expect(Locator.text("Motociclete")).toExist();
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
   });
 

@@ -18,19 +18,13 @@ import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { labelClass } from "@/app/ui/label.ts";
 import { Select } from "@/app/ui/select.ts";
 import { textareaClass } from "@/app/ui/textarea.ts";
 import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
+import { labelFor } from "@/lib/db/categories";
 import {
   MAX_ANSWERS,
   MIN_ANSWERS,
@@ -39,7 +33,6 @@ import {
   validateDraft,
 } from "@/lib/db/custom-question-codec";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
-import { labelFor } from "@/lib/db/categories";
 import { getMedia } from "@/lib/db/media";
 import { LANGUAGES, isRecord } from "@/lib/db/types";
 import type {
@@ -70,7 +63,7 @@ const isDraft = (value: unknown): value is CustomQuestionDraft =>
 const QuestionFormProps = Schema.Struct({
   questionId: Schema.optional(Schema.String),
   draft: Schema.optional(Schema.declare(isDraft)),
-  initialCategory: Schema.optional(Schema.String),
+  category: Schema.optional(Schema.String),
 });
 
 type QuestionFormProps = typeof QuestionFormProps.Type;
@@ -480,7 +473,8 @@ const LanguageToggle = <Msg>(
                 element: h.button
                   .class(
                     buttonVariants({
-                      variant: code === options.language ? "secondary" : "ghost",
+                      variant:
+                        code === options.language ? "secondary" : "ghost",
                       size: "sm",
                     })
                   )
@@ -519,7 +513,10 @@ const clearError = (error: string | null, cleared: string): string | null =>
   error === cleared ? null : error;
 
 const CategoryControl = Html.ref("QuestionFormCategory", "select");
-const PrimaryLanguageControl = Html.ref("QuestionFormPrimaryLanguage", "select");
+const PrimaryLanguageControl = Html.ref(
+  "QuestionFormPrimaryLanguage",
+  "select"
+);
 const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
 const AnswerControl = Html.ref("QuestionFormAnswer", "input");
 
@@ -580,13 +577,13 @@ const QuestionFormBase = Html.component({
 }).make({
   init: ($) => {
     const language = currentLanguage();
-    const initialCategory = $.props.initialCategory?.trim().toLowerCase();
+    const selectedCategory = $.props.category?.trim().toLowerCase();
     return {
       ...resetFields(),
       categoria:
-        initialCategory === undefined || initialCategory.length === 0
+        selectedCategory === undefined || selectedCategory.length === 0
           ? FIRST_CATEGORY
-          : initialCategory,
+          : selectedCategory,
       primaryLang: language,
       language,
       uiLanguage: language,
@@ -627,6 +624,15 @@ const QuestionFormBase = Html.component({
           categoria,
           error: (error) => clearError(error, "custom.errors.category"),
         }),
+      ChangedCategory: ({ categoria }) =>
+        $.model.editingId === null
+          ? $.evolve({
+              categoria:
+                categoria === null || categoria.trim().length === 0
+                  ? FIRST_CATEGORY
+                  : categoria.trim().toLowerCase(),
+            })
+          : $.model,
       UpdatedQuestionText: ({ value }) => {
         const { language } = $.model;
         return $.evolve({
@@ -772,6 +778,8 @@ const QuestionFormBase = Html.component({
       SucceededSaveQuestion: ({ id }) =>
         $.evolve({
           ...resetFields(),
+          categoria:
+            $.props.category?.trim().toLowerCase() || $.model.categoria,
           primaryLang: $.model.uiLanguage,
           status: "saved",
         }).emit(QuestionFormEvents.Saved({ id })),
@@ -783,6 +791,8 @@ const QuestionFormBase = Html.component({
       PressedCancelEdit: () =>
         $.evolve({
           ...resetFields(),
+          categoria:
+            $.props.category?.trim().toLowerCase() || $.model.categoria,
           primaryLang: $.model.uiLanguage,
           status: "idle",
         }).emit(QuestionFormEvents.Cancelled()),
@@ -803,6 +813,9 @@ const QuestionFormBase = Html.component({
           QuestionFormMessage.ChangedUiLanguage({ language })
         )
       )
+    ),
+    Subscription.make("category", props.category ?? null, (categoria) =>
+      Stream.make(QuestionFormMessage.ChangedCategory({ categoria }))
     ),
   ],
   view: (h, model) => {
@@ -840,42 +853,54 @@ const QuestionFormBase = Html.component({
           : "custom.errors.image"
       );
 
-    return Card(h).children(
-      CardHeader(h).children(
-        CardTitle(h, { class: "text-base" }).children(
-          editing ? t("custom.editQuestion") : t("custom.newQuestion")
-        ),
-        CardDescription(h).children(t("custom.newQuestionHint"))
-      ),
-      CardContent(h).children(
+    const fixedCategory = h.props.category !== undefined;
+
+    return h.section
+      .class("flex flex-col gap-4")
+      .attr("data-slot", "question-form")
+      .children(
+        h.div
+          .class("flex flex-col gap-1")
+          .children(
+            h.h2
+              .class("text-base font-semibold")
+              .children(
+                editing ? t("custom.editQuestion") : t("custom.newQuestion")
+              ),
+            h.p
+              .class("text-muted-foreground text-sm")
+              .children(t("custom.newQuestionHint"))
+          ),
         Form(h, {
           onEmit: () => QuestionFormMessage.SubmittedForm(),
           view: (form) =>
             form.root(h.form.class("space-y-5")).children(
-              Field(h, {
-                key: "category",
-                props: {
-                  id: CATEGORY_CONTROL_ID,
-                  invalid: invalidField === "category",
-                },
-                view: (field) =>
-                  field.root(h.div.class("space-y-2")).children(
-                    field
-                      .label(h.label.class(labelClass))
-                      .children(t("custom.category")),
-                    Select(h, {
-                      key: "category",
-                      element: field.control(h.select.ref(CategoryControl)),
-                      value: model.categoria,
-                      items: categoryItems,
-                      onSelect: (categoria) =>
-                        QuestionFormMessage.PickedCategory({ categoria }),
-                    }),
-                    field
-                      .error(h.p.class("text-destructive text-sm"))
-                      ?.children(errorText("category"))
-                  ),
-              }),
+              fixedCategory
+                ? undefined
+                : Field(h, {
+                    key: "category",
+                    props: {
+                      id: CATEGORY_CONTROL_ID,
+                      invalid: invalidField === "category",
+                    },
+                    view: (field) =>
+                      field.root(h.div.class("space-y-2")).children(
+                        field
+                          .label(h.label.class(labelClass))
+                          .children(t("custom.category")),
+                        Select(h, {
+                          key: "category",
+                          element: field.control(h.select.ref(CategoryControl)),
+                          value: model.categoria,
+                          items: categoryItems,
+                          onSelect: (categoria) =>
+                            QuestionFormMessage.PickedCategory({ categoria }),
+                        }),
+                        field
+                          .error(h.p.class("text-destructive text-sm"))
+                          ?.children(errorText("category"))
+                      ),
+                  }),
               Field(h, {
                 key: "primaryLanguage",
                 props: { id: PRIMARY_LANGUAGE_CONTROL_ID },
@@ -886,7 +911,9 @@ const QuestionFormBase = Html.component({
                       .children(t("custom.primaryLanguage")),
                     Select(h, {
                       key: "primaryLanguage",
-                      element: field.control(h.select.ref(PrimaryLanguageControl)),
+                      element: field.control(
+                        h.select.ref(PrimaryLanguageControl)
+                      ),
                       value: model.primaryLang,
                       items: LANGUAGES.map((language) => ({
                         value: language,
@@ -1121,8 +1148,7 @@ const QuestionFormBase = Html.component({
               )
             ),
         })
-      )
-    );
+      );
   },
 });
 
