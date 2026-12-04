@@ -59,7 +59,7 @@ const CategorySheetBase = Html.component({
   props: Schema.Struct({
     open: Schema.Boolean,
     dragging: Schema.Boolean,
-    translate: Schema.Number,
+    height: Schema.Number,
     selected: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({
@@ -99,7 +99,7 @@ const CategorySheetBase = Html.component({
     ),
   ],
   view: (h, model) => {
-    const expanded = h.props.open || h.props.dragging;
+    const expanded = h.props.open;
     const label = translate(model.language, "custom.closeCategories");
 
     return h.div.class("contents").children(
@@ -109,96 +109,88 @@ const CategorySheetBase = Html.component({
             .attr("aria-hidden", "true")
             .on("click", CategorySheetMessage.RequestedClose())
         : undefined,
-      h.div
+      h.section
         .class(
-          "pointer-events-none fixed inset-x-0 top-0 bottom-4 z-40 overflow-hidden lg:hidden"
+          cn(
+            "category-sheet bg-popover text-popover-foreground fixed inset-x-0 top-0 z-40 mx-auto flex w-full max-w-lg flex-col overflow-hidden rounded-b-2xl lg:hidden",
+            expanded
+              ? "pointer-events-auto border shadow-[0_18px_40px_rgb(0_0_0/0.24)]"
+              : "pointer-events-none border-0 shadow-none"
+          )
         )
+        .attr("data-slot", "category-sheet")
+        .attr("id", "category-sheet-panel")
+        .attr("data-dragging", h.props.dragging ? "" : undefined)
+        .attr("data-open", expanded ? "" : undefined)
+        .attr("aria-hidden", expanded ? undefined : "true")
+        .attr("inert", expanded ? undefined : "")
+        .style({ height: `${Math.max(0, h.props.height)}px` })
         .children(
-          h.section
+          h.div
             .class(
-              cn(
-                "category-sheet bg-popover text-popover-foreground mx-auto flex h-full w-full max-w-lg flex-col overflow-hidden rounded-b-2xl lg:hidden",
-                expanded
-                  ? "pointer-events-auto border shadow-[0_18px_40px_rgb(0_0_0/0.24)]"
-                  : "pointer-events-none border-0 shadow-none"
-              )
+              "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             )
-            .attr("data-slot", "category-sheet")
-            .attr("id", "category-sheet-panel")
-            .attr("data-dragging", h.props.dragging ? "" : undefined)
-            .attr("data-open", expanded ? "" : undefined)
-            .attr("aria-hidden", expanded ? undefined : "true")
-            .attr("inert", expanded ? undefined : "")
-            .style({ transform: `translateY(${h.props.translate}px)` })
             .children(
-              h.div
-                .class(
-                  "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-                )
-                .children(
-                  expanded
-                    ? h.div.class("px-4 pt-4 pb-2").children(
-                        CategoryPanel(h, {
-                          key: "sheet-categories",
-                          props: {
-                            variant: "sheet" as const,
-                            selected: h.props.selected,
-                          },
-                          onEmit: {
-                            Selected: ({ id }) =>
-                              CategorySheetMessage.Selected({ id }),
-                            RequestedClose: () =>
-                              CategorySheetMessage.RequestedClose(),
-                          },
-                        }),
-                        h.div
-                          .class("border-border/60 mt-2 border-t pt-3")
-                          .children(ZipPanel(h, { key: "sheet-zip" }))
-                      )
-                    : undefined
-                ),
-              h.button
-                .class(
-                  "bg-popover text-muted-foreground hover:text-foreground flex h-11 w-full flex-none touch-none items-center justify-center border-t select-none"
-                )
-                .attr("type", "button")
-                .attr("data-slot", "category-handle")
-                .attr("aria-label", label)
-                .on(
-                  "pointerdown",
-                  ({ pointerId, y }) =>
-                    CategorySheetMessage.PressedHandle({
-                      pointerId,
-                      y,
-                      t: performance.now(),
+              expanded
+                ? h.div.class("px-4 pt-4 pb-2").children(
+                    CategoryPanel(h, {
+                      key: "sheet-categories",
+                      props: {
+                        variant: "sheet" as const,
+                        selected: h.props.selected,
+                      },
+                      onEmit: {
+                        Selected: ({ id }) =>
+                          CategorySheetMessage.Selected({ id }),
+                        RequestedClose: () =>
+                          CategorySheetMessage.RequestedClose(),
+                      },
                     }),
-                  { capturePointer: true }
-                )
-                .on("pointermove", ({ pointerId, y }) =>
-                  CategorySheetMessage.MovedHandle({
-                    pointerId,
-                    y,
-                    t: performance.now(),
-                  })
-                )
-                .on("pointerup", ({ pointerId, y }) =>
-                  CategorySheetMessage.ReleasedHandle({
-                    pointerId,
-                    y,
-                    t: performance.now(),
-                  })
-                )
-                .on("pointercancel", ({ pointerId }) =>
-                  CategorySheetMessage.CancelledHandle({ pointerId })
-                )
-                .on("click", ({ pointerId }) =>
-                  CategorySheetMessage.ToggledHandle({ pointerId })
-                )
-                .children(
-                  h.span.class(
-                    "bg-muted-foreground/70 block h-1 w-9 rounded-full"
+                    h.div
+                      .class("border-border/60 mt-2 border-t pt-3")
+                      .children(ZipPanel(h, { key: "sheet-zip" }))
                   )
-                )
+                : undefined
+            ),
+          h.button
+            .class(
+              "bg-popover text-muted-foreground hover:text-foreground flex h-11 w-full flex-none touch-none items-center justify-center border-t select-none"
+            )
+            .attr("type", "button")
+            .attr("data-slot", "category-handle")
+            .attr("aria-label", label)
+            .on(
+              "pointerdown",
+              ({ pointerId, y }) =>
+                CategorySheetMessage.PressedHandle({
+                  pointerId,
+                  y,
+                  t: performance.now(),
+                }),
+              { capturePointer: true }
+            )
+            .on("pointermove", ({ pointerId, y }) =>
+              CategorySheetMessage.MovedHandle({
+                pointerId,
+                y,
+                t: performance.now(),
+              })
+            )
+            .on("pointerup", ({ pointerId, y }) =>
+              CategorySheetMessage.ReleasedHandle({
+                pointerId,
+                y,
+                t: performance.now(),
+              })
+            )
+            .on("pointercancel", ({ pointerId }) =>
+              CategorySheetMessage.CancelledHandle({ pointerId })
+            )
+            .on("click", ({ pointerId }) =>
+              CategorySheetMessage.ToggledHandle({ pointerId })
+            )
+            .children(
+              h.span.class("bg-muted-foreground/70 block h-1 w-9 rounded-full")
             )
         )
     );

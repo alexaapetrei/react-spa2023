@@ -178,12 +178,6 @@ const CATEGORY_BOTTOM_GAP = 16;
 const CATEGORY_DRAG_SLOP = 10;
 const CATEGORY_FLING_VELOCITY = 0.5;
 
-const categoryPanelHeight = (): number =>
-  Math.max(
-    0,
-    Math.round((globalThis.innerHeight || 800) - CATEGORY_BOTTOM_GAP)
-  );
-
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
@@ -201,25 +195,48 @@ const categoryQuestionTotal = (
 const CategoryDrag = Schema.Struct({
   pointerId: Schema.Number,
   startY: Schema.Number,
-  startTranslate: Schema.Number,
-  translate: Schema.Number,
-  minTranslate: Schema.Number,
+  startHeight: Schema.Number,
+  height: Schema.Number,
+  maxHeight: Schema.Number,
   moved: Schema.Boolean,
   samples: Schema.Array(Schema.Struct({ t: Schema.Number, y: Schema.Number })),
 });
 
 type CategoryDrag = typeof CategoryDrag.Type;
 
+const CategoryReveal = Schema.Literals(["closed", "half", "full"]);
+
+type CategoryReveal = typeof CategoryReveal.Type;
+
+const categoryFullHeight = (): number =>
+  Math.max(
+    0,
+    Math.round((globalThis.innerHeight || 800) - CATEGORY_BOTTOM_GAP)
+  );
+
+const categoryHalfHeight = (): number =>
+  Math.max(0, Math.round((globalThis.innerHeight || 800) / 2));
+
+const categoryHeightOf = (
+  reveal: CategoryReveal,
+  drag: CategoryDrag | null
+): number => {
+  if (drag !== null) {
+    return drag.height;
+  }
+  if (reveal === "full") {
+    return categoryFullHeight();
+  }
+  return reveal === "half" ? categoryHalfHeight() : 0;
+};
+
 const categoryExpandedOf = (
   route: AppRoute,
-  open: boolean,
+  reveal: CategoryReveal,
   drag: CategoryDrag | null
-): boolean => route._tag === "CustomQuestions" && (open || drag !== null);
-
-const categoryTranslateOf = (
-  open: boolean,
-  drag: CategoryDrag | null
-): number => drag?.translate ?? (open ? 0 : -categoryPanelHeight());
+): boolean =>
+  route._tag === "CustomQuestions" &&
+  (reveal !== "closed" || (drag !== null && drag.height > 0));
 
 interface SwipeState {
   readonly side: "left" | "right";
@@ -253,6 +270,55 @@ const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
           window.removeEventListener("pointermove", onPointer);
           window.removeEventListener("pointerup", onPointer);
           window.removeEventListener("pointercancel", onPointer);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
+
+const categoryDragPointerEvents = (): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* listenForCategoryPointer() {
+      // eslint-disable-next-line unicorn/consistent-function-scoping
+      const move = (event: PointerEvent): void => {
+        Queue.offerUnsafe(
+          queue,
+          AppShellMessage.MovedCategoryTrigger({
+            pointerId: event.pointerId,
+            y: event.clientY,
+            t: performance.now(),
+          })
+        );
+      };
+      // eslint-disable-next-line unicorn/consistent-function-scoping
+      const release = (event: PointerEvent): void => {
+        Queue.offerUnsafe(
+          queue,
+          AppShellMessage.ReleasedCategoryTrigger({
+            pointerId: event.pointerId,
+            y: event.clientY,
+            t: performance.now(),
+          })
+        );
+      };
+      // eslint-disable-next-line unicorn/consistent-function-scoping
+      const cancel = (event: PointerEvent): void => {
+        Queue.offerUnsafe(
+          queue,
+          AppShellMessage.CancelledCategoryTrigger({
+            pointerId: event.pointerId,
+          })
+        );
+      };
+
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", cancel);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", release);
+          window.removeEventListener("pointercancel", cancel);
         })
       );
       yield* Effect.never;
@@ -615,7 +681,7 @@ const AppShellBase = Html.component({
         ),
       })
     ),
-    categorySheetOpen: Schema.Boolean,
+    categoryReveal: CategoryReveal,
     categoryDrag: Schema.NullOr(CategoryDrag),
     suppressCategoryPointerId: Schema.NullOr(Schema.Number),
   }),
@@ -637,7 +703,7 @@ const AppShellBase = Html.component({
     swipe: null,
     leftMobileOpen: false,
     rightMobileOpen: false,
-    categorySheetOpen: false,
+    categoryReveal: "closed" as const,
     categoryDrag: null,
     suppressCategoryPointerId: null,
   }),
@@ -652,7 +718,7 @@ const AppShellBase = Html.component({
     rightMobileOpen: false,
     swipe: null,
     drag: null,
-    categorySheetOpen: false,
+    categoryReveal: "closed",
     categoryDrag: null,
     suppressCategoryPointerId: null,
   }),
@@ -846,16 +912,16 @@ const AppShellBase = Html.component({
         if ($.model.categoryDrag !== null) {
           return $.model;
         }
-        const minTranslate = -categoryPanelHeight();
-        const startTranslate = $.model.categorySheetOpen ? 0 : minTranslate;
+        const maxHeight = categoryFullHeight();
+        const startHeight = categoryHeightOf($.model.categoryReveal, null);
         return $.evolve({
           suppressCategoryPointerId: () => null,
           categoryDrag: () => ({
             pointerId,
             startY: y,
-            startTranslate,
-            translate: startTranslate,
-            minTranslate,
+            startHeight,
+            height: startHeight,
+            maxHeight,
             moved: false,
             samples: [{ t, y }],
           }),
@@ -870,10 +936,10 @@ const AppShellBase = Html.component({
         return $.evolve({
           categoryDrag: () => ({
             ...categoryDrag,
-            translate: clamp(
-              categoryDrag.startTranslate + delta,
-              categoryDrag.minTranslate,
-              0
+            height: clamp(
+              categoryDrag.startHeight + delta,
+              0,
+              categoryDrag.maxHeight
             ),
             moved: categoryDrag.moved || Math.abs(delta) > CATEGORY_DRAG_SLOP,
             samples: [...categoryDrag.samples, { t, y }].slice(-8),
@@ -889,7 +955,8 @@ const AppShellBase = Html.component({
           return $.evolve({
             categoryDrag: () => null,
             suppressCategoryPointerId: pointerId,
-            categorySheetOpen: (open) => !open,
+            categoryReveal: (reveal) =>
+              reveal === "closed" ? "half" : "closed",
           });
         }
         const velocity = velocityOver(
@@ -899,19 +966,29 @@ const AppShellBase = Html.component({
           })),
           t
         );
-        const finalTranslate = clamp(
-          categoryDrag.startTranslate + y - categoryDrag.startY,
-          categoryDrag.minTranslate,
-          0
+        const finalHeight = clamp(
+          categoryDrag.startHeight + y - categoryDrag.startY,
+          0,
+          categoryDrag.maxHeight
         );
-        const midpoint = categoryDrag.minTranslate / 2;
-        const shouldOpen =
-          velocity > CATEGORY_FLING_VELOCITY ||
-          (velocity >= -CATEGORY_FLING_VELOCITY && finalTranslate > midpoint);
+        const halfThreshold = categoryDrag.maxHeight / 4;
+        const fullThreshold = (categoryDrag.maxHeight * 3) / 4;
+        let nextReveal: CategoryReveal = "closed";
+        if (finalHeight > fullThreshold) {
+          nextReveal = "full";
+        } else if (finalHeight > halfThreshold) {
+          nextReveal = "half";
+        }
+        if (velocity > CATEGORY_FLING_VELOCITY && nextReveal !== "full") {
+          nextReveal = nextReveal === "closed" ? "half" : "full";
+        }
+        if (velocity < -CATEGORY_FLING_VELOCITY && nextReveal !== "closed") {
+          nextReveal = nextReveal === "full" ? "half" : "closed";
+        }
         return $.evolve({
           categoryDrag: () => null,
           suppressCategoryPointerId: pointerId,
-          categorySheetOpen: shouldOpen,
+          categoryReveal: nextReveal,
         });
       },
       CancelledCategoryTrigger: ({ pointerId }) =>
@@ -928,17 +1005,17 @@ const AppShellBase = Html.component({
         return $.evolve({
           categoryDrag: () => null,
           suppressCategoryPointerId: () => null,
-          categorySheetOpen: (open) => !open,
+          categoryReveal: (reveal) => (reveal === "closed" ? "half" : "closed"),
         });
       },
       ClosedCategorySheet: () =>
         $.evolve({
-          categorySheetOpen: false,
+          categoryReveal: "closed",
           categoryDrag: () => null,
         }),
       SelectedCategory: ({ id }) =>
         $.evolve({
-          categorySheetOpen: false,
+          categoryReveal: "closed",
           categoryDrag: () => null,
           suppressCategoryPointerId: () => null,
         }).run(
@@ -953,6 +1030,9 @@ const AppShellBase = Html.component({
     ...(model.drag === null
       ? []
       : [Subscription.make("swipe", swipePointerEvents())]),
+    ...(model.categoryDrag === null
+      ? []
+      : [Subscription.make("categoryDrag", categoryDragPointerEvents())]),
     ...(model.swipe?.settling === true
       ? [Subscription.make("settle", settleEvents(model.swipe.settleMs))]
       : []),
@@ -985,7 +1065,7 @@ const AppShellBase = Html.component({
         if (defaultPrevented) {
           return;
         }
-        if (key === "Escape" && model.categorySheetOpen) {
+        if (key === "Escape" && model.categoryReveal !== "closed") {
           return AppShellMessage.ClosedCategorySheet();
         }
         if (key.toLowerCase() !== "b" || (!ctrl && !meta)) {
@@ -1015,11 +1095,11 @@ const AppShellBase = Html.component({
     );
     const categoryExpanded = categoryExpandedOf(
       route,
-      model.categorySheetOpen,
+      model.categoryReveal,
       model.categoryDrag
     );
-    const categoryTranslate = categoryTranslateOf(
-      model.categorySheetOpen,
+    const categoryHeight = categoryHeightOf(
+      model.categoryReveal,
       model.categoryDrag
     );
     const mobileOpenLeft = model.leftMobileOpen;
@@ -1108,7 +1188,7 @@ const AppShellBase = Html.component({
               hasProgress: question !== undefined,
               categoryTrigger: categoryRoute
                 ? {
-                    open: model.categorySheetOpen,
+                    open: categoryExpanded,
                     label:
                       selectedCategory === undefined
                         ? translate(language, "categories.title")
@@ -1128,9 +1208,9 @@ const AppShellBase = Html.component({
           ? CategorySheet(h, {
               key: "category-sheet",
               props: {
-                open: model.categorySheetOpen,
+                open: categoryExpanded,
                 dragging: model.categoryDrag !== null,
-                translate: categoryTranslate,
+                height: categoryHeight,
                 selected: selectedCategory?.id,
               },
               onEmit: {
