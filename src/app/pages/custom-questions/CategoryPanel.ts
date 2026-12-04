@@ -615,12 +615,12 @@ const CategoryPanelBase = Html.component({
                   }).children(Icon(h, { icon: Plus }), t("categories.new")),
                   Button(h, {
                     variant: "ghost",
-                    size: "icon-sm",
+                    size: "icon",
                     onPress: CategoryPanelMessage.RequestedClose(),
                   })
                     .attr("aria-label", t("custom.closeCategories"))
                     .attr("title", t("custom.closeCategories"))
-                    .children(Icon(h, { icon: X })),
+                    .children(Icon(h, { icon: X, class: "size-6" })),
                 ]
               : [
                   h.h2

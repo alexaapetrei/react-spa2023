@@ -342,7 +342,7 @@ const CategorySheetBase = Html.component({
                     ),
                   Icon(h, {
                     icon: h.props.open ? ChevronUp : ChevronDown,
-                    class: "size-4 shrink-0 opacity-50",
+                    class: "size-6 shrink-0 opacity-60",
                   })
                 ),
               h.span
