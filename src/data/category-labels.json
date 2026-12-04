@@ -24,27 +24,27 @@
     "hu": "Autóbuszok"
   },
   "e": {
-    "ro": "Tractoare",
-    "en": "Tractors",
-    "de": "Traktoren",
-    "hu": "Traktorok"
-  },
-  "r": {
     "ro": "Remorci",
     "en": "Trailers",
     "de": "Anhänger",
     "hu": "Utánfutók"
   },
+  "r": {
+    "ro": "Reexaminare",
+    "en": "Re-examination",
+    "de": "Wiederholungsprüfung",
+    "hu": "Újravizsga"
+  },
   "t": {
-    "ro": "Tramvaie",
-    "en": "Trams",
-    "de": "Straßenbahnen",
-    "hu": "Villamosok"
+    "ro": "Test",
+    "en": "Test",
+    "de": "Test",
+    "hu": "Teszt"
   },
   "dan": {
-    "ro": "Diverse",
-    "en": "Miscellaneous",
-    "de": "Sonstiges",
-    "hu": "Egyéb"
+    "ro": "Dan",
+    "en": "Dan",
+    "de": "Dan",
+    "hu": "Dan"
   }
 }
