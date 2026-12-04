@@ -190,10 +190,9 @@ const CategorySheetBase = Html.component({
                       .attr("data-slot", "category-sheet")
                   )
                   .children(
-                    h.div.class("bg-border mx-auto mt-2 h-1 w-9 rounded-full"),
                     h.div
                       .class(
-                        "flex items-center justify-between gap-3 px-4 pt-1 pb-2"
+                        "flex items-center justify-between gap-3 px-4 pt-3 pb-2"
                       )
                       .children(
                         drawer
