@@ -217,7 +217,7 @@ Winning structure: one My Questions page with a page-level selected category.
 - Per-row overflow: rename and delete for custom categories, remove for built-ins.
 - Create: four stacked label inputs; at least one required; no duplicate check.
 - Question form: primary-language select, language tabs with a missing-translation marker, answers, correct checkboxes, image picker (1 MB), Save on the page.
-- Import/export: visible in the desktop header, inside the overflow menu on mobile.
+- Import/export has its own tab on My Questions, next to the new-question and saved-question tabs.
 - Empty custom category: "No questions yet" plus Add question in the same page context.
 - Accessibility: sheet and drawer are focus-trapped and dismissible; the slide has a keyboard path (`End`); every input has a label; tap targets at least 44 px.
 

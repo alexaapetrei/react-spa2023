@@ -152,6 +152,7 @@
     },
     "export": "Export + images (.zip)",
     "exportHint": "The ZIP contains set.json and an images folder, ready to back up or move to another device.",
+    "importExport": "Import / Export",
     "processingImage": "Preparing image…",
     "removeImage": "Remove image",
     "addImage": "Add image",

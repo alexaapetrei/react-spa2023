@@ -152,6 +152,7 @@
     },
     "export": "Exportă + imagini (.zip)",
     "exportHint": "Arhiva ZIP conține set.json și un dosar cu imagini, pentru backup sau transfer pe alt dispozitiv.",
+    "importExport": "Import / Export",
     "processingImage": "Se pregătește imaginea…",
     "removeImage": "Șterge imaginea",
     "addImage": "Adaugă imagine",

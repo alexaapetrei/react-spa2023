@@ -166,14 +166,11 @@ const ZipPanelBase = Html.component({
   ],
   view: (h, model) => {
     const exportableCount = customQuestionsOf(h.queries.customQuestions).length;
-    return h.div.class("flex w-full flex-col gap-2 sm:w-auto").children(
-      h.div.class("flex w-full items-center gap-2").children(
+    return h.div.class("flex w-full flex-col gap-3").children(
+      h.div.class("grid w-full grid-cols-2 gap-2").children(
         h.label
           .class(
-            cn(
-              buttonVariants({ variant: "outline" }),
-              "min-w-0 flex-1 cursor-pointer sm:flex-none"
-            )
+            cn(buttonVariants({ variant: "outline" }), "min-w-0 cursor-pointer")
           )
           .children(
             Icon(h, { icon: FolderUp }),
@@ -190,7 +187,7 @@ const ZipPanelBase = Html.component({
           ),
         Button(h, {
           variant: "outline",
-          class: "min-w-0 flex-1 sm:flex-none",
+          class: "min-w-0",
           props: { disabled: exportableCount === 0 },
           onPress: ZipPanelMessage.ClickedExport(),
         }).children(

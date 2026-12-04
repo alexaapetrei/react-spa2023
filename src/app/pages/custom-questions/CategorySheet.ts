@@ -7,7 +7,6 @@ import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
-import { ZipPanel } from "./ZipPanel.ts";
 
 const CategorySheetEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
@@ -145,10 +144,7 @@ const CategorySheetBase = Html.component({
                         RequestedClose: () =>
                           CategorySheetMessage.RequestedClose(),
                       },
-                    }),
-                    h.div
-                      .class("border-border/60 mt-2 border-t pt-3")
-                      .children(ZipPanel(h, { key: "sheet-zip" }))
+                    })
                   )
                 : undefined
             ),

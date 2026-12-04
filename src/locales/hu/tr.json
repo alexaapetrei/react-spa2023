@@ -152,6 +152,7 @@
     },
     "export": "Export + képek (.zip)",
     "exportHint": "A ZIP tartalmazza a set.json fájlt és egy képmappát biztonsági mentéshez vagy másik eszközre költöztetéshez.",
+    "importExport": "Import / Export",
     "processingImage": "Kép előkészítése…",
     "removeImage": "Kép eltávolítása",
     "addImage": "Kép hozzáadása",

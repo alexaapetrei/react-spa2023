@@ -35,9 +35,13 @@ const formPanel = () => Locator.attr("id", "custom-questions-form");
 
 const savedPanel = () => Locator.attr("id", "custom-questions-saved");
 
+const transferPanel = () => Locator.attr("id", "custom-questions-transfer");
+
 const newTab = () => HtmlLocator.role("tab", { name: "Întrebare nouă" });
 
 const savedTab = () => HtmlLocator.role("tab", { name: "Întrebările tale" });
+
+const transferTab = () => HtmlLocator.role("tab", { name: "Import / Export" });
 
 const draft = (categoria: string, text: string) => ({
   categoria,
@@ -129,6 +133,28 @@ describe(CustomQuestionsPage, () => {
 
       yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
       yield* play.expect(savedPanel()).toHaveAttribute("hidden");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
+  });
+
+  it.effect("puts import and export in their own tab", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* transfersFromTab() {
+      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
+
+      yield* play.expect(transferPanel()).toHaveAttribute("hidden");
+
+      yield* play.click(transferTab());
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden");
+      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
+      yield* play.expect(transferPanel()).toHaveAttribute("hidden", false);
+      yield* play
+        .expect(HtmlLocator.role("button", { name: /Exportă/u }))
+        .toExist();
+      yield* play
+        .expect(Locator.attr("accept", ".zip,application/zip"))
+        .toExist();
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 });
