@@ -126,14 +126,6 @@ const hasDraftLanguage = (
   (content.text[language] ?? "").trim().length > 0 ||
   (allowImage && content.image !== undefined);
 
-const hasFieldsLanguage = (
-  content: ContentFields,
-  language: Language,
-  allowImage: boolean
-): boolean =>
-  (content.text[language] ?? "").trim().length > 0 ||
-  (allowImage && content.imageId !== null);
-
 const draftTranslationAbsent = (
   draft: CustomQuestionDraft,
   language: Language
@@ -439,8 +431,6 @@ const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
 interface LanguageToggleOptions<Msg> {
   readonly label: string;
   readonly language: Language;
-  readonly missing: readonly Language[];
-  readonly missingLabel: string;
   readonly onChange: (language: Language) => Msg;
 }
 
@@ -466,31 +456,19 @@ const LanguageToggle = <Msg>(
           h.div.class("flex flex-wrap gap-1").attr("aria-label", options.label)
         )
         .children(
-          ...LANGUAGES.map((code) => {
-            const missing = options.missing.includes(code);
-            return toggleGroup
+          ...LANGUAGES.map((code) =>
+            toggleGroup
               .item({
-                element: h.button
-                  .class(
-                    buttonVariants({
-                      variant:
-                        code === options.language ? "secondary" : "ghost",
-                      size: "sm",
-                    })
-                  )
-                  .attr("title", missing ? options.missingLabel : undefined),
+                element: h.button.class(
+                  buttonVariants({
+                    variant: code === options.language ? "secondary" : "ghost",
+                    size: "sm",
+                  })
+                ),
                 value: code,
               })
-              .children(
-                languageLabels[code],
-                missing
-                  ? h.span
-                      .class("text-destructive")
-                      .attr("aria-hidden", "true")
-                      .children(" *")
-                  : undefined
-              );
-          })
+              .children(languageLabels[code])
+          )
         ),
   });
 
@@ -835,17 +813,6 @@ const QuestionFormBase = Html.component({
     const invalidField = invalidFieldOf(model.error);
     const errorText = (field: InvalidField): string =>
       invalidField === field && model.error !== null ? t(model.error) : "";
-    const populatedAnswers = model.answers.filter(hasFields);
-    const translationComplete = (language: Language): boolean =>
-      hasFieldsLanguage(model.question, language, false) &&
-      populatedAnswers.every((answer) =>
-        hasFieldsLanguage(answer, language, false)
-      );
-    const missingTranslations = LANGUAGES.filter(
-      (language) =>
-        language !== model.primaryLang && !translationComplete(language)
-    );
-    const missingTranslationLabel = t("custom.missingTranslation");
     const imageErrorLabel = (slot: string): string =>
       t(
         model.imageErrorSlot === slot && model.imageErrorReason === "size"
@@ -938,8 +905,6 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: QUESTION_TABS_LABEL,
                       language: model.language,
-                      missing: missingTranslations,
-                      missingLabel: missingTranslationLabel,
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),
@@ -1002,8 +967,6 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: ANSWER_TABS_LABEL,
                       language: model.language,
-                      missing: missingTranslations,
-                      missingLabel: missingTranslationLabel,
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),

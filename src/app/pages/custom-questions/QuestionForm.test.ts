@@ -485,18 +485,6 @@ describe("Question form", () => {
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
-  it.effect("marks a language with a missing translation", () => {
-    const store = createUserStore();
-
-    return Effect.gen(function* marksMissingTranslation() {
-      const play = yield* HtmlPlay.make(QuestionForm, {});
-
-      yield* play
-        .expect(languageButton("Deutsch"))
-        .toHaveAttribute("title", "Traducere lipsă");
-    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
-  });
-
   it.effect("rejects an image larger than 1 MB", () => {
     const store = createUserStore();
 
