@@ -31,6 +31,7 @@ import {
   recordAnswer,
 } from "@/lib/db/progress";
 import {
+  questionEditsSnapshot,
   removeQuestionEdit,
   restoreQuestionEdit,
   saveQuestionEdit,
@@ -175,10 +176,18 @@ const createUserData = (store: Store): UserDataShape => ({
     }),
   exportSet: () =>
     Effect.promise(async () => {
-      const drafts = await Promise.all(
-        customQuestionsSnapshot(store).map(draftFromStored)
+      const storedQuestions = customQuestionsSnapshot(store);
+      const storedEdits = questionEditsSnapshot(store);
+      const categories = categoriesSnapshot(store);
+      const drafts = await Promise.all(storedQuestions.map(draftFromStored));
+      const edits = await Promise.all(
+        storedEdits.map(async (edit) => ({
+          id: edit.id,
+          updatedAt: edit.updatedAt,
+          draft: await draftFromStored(edit),
+        }))
       );
-      return await buildQuestionSetZip(drafts, categoriesSnapshot(store));
+      return await buildQuestionSetZip(drafts, categories, edits);
     }),
 });
 

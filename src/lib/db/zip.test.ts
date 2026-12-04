@@ -49,12 +49,18 @@ interface ContentFixture {
 interface QuestionFixture {
   categoryId?: string;
   categoria?: string;
+  category?: string;
   primaryLang?: string;
+  primaryLanguage?: string;
   v?: string;
+  correct?: string[];
   q?: ContentFixture;
+  question?: ContentFixture;
   ans?: Record<string, ContentFixture>;
+  answers?: Record<string, ContentFixture>;
   id?: string;
   createdAt?: number;
+  updatedAt?: number;
 }
 
 interface CategoryFixture {
@@ -67,6 +73,7 @@ interface QuestionSetFixture {
   version: number;
   categories?: CategoryFixture[];
   questions: QuestionFixture[];
+  edits?: QuestionFixture[];
 }
 
 const makeQuestion = (overrides: QuestionFixture = {}): QuestionFixture => ({
@@ -95,7 +102,7 @@ const encodeQuestions = (
   encode(
     {
       format: QUESTION_SET_FORMAT,
-      version: QUESTION_SET_VERSION,
+      version: 2,
       categories,
       questions,
     },
@@ -178,26 +185,31 @@ const zipBytes = async (
     id: string;
     labels: Record<string, string>;
     builtIn: boolean;
+  }[] = [],
+  edits: readonly {
+    id: string;
+    draft: CustomQuestionDraft;
+    updatedAt?: number;
   }[] = []
 ): Promise<Uint8Array> => {
-  const blob = await buildQuestionSetZip(drafts, categories);
+  const blob = await buildQuestionSetZip(drafts, categories, edits);
   return new Uint8Array(await blob.arrayBuffer());
 };
 
 describe(buildQuestionSetZip, () => {
-  it("emits a v2 document with category ids and primary languages", async () => {
+  it("emits a readable v3 document with categories and primary languages", async () => {
     const archive = await zipBytes([makeDraft()]);
 
     expect(readSet(archive)).toStrictEqual({
       format: "first-principles-question-set",
-      version: 2,
+      version: 3,
       categories: [],
       questions: [
         {
-          categoryId: "a",
-          primaryLang: "ro",
-          v: "a",
-          q: {
+          category: "a",
+          primaryLanguage: "ro",
+          correct: ["a"],
+          question: {
             text: {
               ro: "Întrebare",
               en: "Question",
@@ -206,7 +218,7 @@ describe(buildQuestionSetZip, () => {
             },
             image: "images/1-q.png",
           },
-          ans: {
+          answers: {
             a: {
               text: { ro: "Da", en: "Yes", de: "Ja", hu: "Igen" },
               image: "images/1-ans-a.png",
@@ -215,6 +227,7 @@ describe(buildQuestionSetZip, () => {
           },
         },
       ],
+      edits: [],
     });
   });
 
@@ -251,12 +264,53 @@ describe(buildQuestionSetZip, () => {
       { id: EMPTY_CATEGORY_ID, labels: { ro: "Goală" } },
     ]);
     expect(set.questions[0]).toMatchObject({
-      categoryId: CUSTOM_CATEGORY_ID,
-      primaryLang: "ro",
+      category: CUSTOM_CATEGORY_ID,
+      primaryLanguage: "ro",
     });
-    expect(set.questions[0]?.q).toStrictEqual({
+    expect(set.questions[0]?.question).toStrictEqual({
       text: { ro: "Care este viteza?" },
     });
+  });
+
+  it("exports built-in edits with ids and timestamps", async () => {
+    const editDraft: CustomQuestionDraft = {
+      categoria: "a",
+      primaryLang: "ro",
+      correct: ["a"],
+      q: { text: { ro: "Întrebare editată" } },
+      ans: {
+        a: { text: { ro: "Da" } },
+        b: { text: { ro: "Nu" } },
+      },
+    };
+    const set = readSet(
+      await zipBytes(
+        [],
+        [],
+        [{ id: "a-1", draft: editDraft, updatedAt: 1_760_000_000_000 }]
+      )
+    );
+
+    expect(set.edits).toStrictEqual([
+      {
+        id: "a-1",
+        updatedAt: 1_760_000_000_000,
+        category: "a",
+        primaryLanguage: "ro",
+        correct: ["a"],
+        question: { text: { ro: "Întrebare editată" } },
+        answers: {
+          a: { text: { ro: "Da" } },
+          b: { text: { ro: "Nu" } },
+        },
+      },
+    ]);
+  });
+
+  it("rejects an empty export", async () => {
+    await expect(buildQuestionSetZip([])).rejects.toThrow(
+      "no questions or edits"
+    );
   });
 
   it("uses deterministic image names for the same drafts", async () => {
@@ -315,7 +369,7 @@ describe(buildQuestionSetZip, () => {
 });
 
 describe(parseQuestionSetZip, () => {
-  it("round-trips a v2 custom category and primary languages", async () => {
+  it("round-trips a v3 custom category and primary languages", async () => {
     const draft = makeDraft();
     draft.categoria = CUSTOM_CATEGORY_ID;
     draft.primaryLang = "ro";
@@ -340,7 +394,7 @@ describe(parseQuestionSetZip, () => {
 
     const parsed = parseQuestionSetZip(await zipBytes([draft], categories));
 
-    expect(parsed.version).toBe(2);
+    expect(parsed.version).toBe(3);
     expect(parsed.categories).toStrictEqual([
       {
         id: CUSTOM_CATEGORY_ID,

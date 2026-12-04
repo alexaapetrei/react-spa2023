@@ -8,6 +8,7 @@ import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
+import { QuestionEdits, questionEditsOf } from "@/app/queries/QuestionEdits.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
@@ -116,6 +117,10 @@ const ZipPanelBase = Html.component({
       query: CustomQuestions,
       args: () => ({}),
     },
+    questionEdits: {
+      query: QuestionEdits,
+      args: () => ({}),
+    },
   },
 }).make({
   init: () => ({
@@ -128,7 +133,8 @@ const ZipPanelBase = Html.component({
     ZipPanelMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       ClickedExport: () =>
-        customQuestionsOf($.queries.customQuestions).length === 0
+        customQuestionsOf($.queries.customQuestions).length === 0 &&
+        questionEditsOf($.queries.questionEdits).length === 0
           ? $.model
           : $.run(TransferQuestionSet.make({ kind: "Export" })),
       ChoseQuestionSet: ({ files: [file] }) =>
@@ -165,7 +171,9 @@ const ZipPanelBase = Html.component({
     ),
   ],
   view: (h, model) => {
-    const exportableCount = customQuestionsOf(h.queries.customQuestions).length;
+    const exportableCount =
+      customQuestionsOf(h.queries.customQuestions).length +
+      questionEditsOf(h.queries.questionEdits).length;
     return h.div.class("flex w-full flex-col gap-3").children(
       h.div.class("flex w-full flex-col gap-2").children(
         h.label

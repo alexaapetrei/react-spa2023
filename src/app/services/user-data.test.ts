@@ -246,6 +246,36 @@ describe("UserData writes", () => {
     );
   });
 
+  it.effect("exports built-in question edits", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsEdits() {
+        yield* service.saveQuestionEdit(
+          draft({
+            id: "a-1",
+            categoria: "a",
+            primaryLang: "ro",
+            q: { text: { ro: "Întrebare editată" } },
+            ans: {
+              a: { text: { ro: "Da" } },
+              b: { text: { ro: "Nu" } },
+            },
+          })
+        );
+
+        const blob = yield* service.exportSet();
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const { edits } = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.strictEqual(edits.length, 1);
+        assert.strictEqual(edits[0]?.id, "a-1");
+        assert.strictEqual(edits[0]?.draft.categoria, "a");
+        assert.isTrue((edits[0]?.updatedAt ?? 0) > 0);
+      })
+    );
+  });
+
   it.effect(
     "round-trips custom categories and primary languages through export and import",
     () => {
@@ -276,7 +306,7 @@ describe("UserData writes", () => {
           })
         );
 
-        assert.strictEqual(parsed.version, 2);
+        assert.strictEqual(parsed.version, 3);
         assert.deepStrictEqual(parsed.categories, [
           {
             id: category.id,

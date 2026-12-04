@@ -16,6 +16,7 @@ import {
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
 import { hideCategory } from "@/lib/db/hidden-categories";
+import { saveQuestionEdit } from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
@@ -131,6 +132,24 @@ describe(ZipPanel, () => {
       yield* play.expect(exportButton).toHaveAttribute("disabled");
 
       yield* Effect.promise(() => addCustomQuestion(textDraft(), store));
+      yield* TestHost.settle;
+
+      yield* play.expect(exportButton).toHaveAttribute("disabled", false);
+    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("enables export when only a built-in edit exists", () => {
+    const store = createUserStore();
+    return Effect.gen(function* gatesEditedExport() {
+      const label = labels();
+      const play = yield* HtmlPlay.make(ZipPanel, {});
+      const exportButton = HtmlLocator.role("button", { name: label.export });
+
+      yield* play.expect(exportButton).toHaveAttribute("disabled");
+
+      yield* Effect.promise(() =>
+        saveQuestionEdit({ ...textDraft(), id: "a-1" }, store)
+      );
       yield* TestHost.settle;
 
       yield* play.expect(exportButton).toHaveAttribute("disabled", false);

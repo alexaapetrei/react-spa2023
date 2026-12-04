@@ -1,5 +1,5 @@
 import { Result, Schema, SchemaIssue } from "effect";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zip } from "fflate";
 
 import type { CategoryLabels } from "../categories.ts";
 import { isBuiltInCategory } from "./categories.ts";
@@ -27,7 +27,7 @@ import type {
 } from "./types.ts";
 
 export const QUESTION_SET_FORMAT = "first-principles-question-set";
-export const QUESTION_SET_VERSION = 2;
+export const QUESTION_SET_VERSION = 3;
 export const QUESTION_SET_VERSIONS = [1, 2, 3] as const;
 export const QUESTION_SET_SUPPORTED_VERSIONS = QUESTION_SET_VERSIONS;
 export const QUESTION_SET_MAX_BYTES = 100 * 1024 * 1024;
@@ -77,11 +77,16 @@ interface ExportedContent {
 }
 
 interface ExportedQuestion {
-  categoryId: string;
-  primaryLang: Language;
-  v: string;
-  q: ExportedContent;
-  ans: Record<string, ExportedContent>;
+  category: string;
+  primaryLanguage: Language;
+  correct: readonly string[];
+  question: ExportedContent;
+  answers: Record<string, ExportedContent>;
+}
+
+interface ExportedEdit extends ExportedQuestion {
+  id: string;
+  updatedAt?: number;
 }
 
 export interface QuestionSetCategory {
@@ -111,6 +116,12 @@ interface ExportableCategory {
   readonly id: string;
   readonly labels: CategoryLabels;
   readonly builtIn: boolean;
+}
+
+export interface ExportableEdit {
+  readonly id: string;
+  readonly draft: CustomQuestionDraft;
+  readonly updatedAt?: number | undefined;
 }
 
 const extensionFor = (blob: Blob): string => {
@@ -219,34 +230,65 @@ const correctKeys = (value: string): string[] =>
 
 const planQuestion = (
   draft: CustomQuestionDraft,
-  index: number,
+  slot: string,
   images: PlannedImage[]
 ): ExportedQuestion => {
-  const number = index + 1;
-  const q = planContent(draft.q, `${number}-q`, images);
+  const q = planContent(draft.q, `${slot}-q`, images);
   const ans = Object.fromEntries(
     Object.entries(draft.ans).map(([key, content]) => [
       key,
-      planContent(content, `${number}-ans-${key}`, images),
+      planContent(content, `${slot}-ans-${key}`, images),
     ])
   );
   return {
-    categoryId: draft.categoria,
-    primaryLang: primaryLanguageOfDraft(draft),
-    v: draft.correct.join(""),
-    q,
-    ans,
+    category: draft.categoria,
+    primaryLanguage: primaryLanguageOfDraft(draft),
+    correct: draft.correct,
+    question: q,
+    answers: ans,
   };
 };
 
+const planEdit = (
+  edit: ExportableEdit,
+  index: number,
+  images: PlannedImage[]
+): ExportedEdit => {
+  const exported = {
+    id: edit.id,
+    ...planQuestion(edit.draft, `edit-${index + 1}`, images),
+  };
+  return edit.updatedAt === undefined
+    ? exported
+    : { ...exported, updatedAt: edit.updatedAt };
+};
+
+const zipArchive = (files: Parameters<typeof zip>[0]): Promise<Uint8Array> =>
+  // oxlint-disable-next-line promise/avoid-new
+  new Promise((resolve, reject) => {
+    // oxlint-disable-next-line promise/prefer-await-to-callbacks
+    zip(files, (error, data) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve(data);
+      }
+    });
+  });
+
 export const buildQuestionSetZip = async (
   drafts: readonly CustomQuestionDraft[],
-  categories: readonly ExportableCategory[] = []
+  categories: readonly ExportableCategory[] = [],
+  editList: readonly ExportableEdit[] = []
 ): Promise<Blob> => {
+  if (drafts.length === 0 && editList.length === 0) {
+    throw new Error("Question set has no questions or edits");
+  }
   const planned: PlannedImage[] = [];
   const questions = drafts.map((draft, index) =>
-    planQuestion(draft, index, planned)
+    planQuestion(draft, String(index + 1), planned)
   );
+  const edits = editList.map((edit, index) => planEdit(edit, index, planned));
   const exportedCategories = categories.flatMap((category) =>
     category.builtIn
       ? []
@@ -255,10 +297,10 @@ export const buildQuestionSetZip = async (
   const buffers = await Promise.all(
     planned.map(({ blob }) => blob.arrayBuffer())
   );
-  const images = Object.fromEntries(
+  const imageEntries = Object.fromEntries(
     planned.map(({ filename }, index) => [
       filename,
-      new Uint8Array(buffers[index]),
+      [new Uint8Array(buffers[index]), { level: 0 }] as const,
     ])
   );
   const document = {
@@ -266,12 +308,16 @@ export const buildQuestionSetZip = async (
     version: QUESTION_SET_VERSION,
     categories: exportedCategories,
     questions,
+    edits,
   };
-  const archive = zipSync({
-    [SET_FILE]: strToU8(JSON.stringify(document, null, 2)),
-    ...images,
+  const archive = await zipArchive({
+    [SET_FILE]: [
+      strToU8(JSON.stringify(document, null, 2)),
+      { level: 6 },
+    ] as const,
+    ...imageEntries,
   });
-  return new Blob([archive], { type: "application/zip" });
+  return new Blob([new Uint8Array(archive)], { type: "application/zip" });
 };
 
 const parseCategory = (value: unknown): QuestionSetCategory => {
