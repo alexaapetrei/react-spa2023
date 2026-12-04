@@ -16,6 +16,7 @@ import { addCategory } from "@/lib/db/category-write";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot } from "@/lib/db/progress";
+import { questionEditsSnapshot } from "@/lib/db/question-edits";
 import { createUserStore, userStore } from "@/lib/db/store";
 import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { parseQuestionSetZip } from "@/lib/db/zip";
@@ -276,6 +277,36 @@ describe("UserData writes", () => {
     );
   });
 
+  it.effect("round-trips built-in edits through export and import", () => {
+    const source = createUserStore();
+    const target = createUserStore();
+
+    return Effect.gen(function* transfersEdits() {
+      const parsed = yield* withUserData(source, (service) =>
+        Effect.gen(function* writesAndExports() {
+          yield* service.saveQuestionEdit(
+            draft({
+              id: "b-1",
+              categoria: "b",
+              q: { text: { ro: "Editat" } },
+            })
+          );
+          const blob = yield* service.exportSet();
+          const archive = yield* Effect.promise(() => blob.arrayBuffer());
+          return parseQuestionSetZip(new Uint8Array(archive));
+        })
+      );
+
+      yield* withUserData(target, (service) =>
+        service.importSet({ set: parsed, language: "ro" })
+      );
+
+      const [edit] = questionEditsSnapshot(target);
+      assert.strictEqual(edit?.id, "b-1");
+      assert.strictEqual(edit?.content.ro?.q.text, "Editat");
+    });
+  });
+
   it.effect(
     "round-trips custom categories and primary languages through export and import",
     () => {
@@ -317,7 +348,12 @@ describe("UserData writes", () => {
         const result = yield* withUserData(target, (targetService) =>
           targetService.importSet({ set: parsed, language: "ro" })
         );
-        assert.deepStrictEqual(result, { imported: 1, restored: 0 });
+        assert.deepStrictEqual(result, {
+          imported: 1,
+          restored: 0,
+          edits: 0,
+          categories: 1,
+        });
         assert.deepStrictEqual(
           categoriesSnapshot(target).find((entry) => entry.id === category.id)
             ?.labels,

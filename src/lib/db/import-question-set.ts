@@ -1,6 +1,7 @@
 import type { Store } from "tinybase";
 
 import type { CategoryLabels } from "../categories.ts";
+import { builtInQuestionCategory } from "./builtin-questions.ts";
 import { hiddenCategoryIds, isBuiltInCategory } from "./categories.ts";
 import { addCategory } from "./category-write.ts";
 import {
@@ -15,6 +16,11 @@ import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { restoreCategory } from "./hidden-categories.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
+import {
+  questionEditsSnapshot,
+  replaceQuestionEdit,
+} from "./question-edits.ts";
+import type { StoredQuestionEdit } from "./question-edits.ts";
 import { LANGUAGES } from "./types.ts";
 import type { CustomQuestionDraft, Language, MediaId } from "./types.ts";
 import { ulid } from "./ulid.ts";
@@ -30,6 +36,8 @@ export interface ImportQuestionSetOptions {
 export interface ImportedQuestionSetSummary {
   readonly imported: number;
   readonly restored: number;
+  readonly edits: number;
+  readonly categories: number;
 }
 
 interface NewCategory {
@@ -139,6 +147,9 @@ export const importQuestionSet = async (
   store: Store,
   options: ImportQuestionSetOptions
 ): Promise<ImportedQuestionSetSummary> => {
+  if (set.drafts.length === 0 && set.edits.length === 0) {
+    throw new Error("Question set has no questions or edits.");
+  }
   const plan =
     set.version === 1
       ? v1CategoryPlan(set, options.language, store)
@@ -163,15 +174,46 @@ export const importQuestionSet = async (
     return normalized;
   });
 
+  const editDrafts = set.edits.map((edit) => {
+    const categoria = edit.draft.categoria.trim().toLowerCase();
+    if (!isBuiltInCategory(categoria)) {
+      throw new Error(
+        `The edit "${edit.id}" must belong to a built-in category.`
+      );
+    }
+    const expected = builtInQuestionCategory(edit.id);
+    if (expected === undefined) {
+      throw new Error(`The built-in question "${edit.id}" does not exist.`);
+    }
+    if (expected !== categoria) {
+      throw new Error(
+        `The edit "${edit.id}" does not belong to the category "${categoria}".`
+      );
+    }
+    const normalized: CustomQuestionDraft = {
+      ...edit.draft,
+      id: edit.id,
+      categoria,
+      primaryLang: edit.draft.primaryLang ?? primaryLanguageOfDraft(edit.draft),
+    };
+    validateDraft(normalized);
+    return { ...edit, draft: normalized };
+  });
+
   const hidden = hiddenCategoryIds(store);
   const referencedBuiltIns = new Set(
-    drafts.map((draft) => draft.categoria).filter(isBuiltInCategory)
+    [...drafts, ...editDrafts.map((edit) => edit.draft)].flatMap((draft) =>
+      isBuiltInCategory(draft.categoria) ? [draft.categoria] : []
+    )
   );
   const restored = [...referencedBuiltIns].filter((id) =>
     hidden.has(id)
   ).length;
 
-  const mediaIds = await resolveMedia(drafts, store);
+  const mediaIds = await resolveMedia(
+    [...drafts, ...editDrafts.map((edit) => edit.draft)],
+    store
+  );
   const now = options.now ?? Date.now();
   const questions: StoredCustomQuestion[] = drafts.map((draft, index) =>
     storedFromDraft({
@@ -182,6 +224,19 @@ export const importQuestionSet = async (
       mediaIds,
     })
   );
+  const existingEdits = new Map(
+    questionEditsSnapshot(store).map((edit) => [edit.id, edit] as const)
+  );
+  const edits: StoredQuestionEdit[] = editDrafts.map((edit) => {
+    const existing = existingEdits.get(edit.id);
+    return storedFromDraft({
+      id: edit.id,
+      draft: edit.draft,
+      createdAt: existing?.createdAt ?? edit.updatedAt ?? now,
+      updatedAt: edit.updatedAt ?? now,
+      mediaIds,
+    });
+  });
 
   store.transaction(() => {
     for (const category of plan.newCategories) {
@@ -201,10 +256,18 @@ export const importQuestionSet = async (
         );
       }
     }
+    for (const edit of edits) {
+      replaceQuestionEdit(store, edit);
+    }
     for (const id of referencedBuiltIns) {
       restoreCategory(id, store);
     }
   });
 
-  return { imported: questions.length, restored };
+  return {
+    imported: questions.length,
+    restored,
+    edits: edits.length,
+    categories: plan.newCategories.length,
+  };
 };
