@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { loadBuiltinQuestionMap } from "./builtin-corpus.ts";
 import { categoriesSnapshot, hiddenCategoryIds } from "./categories.ts";
 import { addCategory } from "./category-write.ts";
 import { customQuestionsSnapshot } from "./custom-questions.ts";
@@ -10,6 +11,7 @@ import { createUserStore } from "./store.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 import { ulid } from "./ulid.ts";
 import type {
+  ParsedBuiltin,
   ParsedQuestionEdit,
   ParsedQuestionSet,
   QuestionSetCategory,
@@ -43,8 +45,15 @@ const setOf = (
   version: 1 | 2 | 3,
   drafts: CustomQuestionDraft[],
   categories: QuestionSetCategory[] = [],
-  edits: ParsedQuestionEdit[] = []
-): ParsedQuestionSet => ({ version, categories, drafts, edits });
+  edits: ParsedQuestionEdit[] = [],
+  builtins: ParsedBuiltin[] = []
+): ParsedQuestionSet => ({
+  version,
+  categories,
+  drafts,
+  edits,
+  builtins,
+});
 
 const edit = (
   overrides: Partial<ParsedQuestionEdit> = {}
@@ -390,5 +399,101 @@ describe(importQuestionSet, () => {
         now: 100,
       })
     ).rejects.toThrow("no questions or edits");
+  });
+
+  it("imports a per-language built-in override", async () => {
+    const store = createUserStore();
+
+    const result = await importQuestionSet(
+      setOf(
+        3,
+        [],
+        [],
+        [],
+        [
+          {
+            id: "b-1",
+            categoria: "b",
+            languages: {
+              ro: {
+                correct: ["b"],
+                q: { text: { ro: "Schimbat" } },
+                ans: {
+                  a: { text: { ro: "Da" } },
+                  b: { text: { ro: "Nu" } },
+                },
+              },
+            },
+          },
+        ]
+      ),
+      store,
+      { language: "ro", now: 100 }
+    );
+
+    expect(result).toStrictEqual({
+      imported: 0,
+      restored: 0,
+      edits: 1,
+      categories: 0,
+    });
+    const storedEdit = questionEditsSnapshot(store).find(
+      (entry) => entry.id === "b-1"
+    );
+    expect(storedEdit?.content.ro?.q.text).toBe("Schimbat");
+    expect(storedEdit?.content.ro?.correct).toBe("b");
+    expect(storedEdit?.content.en).toBeUndefined();
+  });
+
+  it("removes a built-in override when the file matches the bundle", async () => {
+    const store = createUserStore();
+    const corpus = await loadBuiltinQuestionMap();
+    const bundled = corpus.get("b-1");
+    const language = bundled?.languages.ro;
+    if (language === undefined) {
+      throw new Error("Expected b-1 in the built-in corpus.");
+    }
+    const original: ParsedBuiltin = {
+      id: "b-1",
+      categoria: "b",
+      languages: {
+        ro: {
+          correct: language.correct,
+          q: { text: { ro: language.text } },
+          ans: Object.fromEntries(
+            Object.entries(language.answers).map(([key, text]) => [
+              key,
+              { text: { ro: text } },
+            ])
+          ),
+        },
+      },
+    };
+    const changed: ParsedBuiltin = {
+      ...original,
+      languages: {
+        ro: {
+          correct: ["b"],
+          q: { text: { ro: "Schimbat" } },
+          ans: original.languages.ro?.ans ?? {},
+        },
+      },
+    };
+
+    await importQuestionSet(setOf(3, [], [], [], [changed]), store, {
+      language: "ro",
+      now: 100,
+    });
+    expect(
+      questionEditsSnapshot(store).some((entry) => entry.id === "b-1")
+    ).toBeTruthy();
+
+    await importQuestionSet(setOf(3, [], [], [], [original]), store, {
+      language: "ro",
+      now: 200,
+    });
+    expect(
+      questionEditsSnapshot(store).some((entry) => entry.id === "b-1")
+    ).toBeFalsy();
   });
 });

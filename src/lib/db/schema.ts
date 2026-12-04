@@ -2,7 +2,7 @@ import type { TablesSchema, ValuesSchema } from "tinybase";
 
 import { LANGUAGES } from "./types.ts";
 
-export const USER_SCHEMA_VERSION = 3;
+export const USER_SCHEMA_VERSION = 4;
 
 export const userTablesSchema: TablesSchema = {
   progress: {
@@ -37,6 +37,7 @@ export const userTablesSchema: TablesSchema = {
     answers: { type: "object" },
     search: { type: "string" },
     imageId: { type: "string", allowNull: true },
+    correct: { type: "string" },
   },
   questionEdits: {
     categoria: { type: "string" },
@@ -52,6 +53,7 @@ export const userTablesSchema: TablesSchema = {
     answers: { type: "object" },
     search: { type: "string" },
     imageId: { type: "string", allowNull: true },
+    correct: { type: "string" },
   },
   media: {
     mime: { type: "string" },

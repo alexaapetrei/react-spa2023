@@ -2,7 +2,7 @@ import { Query } from "@effect/ui";
 import { HtmlLocator, HtmlPlay, TestFiles } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { strToU8, zipSync } from "fflate";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe, vi } from "vite-plus/test";
@@ -17,7 +17,6 @@ import {
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
 import { hideCategory } from "@/lib/db/hidden-categories";
-import { saveQuestionEdit } from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import { buildQuestionSetZip, QUESTION_SET_FORMAT } from "@/lib/db/zip";
@@ -65,6 +64,38 @@ const nodeBuffer = (await vi.importActual("node:buffer")) as {
 };
 
 vi.stubGlobal("Blob", nodeBuffer.Blob);
+
+const sleep = (ms: number): Promise<void> =>
+  // oxlint-disable-next-line promise/avoid-new
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const waitFor = (
+  check: () => Effect.Effect<void, unknown>
+): Effect.Effect<void, unknown> =>
+  Effect.gen(function* waitsForText() {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const result = yield* Effect.exit(check());
+      if (Exit.isSuccess(result)) {
+        return;
+      }
+      yield* Effect.promise(() => sleep(25));
+    }
+    yield* check();
+  });
+
+const waitForDownloads = () =>
+  Effect.gen(function* waitsForDownloads() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const files = yield* TestFiles.downloads;
+      if (files.length > 0) {
+        return files;
+      }
+      yield* Effect.promise(() => sleep(20));
+    }
+    return yield* TestFiles.downloads;
+  });
 
 const labels = () => ({
   import: translate("ro", "custom.import"),
@@ -123,35 +154,12 @@ describe(ZipPanel, () => {
     localStorage.clear();
   });
 
-  it.effect("disables export while there is nothing to export", () => {
+  it.effect("enables export from built-in questions", () => {
     const store = createUserStore();
     return Effect.gen(function* gatesExport() {
       const label = labels();
       const play = yield* HtmlPlay.make(ZipPanel, {});
       const exportButton = HtmlLocator.role("button", { name: label.export });
-
-      yield* play.expect(exportButton).toHaveAttribute("disabled");
-
-      yield* Effect.promise(() => addCustomQuestion(textDraft(), store));
-      yield* TestHost.settle;
-
-      yield* play.expect(exportButton).toHaveAttribute("disabled", false);
-    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
-  });
-
-  it.effect("enables export when only a built-in edit exists", () => {
-    const store = createUserStore();
-    return Effect.gen(function* gatesEditedExport() {
-      const label = labels();
-      const play = yield* HtmlPlay.make(ZipPanel, {});
-      const exportButton = HtmlLocator.role("button", { name: label.export });
-
-      yield* play.expect(exportButton).toHaveAttribute("disabled");
-
-      yield* Effect.promise(() =>
-        saveQuestionEdit({ ...textDraft(), id: "a-1" }, store)
-      );
-      yield* TestHost.settle;
 
       yield* play.expect(exportButton).toHaveAttribute("disabled", false);
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
@@ -168,7 +176,7 @@ describe(ZipPanel, () => {
         Effect.gen(function* exportsArchive() {
           const play = yield* HtmlPlay.make(ZipPanel, {});
           yield* play.click(HtmlLocator.role("button", { name: label.export }));
-          const downloads = yield* TestFiles.downloads;
+          const downloads = yield* waitForDownloads();
           assert.strictEqual(downloads.length, 1);
           assert.strictEqual(downloads[0]?.name, "question-set.zip");
           return downloads[0] as File;
@@ -181,7 +189,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
 
           const questions = customQuestionsSnapshot(target);
           assert.strictEqual(questions.length, 1);
@@ -315,7 +325,7 @@ describe(ZipPanel, () => {
         Effect.gen(function* exportsArchive() {
           const play = yield* HtmlPlay.make(ZipPanel, {});
           yield* play.click(HtmlLocator.role("button", { name: label.export }));
-          const downloads = yield* TestFiles.downloads;
+          const downloads = yield* waitForDownloads();
           return downloads[0] as File;
         }).pipe(Effect.provide(layerFor(source)))
       );
@@ -326,7 +336,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
 
           assert.deepStrictEqual(
             categoriesSnapshot(target).find((entry) => entry.id === category.id)
@@ -354,7 +366,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
           yield* play.expect(Locator.text(label.restored(1))).toExist();
         }).pipe(Effect.provide(layerFor(target)))
       );

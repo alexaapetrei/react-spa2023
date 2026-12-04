@@ -19,6 +19,8 @@ import type {
 } from "./question-set-issues.ts";
 import { QuestionSetV3 } from "./question-set-schema.ts";
 import type {
+  QuestionSetV3Builtin,
+  QuestionSetV3BuiltinLanguage,
   QuestionSetV3Edit,
   QuestionSetV3Question,
 } from "./question-set-schema.ts";
@@ -93,6 +95,24 @@ interface ExportedEdit extends ExportedQuestion {
   updatedAt?: number;
 }
 
+interface ExportedBuiltinContent {
+  text: string;
+  image?: string;
+}
+
+interface ExportedBuiltinLanguage {
+  correct: readonly string[];
+  question: ExportedBuiltinContent;
+  answers: Record<string, ExportedBuiltinContent>;
+}
+
+interface ExportedBuiltin {
+  id: string;
+  category: string;
+  image?: string;
+  languages: Partial<Record<Language, ExportedBuiltinLanguage>>;
+}
+
 export interface QuestionSetCategory {
   readonly id: string;
   readonly labels: CategoryLabels;
@@ -108,12 +128,47 @@ export interface ParsedQuestionSet {
   readonly categories: readonly QuestionSetCategory[];
   readonly drafts: CustomQuestionDraft[];
   readonly edits: readonly ParsedQuestionEdit[];
+  readonly builtins: readonly ParsedBuiltin[];
 }
 
 export interface ParsedQuestionEdit {
   readonly id: string;
   readonly draft: CustomQuestionDraft;
   readonly updatedAt?: number | undefined;
+}
+
+export interface ParsedBuiltinLanguage {
+  readonly correct: readonly string[];
+  readonly q: CustomQuestionContent;
+  readonly ans: Readonly<Record<string, CustomQuestionContent>>;
+}
+
+export interface ParsedBuiltin {
+  readonly id: string;
+  readonly categoria: string;
+  readonly image?: Blob;
+  readonly languages: Readonly<
+    Partial<Record<Language, ParsedBuiltinLanguage>>
+  >;
+}
+
+type MutableParsedBuiltin = {
+  -readonly [Key in keyof ParsedBuiltin]: ParsedBuiltin[Key];
+};
+
+export interface ExportableBuiltinLanguage {
+  readonly correct: readonly string[];
+  readonly question: CustomQuestionContent;
+  readonly answers: Readonly<Record<string, CustomQuestionContent>>;
+}
+
+export interface ExportableBuiltin {
+  readonly id: string;
+  readonly categoria: string;
+  readonly image?: Blob;
+  readonly languages: Readonly<
+    Partial<Record<Language, ExportableBuiltinLanguage>>
+  >;
 }
 
 interface ExportableCategory {
@@ -267,6 +322,56 @@ const planEdit = (
     : { ...exported, updatedAt: edit.updatedAt };
 };
 
+const planBuiltin = (
+  builtin: ExportableBuiltin,
+  images: PlannedImage[]
+): ExportedBuiltin => {
+  const image = planContent(
+    { text: {}, image: builtin.image },
+    `builtin-${builtin.id}-image`,
+    images
+  );
+  const languages: Partial<Record<Language, ExportedBuiltinLanguage>> = {};
+  for (const [language, content] of Object.entries(builtin.languages) as [
+    Language,
+    ExportableBuiltinLanguage,
+  ][]) {
+    const slot = `builtin-${builtin.id}-${language}`;
+    const question = planContent(content.question, `${slot}-q`, images);
+    const questionEntry: ExportedBuiltinLanguage["question"] = {
+      text: question.text[language] ?? "",
+    };
+    if (question.image !== undefined) {
+      questionEntry.image = question.image;
+    }
+    languages[language] = {
+      correct: content.correct,
+      question: questionEntry,
+      answers: Object.fromEntries(
+        Object.entries(content.answers).map(([key, answer]) => {
+          const planned = planContent(answer, `${slot}-ans-${key}`, images);
+          const answerEntry: ExportedBuiltinLanguage["answers"][string] = {
+            text: planned.text[language] ?? "",
+          };
+          if (planned.image !== undefined) {
+            answerEntry.image = planned.image;
+          }
+          return [key, answerEntry];
+        })
+      ),
+    };
+  }
+  const result: ExportedBuiltin = {
+    id: builtin.id,
+    category: builtin.categoria,
+    languages,
+  };
+  if (image.image !== undefined) {
+    result.image = image.image;
+  }
+  return result;
+};
+
 const zipArchive = (files: Parameters<typeof zip>[0]): Promise<Uint8Array> =>
   // oxlint-disable-next-line promise/avoid-new
   new Promise((resolve, reject) => {
@@ -283,9 +388,14 @@ const zipArchive = (files: Parameters<typeof zip>[0]): Promise<Uint8Array> =>
 export const buildQuestionSetZip = async (
   drafts: readonly CustomQuestionDraft[],
   categories: readonly ExportableCategory[] = [],
-  editList: readonly ExportableEdit[] = []
+  editList: readonly ExportableEdit[] = [],
+  builtinList: readonly ExportableBuiltin[] = []
 ): Promise<Blob> => {
-  if (drafts.length === 0 && editList.length === 0) {
+  if (
+    drafts.length === 0 &&
+    editList.length === 0 &&
+    builtinList.length === 0
+  ) {
     throw new Error("Question set has no questions or edits");
   }
   const planned: PlannedImage[] = [];
@@ -293,11 +403,11 @@ export const buildQuestionSetZip = async (
     planQuestion(draft, String(index + 1), planned)
   );
   const edits = editList.map((edit, index) => planEdit(edit, index, planned));
-  const exportedCategories = categories.flatMap((category) =>
-    category.builtIn
-      ? []
-      : [{ id: category.id, labels: exportedLabels(category.labels) }]
-  );
+  const builtins = builtinList.map((builtin) => planBuiltin(builtin, planned));
+  const exportedCategories = categories.map((category) => ({
+    id: category.id,
+    labels: exportedLabels(category.labels),
+  }));
   const buffers = await Promise.all(
     planned.map(({ blob }) => blob.arrayBuffer())
   );
@@ -313,6 +423,7 @@ export const buildQuestionSetZip = async (
     categories: exportedCategories,
     questions,
     edits,
+    builtins,
   };
   const archive = await zipArchive({
     [SET_FILE]: [
@@ -790,6 +901,219 @@ const schemaIssueCode = (message: string): QuestionSetIssueCode => {
   return "FIELD_INVALID";
 };
 
+interface RawBuiltinContent {
+  text: Partial<Record<Language, string>>;
+  image?: string;
+}
+
+const parseBuiltinContent = (
+  value: { readonly text: string; readonly image?: string | undefined },
+  language: Language,
+  path: string,
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): CustomQuestionContent | undefined => {
+  try {
+    const content: RawBuiltinContent = {
+      text: { [language]: value.text },
+    };
+    if (value.image !== undefined) {
+      content.image = value.image;
+    }
+    return parseContent(content, files);
+  } catch (error) {
+    issues.push(issueForContentError(error, path));
+    return undefined;
+  }
+};
+
+const parseBuiltinLanguage = (
+  value: QuestionSetV3BuiltinLanguage,
+  language: Language,
+  path: string,
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): ParsedBuiltinLanguage | undefined => {
+  const answerKeys = Object.keys(value.answers);
+  if (answerKeys.length < 2 || answerKeys.length > 20) {
+    issues.push(
+      questionSetIssue(
+        "FIELD_INVALID",
+        `${path}.answers`,
+        "A question needs between 2 and 20 answers.",
+        { count: answerKeys.length }
+      )
+    );
+  }
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const key of answerKeys) {
+    if (!ANSWER_KEY.test(key)) {
+      issues.push(
+        questionSetIssue(
+          "ANSWER_KEY_INVALID",
+          `${path}.answers.${key}`,
+          `The answer key "${key}" is not between a and t.`,
+          { key }
+        )
+      );
+      continue;
+    }
+    const content = parseBuiltinContent(
+      value.answers[key],
+      language,
+      `${path}.answers.${key}`,
+      files,
+      issues
+    );
+    if (content !== undefined) {
+      ans[key] = content;
+    }
+  }
+  const q = parseBuiltinContent(
+    value.question,
+    language,
+    `${path}.question`,
+    files,
+    issues
+  );
+  if (q === undefined) {
+    return undefined;
+  }
+  const correct = [...value.correct];
+  if (correct.length === 0) {
+    issues.push(
+      questionSetIssue(
+        "CORRECT_ANSWER_INVALID",
+        `${path}.correct`,
+        "A question needs at least one correct answer."
+      )
+    );
+  }
+  if (new Set(correct).size !== correct.length) {
+    issues.push(
+      questionSetIssue(
+        "CORRECT_ANSWER_INVALID",
+        `${path}.correct`,
+        "A correct answer is listed more than once."
+      )
+    );
+  }
+  for (const [index, key] of correct.entries()) {
+    if (!Object.hasOwn(value.answers, key)) {
+      issues.push(
+        questionSetIssue(
+          "CORRECT_ANSWER_INVALID",
+          `${path}.correct[${index}]`,
+          `The correct answer "${key}" is not one of the answers.`,
+          { key }
+        )
+      );
+    }
+  }
+  return { correct, q, ans };
+};
+
+const parseBuiltins = (
+  values: readonly QuestionSetV3Builtin[],
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): ParsedBuiltin[] => {
+  const builtins: ParsedBuiltin[] = [];
+  const ids = new Set<string>();
+  for (const [index, value] of values.entries()) {
+    const path = `builtins[${index}]`;
+    const id = value.id.trim();
+    const categoria = value.category.trim().toLowerCase();
+    if (id.length === 0) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_INVALID",
+          `${path}.id`,
+          "A built-in question needs an id."
+        )
+      );
+      continue;
+    }
+    if (ids.has(id)) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_DUPLICATE",
+          `${path}.id`,
+          `The built-in question "${id}" is defined more than once.`,
+          { id }
+        )
+      );
+      continue;
+    }
+    const expected = builtInQuestionCategory(id);
+    if (expected === undefined) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_INVALID",
+          `${path}.id`,
+          `The built-in question "${id}" does not exist.`,
+          { id }
+        )
+      );
+      continue;
+    }
+    if (expected !== categoria) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_CATEGORY_MISMATCH",
+          `${path}.category`,
+          `The question "${id}" does not belong to the category "${categoria}".`,
+          { id, category: categoria }
+        )
+      );
+      continue;
+    }
+    const languages: Partial<Record<Language, ParsedBuiltinLanguage>> = {};
+    let image: Blob | undefined;
+    if (value.image !== undefined) {
+      try {
+        image = parseImage(value.image, files);
+      } catch (error) {
+        issues.push(issueForContentError(error, `${path}.image`));
+        continue;
+      }
+    }
+    for (const language of ["ro", "en", "de", "hu"] as const) {
+      const languageValue = value.languages[language];
+      if (languageValue === undefined) {
+        continue;
+      }
+      const parsed = parseBuiltinLanguage(
+        languageValue,
+        language,
+        `${path}.languages.${language}`,
+        files,
+        issues
+      );
+      if (parsed !== undefined) {
+        languages[language] = parsed;
+      }
+    }
+    if (Object.keys(languages).length === 0) {
+      issues.push(
+        questionSetIssue(
+          "FIELD_INVALID",
+          `${path}.languages`,
+          "A built-in question needs at least one language."
+        )
+      );
+      continue;
+    }
+    ids.add(id);
+    const builtin: MutableParsedBuiltin = { id, categoria, languages };
+    if (image !== undefined) {
+      builtin.image = image;
+    }
+    builtins.push(builtin);
+  }
+  return builtins;
+};
+
 const parseV3 = (
   document: unknown,
   files: Record<string, Uint8Array>
@@ -830,7 +1154,8 @@ const parseV3 = (
   const defined = new Set(categories.map((category) => category.id));
   const drafts = parseV3Questions(data.questions ?? [], defined, files, issues);
   const edits = parseV3Edits(data.edits ?? [], files, issues);
-  if (drafts.length === 0 && edits.length === 0) {
+  const builtins = parseBuiltins(data.builtins ?? [], files, issues);
+  if (drafts.length === 0 && edits.length === 0 && builtins.length === 0) {
     issues.push(
       questionSetIssue(
         "SET_EMPTY",
@@ -840,7 +1165,7 @@ const parseV3 = (
     );
   }
   return issues.length === 0
-    ? Result.succeed({ version: 3, categories, drafts, edits })
+    ? Result.succeed({ version: 3, categories, drafts, edits, builtins })
     : Result.fail(issues.slice(0, QUESTION_SET_ISSUE_LIMIT));
 };
 
@@ -857,7 +1182,7 @@ const parseLegacyDocument = (
   const drafts = document.questions.map((value) =>
     parseQuestion(value, { version, categoryIds, files })
   );
-  return { version, categories, drafts, edits: [] };
+  return { version, categories, drafts, edits: [], builtins: [] };
 };
 
 const unzipArchive = (bytes: Uint8Array): Promise<Record<string, Uint8Array>> =>

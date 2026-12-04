@@ -22,7 +22,11 @@ import { Separator } from "@/app/ui/separator.ts";
 import { labelOf } from "@/lib/db/categories";
 import { contentText } from "@/lib/db/corpus/corpus";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
-import { answerKeysOf, toQuizQuestion } from "@/lib/db/custom-question-codec";
+import {
+  answerKeysOf,
+  mergedBuiltInQuestion,
+  toQuizQuestion,
+} from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredQuestionEdit } from "@/lib/db/question-edits";
 import { isStoredQuestion } from "@/lib/db/stored-questions";
@@ -96,16 +100,13 @@ const builtInContent = (
   question: Category,
   edit: StoredQuestionEdit | undefined,
   language: Language
-) => ({
-  text: contentText(
-    edit === undefined ? question.q : toQuizQuestion(edit, language).q,
-    language
-  ),
-  answers:
-    edit === undefined
-      ? Object.keys(question.ans).length
-      : answerKeysOf(edit).length,
-});
+) => {
+  const merged = mergedBuiltInQuestion(question, edit, language);
+  return {
+    text: contentText(merged.q, language),
+    answers: Object.keys(merged.ans).length,
+  };
+};
 
 const quizSearch = (quiz: Category, language: Language): string =>
   normalizeSearchText(
@@ -120,10 +121,7 @@ const builtInSearch = (
   edit: StoredQuestionEdit | undefined,
   language: Language
 ): string =>
-  quizSearch(
-    edit === undefined ? question : toQuizQuestion(edit, language),
-    language
-  );
+  quizSearch(mergedBuiltInQuestion(question, edit, language), language);
 
 const storedSearch = (
   question: StoredCustomQuestion,

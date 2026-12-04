@@ -4,6 +4,7 @@ import { Download, FolderUp } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Exit, Result, Schema, Stream } from "effect";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
@@ -164,6 +165,10 @@ const ZipPanelBase = Html.component({
   model: ZipPanelModel,
   message: ZipPanelMessage,
   queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
     customQuestions: {
       query: CustomQuestions,
       args: () => ({}),
@@ -187,6 +192,9 @@ const ZipPanelBase = Html.component({
     ZipPanelMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       ClickedExport: () =>
+        categoriesOf($.queries.categories).every(
+          (category) => !category.builtIn
+        ) &&
         customQuestionsOf($.queries.customQuestions).length === 0 &&
         questionEditsOf($.queries.questionEdits).length === 0
           ? $.model
@@ -250,6 +258,8 @@ const ZipPanelBase = Html.component({
   ],
   view: (h, model) => {
     const exportableCount =
+      categoriesOf(h.queries.categories).filter((category) => category.builtIn)
+        .length +
       customQuestionsOf(h.queries.customQuestions).length +
       questionEditsOf(h.queries.questionEdits).length;
     const busy = model.status === "Busy";

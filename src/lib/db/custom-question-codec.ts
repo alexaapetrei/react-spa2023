@@ -24,6 +24,7 @@ export interface StoredAnswerContent {
 export interface StoredQuestionContent {
   q: StoredAnswerContent;
   ans: Record<string, StoredAnswerContent>;
+  correct?: string;
 }
 
 export interface StoredCustomQuestion {
@@ -278,7 +279,11 @@ export const storedFromDraft = ({
     for (const [key, value] of Object.entries(draft.ans)) {
       ans[key] = storedContent(value, lang, mediaIds);
     }
-    content[lang] = { q: storedContent(draft.q, lang, mediaIds), ans };
+    content[lang] = {
+      q: storedContent(draft.q, lang, mediaIds),
+      ans,
+      correct: draft.correct.join(""),
+    };
   }
   return {
     id,
@@ -311,19 +316,25 @@ export const contentRow = (
   questionId: string,
   lang: Language,
   content: StoredQuestionContent
-): Row => ({
-  questionId,
-  lang,
-  text: content.q.text,
-  answers: Object.fromEntries(
-    Object.entries(content.ans).map(([key, answer]) => [
-      key,
-      { text: answer.text, imageId: answer.imageId ?? null },
-    ])
-  ),
-  search: contentSearchText(content),
-  imageId: content.q.imageId ?? null,
-});
+): Row => {
+  const row: Row = {
+    questionId,
+    lang,
+    text: content.q.text,
+    answers: Object.fromEntries(
+      Object.entries(content.ans).map(([key, answer]) => [
+        key,
+        { text: answer.text, imageId: answer.imageId ?? null },
+      ])
+    ),
+    search: contentSearchText(content),
+    imageId: content.q.imageId ?? null,
+  };
+  if (content.correct !== undefined) {
+    row.correct = content.correct;
+  }
+  return row;
+};
 
 export const metaFromRow = (row: Row): StoredQuestionMeta | undefined => {
   if (typeof row.categoria !== "string" || typeof row.correct !== "string") {
@@ -391,7 +402,18 @@ export const contentFromRow = (
   if (imageId !== undefined) {
     q.imageId = imageId;
   }
-  return { questionId, lang, content: { q, ans: decodeAnswers(row.answers) } };
+  const content: StoredQuestionContent = {
+    q,
+    ans: decodeAnswers(row.answers),
+  };
+  if (typeof row.correct === "string") {
+    content.correct = row.correct;
+  }
+  return {
+    questionId,
+    lang,
+    content,
+  };
 };
 
 export const answerKeysOf = (question: StoredCustomQuestion): string[] => {
@@ -493,9 +515,18 @@ export const toQuizQuestion = (
     id: question.id,
     q: localizedFrom(entry, "q", lang),
     ans,
-    v: question.v.replaceAll(",", ""),
+    v: (entry?.correct ?? question.v).replaceAll(",", ""),
   };
 };
+
+export const mergedBuiltInQuestion = (
+  question: Category,
+  edit: StoredCustomQuestion | undefined,
+  lang: Language
+): Category =>
+  edit !== undefined && edit.content[lang] !== undefined
+    ? toQuizQuestion(edit, lang)
+    : question;
 
 const storedImage = async (imageId: MediaId): Promise<Blob | undefined> => {
   try {
@@ -552,7 +583,9 @@ export const draftFromStored = async (
   return {
     categoria: question.categoria,
     primaryLang: question.primaryLang,
-    correct: correctKeys(question.v),
+    correct: correctKeys(
+      question.content[question.primaryLang]?.correct ?? question.v
+    ),
     q: await contentToDraft(question, (content) => content.q),
     ans,
   };

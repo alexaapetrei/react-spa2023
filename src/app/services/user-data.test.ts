@@ -13,7 +13,11 @@ import { UserData } from "@/app/services/user-data";
 import type { UserDataShape } from "@/app/services/user-data";
 import { categoriesSnapshot } from "@/lib/db/categories";
 import { addCategory } from "@/lib/db/category-write";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import {
+  customQuestionsSnapshot,
+  addCustomQuestion,
+} from "@/lib/db/custom-questions";
+import { hideCategory } from "@/lib/db/hidden-categories";
 import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot } from "@/lib/db/progress";
 import { questionEditsSnapshot } from "@/lib/db/question-edits";
@@ -267,12 +271,48 @@ describe("UserData writes", () => {
 
         const blob = yield* service.exportSet();
         const archive = yield* Effect.promise(() => blob.arrayBuffer());
-        const { edits } = parseQuestionSetZip(new Uint8Array(archive));
+        const { builtins } = parseQuestionSetZip(new Uint8Array(archive));
+        const edited = builtins.find((builtin) => builtin.id === "b-1");
 
-        assert.strictEqual(edits.length, 1);
-        assert.strictEqual(edits[0]?.id, "b-1");
-        assert.strictEqual(edits[0]?.draft.categoria, "b");
-        assert.isTrue((edits[0]?.updatedAt ?? 0) > 0);
+        assert.strictEqual(edited?.categoria, "b");
+        assert.strictEqual(
+          edited?.languages.ro?.q.text.ro,
+          "Întrebare editată"
+        );
+      })
+    );
+  });
+
+  it.effect("excludes hidden built-in categories from export", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsVisibleContent() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            draft({
+              categoria: "a",
+              q: { text: { ro: "Întrebare ascunsă" } },
+            }),
+            store
+          )
+        );
+        hideCategory("a", store);
+
+        const blob = yield* service.exportSet();
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const parsed = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.isAbove(parsed.builtins.length, 0);
+        assert.isFalse(
+          parsed.builtins.some((builtin) => builtin.categoria === "a")
+        );
+        assert.isFalse(
+          parsed.categories.some((category) => category.id === "a")
+        );
+        assert.isFalse(
+          parsed.drafts.some((question) => question.categoria === "a")
+        );
       })
     );
   });
@@ -338,12 +378,13 @@ describe("UserData writes", () => {
         );
 
         assert.strictEqual(parsed.version, 3);
-        assert.deepStrictEqual(parsed.categories, [
+        assert.deepStrictEqual(
+          parsed.categories.find((entry) => entry.id === category.id),
           {
             id: category.id,
             labels: { ro: "Legislație nouă", en: "New legislation" },
-          },
-        ]);
+          }
+        );
 
         const result = yield* withUserData(target, (targetService) =>
           targetService.importSet({ set: parsed, language: "ro" })

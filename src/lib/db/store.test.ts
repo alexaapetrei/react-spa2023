@@ -94,7 +94,7 @@ describe("db schemas", () => {
       media: mediaRow,
       invalidMedia: undefined,
       values: {
-        schemaVersion: 3,
+        schemaVersion: 4,
         lang: "de",
         legacyMigrationVersion: 0,
         lastCategoria: "a",
@@ -159,7 +159,7 @@ describe("db persistence", () => {
       media: mediaRow,
       lang: "de",
       lastCategoria: "a",
-      schemaVersion: 3,
+      schemaVersion: 4,
     });
 
     await second.destroy();

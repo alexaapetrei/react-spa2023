@@ -74,6 +74,7 @@ interface QuestionSetFixture {
   categories?: CategoryFixture[];
   questions: QuestionFixture[];
   edits?: QuestionFixture[];
+  builtins?: unknown[];
 }
 
 const makeQuestion = (overrides: QuestionFixture = {}): QuestionFixture => ({
@@ -176,6 +177,55 @@ const v3Edit = (overrides: V3EditOverrides = {}) => ({
   ...overrides,
 });
 
+const encodeV3Builtins = (
+  builtins: unknown[],
+  extra: Record<string, Uint8Array> = {}
+): Uint8Array =>
+  encode(
+    {
+      format: QUESTION_SET_FORMAT,
+      version: 3,
+      categories: [],
+      questions: [],
+      edits: [],
+      builtins,
+    },
+    extra
+  );
+
+interface V3BuiltinLanguageOverride {
+  correct?: string[];
+  question?: { text: string; image?: string };
+  answers?: Record<string, { text: string; image?: string }>;
+}
+
+interface V3BuiltinOverrides {
+  id?: string;
+  category?: string;
+  image?: string;
+  languages?: Partial<
+    Record<"ro" | "en" | "de" | "hu", V3BuiltinLanguageOverride>
+  >;
+}
+
+const v3Builtin = (overrides: V3BuiltinOverrides = {}) => ({
+  id: "b-1",
+  category: "b",
+  languages: {
+    ro: {
+      correct: ["a"],
+      question: { text: "Întrebare" },
+      answers: { a: { text: "Da" }, b: { text: "Nu" } },
+    },
+    en: {
+      correct: ["b"],
+      question: { text: "Question" },
+      answers: { a: { text: "Yes" }, b: { text: "No" } },
+    },
+  },
+  ...overrides,
+});
+
 const readSet = (bytes: Uint8Array): QuestionSetFixture =>
   JSON.parse(strFromU8(unzipSync(bytes)["set.json"])) as QuestionSetFixture;
 
@@ -228,10 +278,11 @@ describe(buildQuestionSetZip, () => {
         },
       ],
       edits: [],
+      builtins: [],
     });
   });
 
-  it("exports custom categories, including empty ones, but not built-ins", async () => {
+  it("exports all categories, including built-ins and empty ones", async () => {
     const draft = makeDraft();
     draft.categoria = CUSTOM_CATEGORY_ID;
     draft.primaryLang = "ro";
@@ -257,6 +308,7 @@ describe(buildQuestionSetZip, () => {
     const set = readSet(await zipBytes([draft], categories));
 
     expect(set.categories).toStrictEqual([
+      { id: "a", labels: { ro: "Semne" } },
       {
         id: CUSTOM_CATEGORY_ID,
         labels: { ro: "Legislație nouă", en: "New legislation" },
@@ -819,6 +871,151 @@ describe(parseQuestionSetZip, () => {
     }
     expect(result.success.categories).toStrictEqual([category]);
     expect(result.success.drafts[0]?.q.image?.type).toBe("image/png");
+  });
+
+  it("parses v3 built-in questions with per-language content", () => {
+    const result = parseQuestionSetZipResult(encodeV3Builtins([v3Builtin()]));
+
+    expect(Result.isSuccess(result)).toBeTruthy();
+    if (Result.isFailure(result)) {
+      return;
+    }
+    expect(result.success.builtins).toStrictEqual([
+      {
+        id: "b-1",
+        categoria: "b",
+        languages: {
+          ro: {
+            correct: ["a"],
+            q: { text: { ro: "Întrebare" } },
+            ans: {
+              a: { text: { ro: "Da" } },
+              b: { text: { ro: "Nu" } },
+            },
+          },
+          en: {
+            correct: ["b"],
+            q: { text: { en: "Question" } },
+            ans: {
+              a: { text: { en: "Yes" } },
+              b: { text: { en: "No" } },
+            },
+          },
+        },
+      },
+    ]);
+  });
+
+  it("rejects a built-in with a correct key that is not an answer", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3Builtins([
+        v3Builtin({
+          languages: {
+            ro: {
+              correct: ["c"],
+              question: { text: "Întrebare" },
+              answers: { a: { text: "Da" }, b: { text: "Nu" } },
+            },
+          },
+        }),
+      ])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "CORRECT_ANSWER_INVALID",
+      path: "builtins[0].languages.ro.correct[0]",
+    });
+  });
+
+  it("exports built-in questions with per-language content", async () => {
+    const archive = await buildQuestionSetZip(
+      [],
+      [],
+      [],
+      [
+        {
+          id: "b-1",
+          categoria: "b",
+          languages: {
+            ro: {
+              correct: ["a"],
+              question: { text: { ro: "Întrebare" } },
+              answers: {
+                a: { text: { ro: "Da" } },
+                b: { text: { ro: "Nu" } },
+              },
+            },
+          },
+        },
+      ]
+    );
+    const set = readSet(new Uint8Array(await archive.arrayBuffer()));
+
+    expect(set.builtins).toStrictEqual([
+      {
+        id: "b-1",
+        category: "b",
+        languages: {
+          ro: {
+            correct: ["a"],
+            question: { text: "Întrebare" },
+            answers: { a: { text: "Da" }, b: { text: "Nu" } },
+          },
+        },
+      },
+    ]);
+  });
+
+  it("exports a built-in image with the question", async () => {
+    const archive = await buildQuestionSetZip(
+      [],
+      [],
+      [],
+      [
+        {
+          id: "b-1",
+          categoria: "b",
+          image: png(),
+          languages: {
+            ro: {
+              correct: ["a"],
+              question: { text: { ro: "Întrebare" } },
+              answers: {
+                a: { text: { ro: "Da" } },
+                b: { text: { ro: "Nu" } },
+              },
+            },
+          },
+        },
+      ]
+    );
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const set = readSet(bytes);
+
+    expect(set.builtins).toStrictEqual([
+      expect.objectContaining({
+        id: "b-1",
+        image: "images/builtin-b-1-image.png",
+      }),
+    ]);
+    expect(unzipSync(bytes)["images/builtin-b-1-image.png"]).toBeDefined();
+  });
+
+  it("parses a built-in image", () => {
+    const path = "images/builtin-b-1-image.png";
+    const result = parseQuestionSetZipResult(
+      encodeV3Builtins([v3Builtin({ image: path })], { [path]: pngBytes })
+    );
+
+    expect(Result.isSuccess(result)).toBeTruthy();
+    if (Result.isFailure(result)) {
+      return;
+    }
+    expect(result.success.builtins[0]?.image?.type).toBe("image/png");
   });
 
   it("rejects a v3 set with no questions and no edits", () => {
