@@ -1,5 +1,5 @@
 import { Result, Schema, SchemaIssue } from "effect";
-import { strFromU8, strToU8, unzipSync, zip } from "fflate";
+import { strFromU8, strToU8, unzip, unzipSync, zip } from "fflate";
 
 import type { CategoryLabels } from "../categories.ts";
 import { isBuiltInCategory } from "./categories.ts";
@@ -823,22 +823,22 @@ const parseLegacyDocument = (
   return { version, categories, drafts, edits: [] };
 };
 
-export const parseQuestionSetZipResult = (
-  bytes: Uint8Array
+const unzipArchive = (bytes: Uint8Array): Promise<Record<string, Uint8Array>> =>
+  // oxlint-disable-next-line promise/avoid-new
+  new Promise((resolve, reject) => {
+    // oxlint-disable-next-line promise/prefer-await-to-callbacks
+    unzip(bytes, (error, files) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve(files);
+      }
+    });
+  });
+
+const parseQuestionSetFiles = (
+  files: Record<string, Uint8Array>
 ): Result.Result<ParsedQuestionSet, readonly QuestionSetIssue[]> => {
-  if (bytes.length > QUESTION_SET_MAX_BYTES) {
-    return Result.fail([
-      questionSetIssue("SET_TOO_LARGE", "$", "Question set is too large"),
-    ]);
-  }
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    return Result.fail([
-      questionSetIssue("ARCHIVE_INVALID", "$", "Invalid question set archive"),
-    ]);
-  }
   const setFile = files[SET_FILE];
   if (setFile === undefined) {
     return Result.fail([
@@ -886,6 +886,44 @@ export const parseQuestionSetZipResult = (
         : "FIELD_INVALID";
     return Result.fail([questionSetIssue(code, "$", message)]);
   }
+};
+
+export const parseQuestionSetZipResult = (
+  bytes: Uint8Array
+): Result.Result<ParsedQuestionSet, readonly QuestionSetIssue[]> => {
+  if (bytes.length > QUESTION_SET_MAX_BYTES) {
+    return Result.fail([
+      questionSetIssue("SET_TOO_LARGE", "$", "Question set is too large"),
+    ]);
+  }
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    return Result.fail([
+      questionSetIssue("ARCHIVE_INVALID", "$", "Invalid question set archive"),
+    ]);
+  }
+  return parseQuestionSetFiles(files);
+};
+
+export const parseQuestionSetZipResultAsync = async (
+  bytes: Uint8Array
+): Promise<Result.Result<ParsedQuestionSet, readonly QuestionSetIssue[]>> => {
+  if (bytes.length > QUESTION_SET_MAX_BYTES) {
+    return Result.fail([
+      questionSetIssue("SET_TOO_LARGE", "$", "Question set is too large"),
+    ]);
+  }
+  let files: Record<string, Uint8Array>;
+  try {
+    files = await unzipArchive(bytes);
+  } catch {
+    return Result.fail([
+      questionSetIssue("ARCHIVE_INVALID", "$", "Invalid question set archive"),
+    ]);
+  }
+  return parseQuestionSetFiles(files);
 };
 
 export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {

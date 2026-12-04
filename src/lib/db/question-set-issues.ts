@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 export const QUESTION_SET_ISSUE_LIMIT = 20;
 
 export const QUESTION_SET_ISSUE_CODES = [
@@ -21,6 +23,7 @@ export const QUESTION_SET_ISSUE_CODES = [
   "CONTENT_EMPTY",
   "PRIMARY_LANGUAGE_INVALID",
   "IMAGE_INVALID",
+  "IMPORT_FAILED",
 ] as const;
 
 export type QuestionSetIssueCode = (typeof QUESTION_SET_ISSUE_CODES)[number];
@@ -31,6 +34,15 @@ export interface QuestionSetIssue {
   readonly message: string;
   readonly params?: Readonly<Record<string, string | number>>;
 }
+
+export const QuestionSetIssueSchema = Schema.Struct({
+  code: Schema.Literals(QUESTION_SET_ISSUE_CODES),
+  path: Schema.String,
+  message: Schema.String,
+  params: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number]))
+  ),
+});
 
 export const questionSetIssue = (
   code: QuestionSetIssueCode,

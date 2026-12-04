@@ -3,6 +3,7 @@ import { HtmlLocator, HtmlPlay, TestFiles } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { strToU8, zipSync } from "fflate";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe, vi } from "vite-plus/test";
 
@@ -19,7 +20,7 @@ import { hideCategory } from "@/lib/db/hidden-categories";
 import { saveQuestionEdit } from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
-import { buildQuestionSetZip } from "@/lib/db/zip";
+import { buildQuestionSetZip, QUESTION_SET_FORMAT } from "@/lib/db/zip";
 
 import { ZipPanel } from "./ZipPanel.ts";
 
@@ -227,7 +228,50 @@ describe(ZipPanel, () => {
 
       yield* play
         .expect(HtmlLocator.role("alert"))
-        .toHaveText(label.importError);
+        .toHaveText(new RegExp(label.importError, "u"));
+      assert.strictEqual(customQuestionsSnapshot(store).length, 0);
+    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("shows the field path for a malformed v3 set", () => {
+    const store = createUserStore();
+    return Effect.gen(function* reportsFieldPath() {
+      const label = labels();
+      const play = yield* HtmlPlay.make(ZipPanel, {});
+      const document = {
+        format: QUESTION_SET_FORMAT,
+        version: 3,
+        categories: [],
+        questions: [
+          {
+            category: "a",
+            primaryLanguage: "ro",
+            correct: ["a"],
+            question: { text: { fr: "Bonjour" } },
+            answers: {
+              a: { text: { ro: "Da" } },
+              b: { text: { ro: "Nu" } },
+            },
+          },
+        ],
+      };
+      const archive = new File(
+        [
+          new Uint8Array(
+            zipSync({ "set.json": strToU8(JSON.stringify(document)) })
+          ),
+        ],
+        "bad.zip",
+        { type: "application/zip" }
+      );
+
+      yield* play.change(HtmlLocator.label(label.import), {
+        files: [archive],
+      });
+
+      yield* play
+        .expect(HtmlLocator.role("alert"))
+        .toHaveText(/questions\[0\]\.question\.text\.fr/u);
       assert.strictEqual(customQuestionsSnapshot(store).length, 0);
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
   });
