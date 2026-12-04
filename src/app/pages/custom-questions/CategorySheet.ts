@@ -143,9 +143,13 @@ const CategorySheetBase = Html.component({
                   .popup(
                     h.div
                       .class(
-                        "bg-popover text-popover-foreground flex h-[72svh] w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl"
+                        "bg-popover text-popover-foreground flex h-[72svh] w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
                       )
                       .attr("data-slot", "category-sheet")
+                      .style({
+                        transform:
+                          "translateY(var(--drawer-swipe-movement-y, 0px))",
+                      })
                   )
                   .children(
                     h.div.class("bg-border mx-auto mt-2 h-1 w-9 rounded-full"),
