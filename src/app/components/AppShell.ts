@@ -13,6 +13,10 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import type * as Cause from "effect/Cause";
 
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
+import {
+  CategoryCountsQuery,
+  categoryCountsOf,
+} from "@/app/queries/CategoryCounts.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -26,11 +30,12 @@ import {
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { categoryLabel } from "@/lib/categories";
-import { labelOf } from "@/lib/db/categories";
+import { labelFor, labelOf } from "@/lib/db/categories";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
 import { CategorySheet } from "../pages/custom-questions/CategorySheet.ts";
+import { corpusQuestionCount } from "../pages/custom-questions/counts.ts";
 import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
@@ -182,6 +187,17 @@ const categoryOpenHeight = (): number =>
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
+const categoryQuestionTotal = (
+  id: string | undefined,
+  counts: readonly { readonly id: string; readonly count: number }[]
+): number => {
+  if (id === undefined) {
+    return 0;
+  }
+  const custom = counts.find((count) => count.id === id)?.count ?? 0;
+  return corpusQuestionCount(id) + custom;
+};
+
 interface SwipeState {
   readonly side: "left" | "right";
   readonly offset: number;
@@ -315,78 +331,104 @@ const ShellHeader = (
     readonly language: Language;
     readonly title: string;
     readonly hasProgress: boolean;
-    readonly categoryTrigger?: { readonly open: boolean } | undefined;
+    readonly categoryTrigger?:
+      | {
+          readonly open: boolean;
+          readonly label: string;
+          readonly count: string;
+        }
+      | undefined;
   }
 ) =>
   h.header
     .class(
-      "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur"
+      "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center border-b px-3 backdrop-blur"
     )
     .children(
-      Button(h, {
-        variant: "ghost",
-        size: "icon-sm",
-        class: "-ml-1",
-        onPress: AppShellMessage.ToggledSidebar(),
-      })
-        .attr("data-sidebar", "trigger")
-        .attr("aria-label", translate(options.language, "common.menu"))
-        .children(Icon(h, { icon: PanelLeft })),
-      h.h1.class("truncate text-sm font-medium").children(options.title),
+      h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
+        Button(h, {
+          variant: "ghost",
+          size: "icon-sm",
+          class: "-ml-1",
+          onPress: AppShellMessage.ToggledSidebar(),
+        })
+          .attr("data-sidebar", "trigger")
+          .attr("aria-label", translate(options.language, "common.menu"))
+          .children(Icon(h, { icon: PanelLeft })),
+        h.h1.class("truncate text-sm font-medium").children(options.title)
+      ),
       options.categoryTrigger === undefined
         ? undefined
-        : h.button
+        : h.div
             .class(
-              "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex h-11 w-11 shrink-0 touch-none items-center justify-center rounded-lg outline-none select-none focus-visible:ring-3 lg:hidden"
-            )
-            .attr("type", "button")
-            .attr("data-slot", "category-trigger")
-            .attr(
-              "aria-label",
-              translate(
-                options.language,
-                options.categoryTrigger.open
-                  ? "custom.closeCategories"
-                  : "custom.openCategories"
-              )
-            )
-            .attr(
-              "aria-expanded",
-              options.categoryTrigger.open ? "true" : "false"
-            )
-            .attr("aria-controls", "category-sheet-panel")
-            .on(
-              "pointerdown",
-              ({ pointerId, y }) =>
-                AppShellMessage.PressedCategoryTrigger({
-                  pointerId,
-                  y,
-                  t: performance.now(),
-                }),
-              { capturePointer: true }
-            )
-            .on("pointermove", ({ pointerId, y }) =>
-              AppShellMessage.MovedCategoryTrigger({
-                pointerId,
-                y,
-                t: performance.now(),
-              })
-            )
-            .on("pointerup", ({ pointerId, y }) =>
-              AppShellMessage.ReleasedCategoryTrigger({
-                pointerId,
-                y,
-                t: performance.now(),
-              })
-            )
-            .on("pointercancel", ({ pointerId }) =>
-              AppShellMessage.CancelledCategoryTrigger({ pointerId })
-            )
-            .on("click", ({ pointerId }) =>
-              AppShellMessage.ToggledCategorySheet({ pointerId })
+              "border-border/70 -mr-1 ml-1 flex h-full min-w-0 max-w-[58%] shrink items-center border-l pl-2"
             )
             .children(
-              h.span.class("bg-muted-foreground/70 block h-1 w-5 rounded-full")
+              h.button
+                .class(
+                  "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex h-11 min-w-0 touch-none items-center gap-2 rounded-lg px-1.5 text-left outline-none select-none focus-visible:ring-3 lg:hidden"
+                )
+                .attr("type", "button")
+                .attr("data-slot", "category-trigger")
+                .attr(
+                  "aria-label",
+                  translate(
+                    options.language,
+                    options.categoryTrigger.open
+                      ? "custom.closeCategories"
+                      : "custom.openCategories"
+                  )
+                )
+                .attr(
+                  "aria-expanded",
+                  options.categoryTrigger.open ? "true" : "false"
+                )
+                .attr("aria-controls", "category-sheet-panel")
+                .on(
+                  "pointerdown",
+                  ({ pointerId, y }) =>
+                    AppShellMessage.PressedCategoryTrigger({
+                      pointerId,
+                      y,
+                      t: performance.now(),
+                    }),
+                  { capturePointer: true }
+                )
+                .on("pointermove", ({ pointerId, y }) =>
+                  AppShellMessage.MovedCategoryTrigger({
+                    pointerId,
+                    y,
+                    t: performance.now(),
+                  })
+                )
+                .on("pointerup", ({ pointerId, y }) =>
+                  AppShellMessage.ReleasedCategoryTrigger({
+                    pointerId,
+                    y,
+                    t: performance.now(),
+                  })
+                )
+                .on("pointercancel", ({ pointerId }) =>
+                  AppShellMessage.CancelledCategoryTrigger({ pointerId })
+                )
+                .on("click", ({ pointerId }) =>
+                  AppShellMessage.ToggledCategorySheet({ pointerId })
+                )
+                .children(
+                  h.span
+                    .class("flex min-w-0 flex-1 flex-col leading-tight")
+                    .children(
+                      h.span
+                        .class("text-foreground truncate text-xs font-semibold")
+                        .children(options.categoryTrigger.label),
+                      h.span
+                        .class("text-muted-foreground truncate text-[0.68rem]")
+                        .children(options.categoryTrigger.count)
+                    ),
+                  h.span.class(
+                    "bg-muted-foreground/70 block h-1 w-4 shrink-0 rounded-full"
+                  )
+                )
             ),
       options.hasProgress
         ? Button(h, {
@@ -571,6 +613,10 @@ const AppShellBase = Html.component({
   queries: {
     categories: {
       query: Categories,
+      args: () => ({}),
+    },
+    categoryCounts: {
+      query: CategoryCountsQuery,
       args: () => ({}),
     },
   },
@@ -942,22 +988,20 @@ const AppShellBase = Html.component({
   view: (h, model) => {
     const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const { route } = h.props;
+    const categories = categoriesOf(h.queries.categories);
     const question = questionOf(route);
     const categoryLabelText =
       question === undefined
         ? undefined
-        : labelOf(
-            categoriesOf(h.queries.categories),
-            question.categoria,
-            language
-          );
+        : labelOf(categories, question.categoria, language);
     const categoryRoute = route._tag === "CustomQuestions";
     const selectedCategory = categoryRoute
-      ? selectedCategoryOf(
-          categoriesOf(h.queries.categories),
-          route.search.category
-        )
+      ? selectedCategoryOf(categories, route.search.category)
       : undefined;
+    const selectedCategoryCount = categoryQuestionTotal(
+      selectedCategory?.id,
+      categoryCountsOf(h.queries.categoryCounts)
+    );
     const categoryHeight =
       model.categoryDrag?.height ??
       (model.categorySheetOpen ? categoryOpenHeight() : 0);
@@ -1046,7 +1090,16 @@ const AppShellBase = Html.component({
               title: headerTitle(language, route, categoryLabelText),
               hasProgress: question !== undefined,
               categoryTrigger: categoryRoute
-                ? { open: model.categorySheetOpen }
+                ? {
+                    open: model.categorySheetOpen,
+                    label:
+                      selectedCategory === undefined
+                        ? translate(language, "categories.title")
+                        : labelFor(selectedCategory, language),
+                    count: translate(language, "custom.categoryPeekCount", {
+                      count: selectedCategoryCount,
+                    }),
+                  }
                 : undefined,
             }),
             h.div.class(contentClass).children(h.slots.content),

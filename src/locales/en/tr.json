@@ -130,6 +130,7 @@
     "openCategories": "Open categories",
     "pullCategories": "Pull to open categories",
     "closeCategories": "Close categories",
+    "categoryPeekCount": "{{count}} questions",
     "builtInCategories": "Built-in categories",
     "emptyCategoryHint": "Add the first question below.",
     "empty": "You haven't added any questions yet.",

@@ -210,6 +210,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* opensPastTheMidpoint() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       s.send(pressed(10, 0));
       assert.strictEqual(s.model.drag?.pointerId, 1);
@@ -236,6 +237,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* closesFromThePanel() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       openLeftRail(s);
       assert.strictEqual(s.model.swipe, null);
@@ -264,6 +266,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* commitsAFlick() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       s.send(pressed(10, 0));
       s.send(moved(70, 40));
@@ -280,6 +283,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* revertsASlowRelease() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       s.send(pressed(10, 0));
       s.send(moved(70, 400));
@@ -303,6 +307,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* cancelsThePointer() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       s.send(pressed(10, 0));
       s.send(moved(170, 500));
@@ -318,6 +323,7 @@ describe("AppShell drawer", () => {
     Effect.gen(function* ignoresASecondPointer() {
       const s = yield* Story.make(AppShell, props);
       s.keepPending("categories");
+      s.keepPending("categoryCounts");
 
       s.send(pressed(10, 0, 1));
       const { drag } = s.model;

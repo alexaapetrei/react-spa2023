@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Queue, Stream } from "effect";
 import type { MergeableStore, Store } from "tinybase";
 
 import { Categories } from "@/app/queries/Categories.ts";
+import { CategoryCountsQuery } from "@/app/queries/CategoryCounts.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
 import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
@@ -195,13 +196,19 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     Progress.layer,
     CustomQuestions.layer,
     Categories.layer,
+    CategoryCountsQuery.layer,
     QuestionEdits.layer
   );
 
   static layerFor(
     store: MergeableStore
   ): Layer.Layer<
-    UserData | Progress | CustomQuestions | Categories | QuestionEdits
+    | UserData
+    | Progress
+    | CustomQuestions
+    | Categories
+    | CategoryCountsQuery
+    | QuestionEdits
   > {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }

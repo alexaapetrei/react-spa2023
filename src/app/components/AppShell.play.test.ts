@@ -363,6 +363,8 @@ describe("App shell", () => {
       });
 
       yield* play.expect(categoryTrigger()).toExist();
+      yield* play.expect(categoryTrigger()).toHaveText(/Motociclete/u);
+      yield* play.expect(categoryTrigger()).toHaveText(/394 întrebări/u);
       yield* play
         .expect(categoryTrigger())
         .toHaveAttribute("aria-expanded", "false");

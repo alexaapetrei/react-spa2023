@@ -130,6 +130,7 @@
     "openCategories": "Kategóriák megnyitása",
     "pullCategories": "Húzd le a kategóriák megnyitásához",
     "closeCategories": "Kategóriák bezárása",
+    "categoryPeekCount": "{{count}} kérdés",
     "builtInCategories": "Meglévő kategóriák",
     "emptyCategoryHint": "Add hozzá az első kérdést lent.",
     "empty": "Még nem adtál hozzá kérdést.",

@@ -130,6 +130,7 @@
     "openCategories": "Kategorien öffnen",
     "pullCategories": "Ziehen, um Kategorien zu öffnen",
     "closeCategories": "Kategorien schließen",
+    "categoryPeekCount": "{{count}} Fragen",
     "builtInCategories": "Vorhandene Kategorien",
     "emptyCategoryHint": "Füge unten die erste Frage hinzu.",
     "empty": "Du hast noch keine Fragen hinzugefügt.",

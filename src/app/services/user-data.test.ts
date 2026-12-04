@@ -5,6 +5,7 @@ import type { MergeableStore } from "tinybase";
 import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
 import type { Categories } from "@/app/queries/Categories";
+import type { CategoryCountsQuery } from "@/app/queries/CategoryCounts";
 import type { CustomQuestions } from "@/app/queries/CustomQuestions";
 import type { Progress } from "@/app/queries/Progress";
 import type { QuestionEdits } from "@/app/queries/QuestionEdits";
@@ -25,7 +26,15 @@ const withUserData = <A, E, R>(
 ): Effect.Effect<
   A,
   E,
-  Exclude<R, UserData | Progress | CustomQuestions | Categories | QuestionEdits>
+  Exclude<
+    R,
+    | UserData
+    | Progress
+    | CustomQuestions
+    | Categories
+    | CategoryCountsQuery
+    | QuestionEdits
+  >
 > =>
   Effect.gen(function* loadsUserData() {
     const service = yield* UserData;
