@@ -11,7 +11,7 @@ import { CategoryPanel } from "./CategoryPanel.ts";
 import { ZipPanel } from "./ZipPanel.ts";
 
 const BAR_HEIGHT = 72;
-const OPEN_RATIO = 0.72;
+const HEADER_HEIGHT = 56;
 const DRAG_SLOP = 6;
 
 const CategorySheetEvents = UiSchema.TaggedEnum({
@@ -41,7 +41,10 @@ const CategorySheetMessage = UiSchema.TaggedEnum({
 });
 
 const openHeight = (): number =>
-  Math.round((globalThis.innerHeight || 800) * OPEN_RATIO);
+  Math.max(
+    BAR_HEIGHT,
+    Math.round((globalThis.innerHeight || 800) - HEADER_HEIGHT)
+  );
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -228,45 +231,48 @@ const CategorySheetBase = Html.component({
         .attr("data-open", expanded ? "" : undefined)
         .style({ height })
         .children(
-          h.div
-            .class(
-              "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-4 pb-2"
-            )
-            .attr("aria-hidden", expanded ? undefined : "true")
-            .attr("inert", expanded ? undefined : "")
-            .children(
-              h.div
-                .class("flex items-center justify-between gap-3 pb-3")
+          expanded
+            ? h.div
+                .class(
+                  "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-4 pb-2"
+                )
+                .attr("aria-hidden", expanded ? undefined : "true")
+                .attr("inert", expanded ? undefined : "")
                 .children(
-                  h.h2
-                    .class("text-sm font-semibold")
-                    .children(t("categories.title")),
-                  h.button
-                    .class(
-                      "hover:bg-accent grid size-8 place-items-center rounded-md"
-                    )
-                    .attr("type", "button")
-                    .attr("aria-label", t("custom.closeCategories"))
-                    .on("click", CategorySheetMessage.RequestedClose())
-                    .children(Icon(h, { icon: X }))
-                ),
-              CategoryPanel(h, {
-                key: "sheet-categories",
-                props: {
-                  variant: "sheet" as const,
-                  selected: h.props.selected,
-                },
-                onEmit: {
-                  Selected: ({ id }) => CategorySheetMessage.Selected({ id }),
-                },
-              }),
-              h.div
-                .class("border-border/60 mt-2 border-t pt-3")
-                .children(ZipPanel(h, { key: "sheet-zip" }))
-            ),
+                  h.div
+                    .class("flex items-center justify-between gap-3 pb-3")
+                    .children(
+                      h.h2
+                        .class("text-sm font-semibold")
+                        .children(t("categories.title")),
+                      h.button
+                        .class(
+                          "hover:bg-accent grid size-8 place-items-center rounded-md"
+                        )
+                        .attr("type", "button")
+                        .attr("aria-label", t("custom.closeCategories"))
+                        .on("click", CategorySheetMessage.RequestedClose())
+                        .children(Icon(h, { icon: X }))
+                    ),
+                  CategoryPanel(h, {
+                    key: "sheet-categories",
+                    props: {
+                      variant: "sheet" as const,
+                      selected: h.props.selected,
+                    },
+                    onEmit: {
+                      Selected: ({ id }) =>
+                        CategorySheetMessage.Selected({ id }),
+                    },
+                  }),
+                  h.div
+                    .class("border-border/60 mt-2 border-t pt-3")
+                    .children(ZipPanel(h, { key: "sheet-zip" }))
+                )
+            : undefined,
           h.button
             .class(
-              "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-center rounded-b-2xl px-3 py-1 text-left"
+              "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-between rounded-b-2xl px-3 py-1.5 text-left"
             )
             .attr("data-slot", "category-peek")
             .attr("type", "button")
@@ -278,9 +284,6 @@ const CategorySheetBase = Html.component({
             )
             .on("click", CategorySheetMessage.ToggledPeek())
             .children(
-              h.span
-                .class("flex w-full justify-center pt-0.5 pb-1")
-                .children(h.span.class("bg-border block h-1 w-9 rounded-full")),
               h.span
                 .class("flex w-full items-center gap-2 px-1 py-1.5")
                 .children(
@@ -303,7 +306,10 @@ const CategorySheetBase = Html.component({
                     icon: h.props.open ? ChevronUp : ChevronDown,
                     class: "size-4 shrink-0 opacity-50",
                   })
-                )
+                ),
+              h.span
+                .class("flex w-full justify-center pt-0.5 pb-0")
+                .children(h.span.class("bg-border block h-1 w-9 rounded-full"))
             )
         )
     );
