@@ -210,7 +210,10 @@ const CategorySheetBase = Html.component({
         if ($.model.suppressPointerId === pointerId) {
           return $.evolve({ suppressPointerId: null });
         }
-        return $.evolve({ suppressPointerId: null }).emit(
+        return $.evolve({
+          drag: null,
+          suppressPointerId: null,
+        }).emit(
           $.props.open
             ? CategorySheetEvents.RequestedClose()
             : CategorySheetEvents.RequestedOpen()
@@ -229,9 +232,6 @@ const CategorySheetBase = Html.component({
         )
       )
     ),
-    ...(model.drag === null
-      ? []
-      : [Subscription.make("drag", dragPointerEvents())]),
     ...(props.open && model.drag === null
       ? [
           HtmlSubscription.onDocument("keydown", ({ key, defaultPrevented }) =>
@@ -241,6 +241,7 @@ const CategorySheetBase = Html.component({
           ),
         ]
       : []),
+    Subscription.make("drag", dragPointerEvents()),
   ],
   view: (h, model) => {
     const t = (key: string, vars?: Record<string, string>): string =>
