@@ -3,20 +3,14 @@ import { Html } from "@effect/ui/html";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
+import { selectedCategoryOf } from "@/app/components/drawer/category.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
-import {
-  CustomQuestions,
-  customQuestionsOf,
-} from "@/app/queries/CustomQuestions.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
-import { labelFor } from "@/lib/db/categories";
 import type { Language } from "@/lib/db/types";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
-import { CategorySheet } from "./CategorySheet.ts";
-import { categoryQuestionCount, customQuestionCounts } from "./counts.ts";
 import { QuestionForm } from "./QuestionForm.ts";
 import { QuestionList } from "./QuestionList.ts";
 import { ZipPanel } from "./ZipPanel.ts";
@@ -28,8 +22,6 @@ const CustomQuestionsMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   SavedQuestion: {},
   SelectedCategory: { id: Schema.String },
-  CategoriesLoaded: { ids: Schema.Array(Schema.String) },
-  OpenedCategorySheet: {},
   ClosedCategorySheet: {},
 });
 
@@ -37,16 +29,7 @@ const CustomQuestionsModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   editingId: Schema.NullOr(Schema.String),
   tab: Schema.Literals(["form", "saved"]),
-  selectedCategory: Schema.NullOr(Schema.String),
-  sheetOpen: Schema.Boolean,
 });
-
-const normalizeId = (id: string | undefined): string | undefined => {
-  const normalized = id?.trim().toLowerCase();
-  return normalized === undefined || normalized.length === 0
-    ? undefined
-    : normalized;
-};
 
 export const CustomQuestionsPage = Html.component({
   name: "CustomQuestionsPage",
@@ -57,16 +40,6 @@ export const CustomQuestionsPage = Html.component({
     categories: {
       query: Categories,
       args: () => ({}),
-      onChange: (result) =>
-        result._tag === "Success"
-          ? CustomQuestionsMessage.CategoriesLoaded({
-              ids: result.value.visible.map((category) => category.id),
-            })
-          : undefined,
-    },
-    customQuestions: {
-      query: CustomQuestions,
-      args: () => ({}),
     },
   },
 }).make({
@@ -74,8 +47,6 @@ export const CustomQuestionsPage = Html.component({
     language: currentLanguage(),
     editingId: null,
     tab: "form",
-    selectedCategory: null,
-    sheetOpen: false,
   }),
   update: ($, message) =>
     CustomQuestionsMessage.match(message, {
@@ -85,27 +56,14 @@ export const CustomQuestionsPage = Html.component({
       CancelledEdit: () => $.evolve({ editingId: null, tab: "saved" }),
       SavedQuestion: () => $.evolve({ editingId: null, tab: "saved" }),
       SelectedCategory: ({ id }) =>
-        $.evolve({ selectedCategory: id, sheetOpen: false }).run(
+        $.run(
           Router.patchSearch(
             AppRoute,
             AppRoute.CustomQuestions({ search: { category: id } }),
             { category: id }
           ).pipe(Command.asNoop)
         ),
-      CategoriesLoaded: ({ ids }) => {
-        const current = $.model.selectedCategory;
-        if (current !== null && ids.includes(current)) {
-          return $.model;
-        }
-        const requested = normalizeId($.props.category);
-        const next =
-          requested !== undefined && ids.includes(requested)
-            ? requested
-            : (ids[0] ?? null);
-        return $.evolve({ selectedCategory: next });
-      },
-      OpenedCategorySheet: () => $.evolve({ sheetOpen: true }),
-      ClosedCategorySheet: () => $.evolve({ sheetOpen: false }),
+      ClosedCategorySheet: () => $.model,
     }),
   subscriptions: () => [
     Subscription.make(
@@ -122,16 +80,7 @@ export const CustomQuestionsPage = Html.component({
     const { language, editingId } = model;
     const categories = categoriesOf(h.queries.categories);
     const loading = h.queries.categories._tag === "Initial";
-    const selected = categories.find(
-      (category) => category.id === model.selectedCategory
-    );
-    const customCounts = customQuestionCounts(
-      customQuestionsOf(h.queries.customQuestions)
-    );
-    const selectedCount =
-      selected === undefined
-        ? 0
-        : categoryQuestionCount(selected.id, customCounts);
+    const selected = selectedCategoryOf(categories, h.props.category);
 
     const categoryManager = (key: string) =>
       CategoryPanel(h, {
@@ -262,31 +211,13 @@ export const CustomQuestionsPage = Html.component({
     };
 
     return h.div
-      .class("mx-auto flex max-w-6xl flex-col gap-8 pt-[72px] lg:pt-0")
+      .class("mx-auto flex max-w-6xl flex-col gap-8")
       .attr("data-slot", "custom-questions-page")
       .children(
         h.div
           .class("hidden w-full justify-end lg:flex")
           .children(ZipPanel(h, { key: "zip" })),
-        renderBody(),
-        CategorySheet(h, {
-          key: "category-sheet",
-          props: {
-            open: model.sheetOpen,
-            selected: selected?.id,
-            label:
-              selected === undefined
-                ? translate(language, "categories.title")
-                : labelFor(selected, language),
-            count: selectedCount,
-          },
-          onEmit: {
-            RequestedOpen: () => CustomQuestionsMessage.OpenedCategorySheet(),
-            RequestedClose: () => CustomQuestionsMessage.ClosedCategorySheet(),
-            Selected: ({ id }) =>
-              CustomQuestionsMessage.SelectedCategory({ id }),
-          },
-        })
+        renderBody()
       );
   },
 });
