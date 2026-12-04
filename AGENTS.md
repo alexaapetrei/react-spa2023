@@ -1,3 +1,67 @@
+# Project Rules: react-spa2023
+
+## 1. Repository and Workspace Identity
+
+- Put all new work in `/home/alapet/dev/react-spa2023`.
+- Use the `project-infinity-bears` mirror for deployment only. Do not make edits in the mirror checkout.
+- Before you edit any file, run `git rev-parse --show-toplevel` and `git branch --show-current` to confirm your directory and branch.
+- Check `package.json` for installed package versions before you write code.
+
+## 2. Search and Type Inspection Tools
+
+- Never use legacy `grep`.
+- When `fff` is available, use it for fuzzy file discovery and general symbol searches in `src/`.
+- Use `rg` for complex regular expressions, short exact tokens, fresh git worktrees, `node_modules`, build output (`dist`), and command output filters.
+- When `ts.type_at` is available, use it for type questions.
+- Do not search `node_modules` broadly. If `ts.type_at` is not available, read at most the single resolved `.d.ts` file.
+
+## 3. Runtime Traps (Not Visible in Types)
+
+- **Window events in tests:** Do not use `play.fire` to test `window` listeners. Use `TestGlobalEvents.fire("window", event, payload)` with `TestGlobalEvents.layer`.
+- **Animation scheduling:** Do not use `HtmlScheduler` for animations. It adds a task hop on each frame.
+- **Store isolation:** Provide one store to every service that touches it. `UserData.layerFor(store)` alone is not enough; also provide `UserStore.layerFor(store)` to `UserData` and the media store. Use a fresh layer for each app or test.
+- **Browser history state:** Store only minimal route keys in `history.state`. Never store TinyBase snapshots or large objects in `history.state`.
+- **Back navigation state:** Do not restore transient drawer open or peek state when the user presses browser `Back`.
+
+## 4. Architecture and UI Rules
+
+- **Zero React in the bundle:** Do not import `react` or `react-dom` in `src/app`, `src/lib`, or any runtime module.
+- **CSS owns motion; the Model owns state:**
+  - The Effect UI Model owns discrete state only (for example: `closed`, `peek`, `open`).
+  - CSS transitions and CSS `linear()` spring curves own all motion.
+  - Do not run 60 fps `update` loops, `requestAnimationFrame` loops in the Model, or module-scoped animation subscriptions.
+  - Pointer handlers can track finger position during an active drag, then hand off to CSS `linear()` on release.
+- **Accessibility and mobile layout:**
+  - Use valid ARIA roles and attributes. Do not build fake `tablist` elements.
+  - Check touch hit areas, overflow clipping, and grip placement at a 390 px mobile viewport width.
+- **Design before code for custom UI:**
+  - Write a short interaction specification before you write application state code for a complex UI component.
+  - Lock all discrete states, open and close triggers, gesture thresholds, anchor positions, and closed-bar behavior first.
+  - Test CSS motion and hit areas in a minimal standalone prototype before you connect the Effect UI Model.
+
+## 5. Multi-Agent Waves and Git Worktrees
+
+- **Single-agent tasks:** A single agent stays in the main checkout (`/home/alapet/dev/react-spa2023`).
+- **Three-Phase Workflow for parallel waves:**
+  1. **Read-Only Audit:** Run 2 to 4 read-only auditor agents to find state leaks, bundle boundary problems, and edge cases. Lock the specification before any agent edits code.
+  2. **Isolated Wave Build:** Split edits into disjoint file slices. Use per-agent worktrees for parallel edit waves (`git worktree add /home/alapet/worktrees/react-spa2023-<wave>-<slice> -b <wave>-<slice> main`). Branch from `main` unless the slice depends on unmerged work. Never run parallel edit agents in the same shared worktree.
+  3. **Independent Supervision:** Run one supervisor agent in a clean context to check the merged diff against the specification and run the full gate.
+- **Worktree Cleanup:**
+  - After the coordinator merges a slice branch, remove the worktree (`git worktree remove /home/alapet/worktrees/react-spa2023-<wave>-<slice>`) and delete the temporary branch immediately.
+  - Clean up leftover detached worktrees after merge.
+
+## 6. Verification Gates
+
+- **Subagent Handoff Rule:** Subagents must run scoped checks for their assigned files. Report the exact command and exit code. A scoped run is not the full gate.
+- **Coordinator Full Gate:** The coordinator owns the full integration gate. A task is complete only when all four checks below pass and report their exact command and exit code:
+  1. `pnpm check` (`ultracite check && vp check --no-fmt --no-lint`) exits with code 0 (never disable rules).
+  2. `pnpm test` (full Vitest suite via `vp test run`) exits with code 0.
+  3. `pnpm build` (`vp build`) exits with code 0.
+  4. Bundle audit on `dist`: `rg -l '__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED|react-dom' dist/**/*.js` returns no output (exit code 1 is expected; any match fails the gate; do not rely on `src` import searches).
+- **Browser Verification:**
+  - Confirm the dev server serves fresh modules after edits (hard-reload the page or check module timestamps).
+  - Attach real evidence for UI and persistence changes: offline cold start, two-tab TinyBase sync, storage quota limits, and 390 px mobile gestures.
+
 <!--VITE PLUS START-->
 
 # Using Vite+, the Unified Toolchain for the Web
@@ -26,14 +90,6 @@ Run `vp toolchain` to show versions and relationships in the active Vite+ releas
 - [ ] If setup, runtime, or package-manager behavior looks wrong, run `vp env doctor` and include its output when asking for help.
 
 <!--VITE PLUS END-->
-
-For any file search or grep in the current git indexed directory use fff tools
-
-For state management, do not use `useEffect` if TanStack Router or TinyBase can express the same behavior.
-
-- Prefer TanStack Router loaders, invalidation, route state, and navigation-driven state over `useEffect`.
-- Prefer TinyBase reactive hooks, indexes, views, and store listeners over `useEffect`.
-- Only use `useEffect` for behavior that cannot be expressed cleanly with Router or TinyBase.
 
 # Ultracite Code Standards
 
@@ -76,16 +132,6 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 - Use `async/await` syntax instead of promise chains for better readability
 - Handle errors appropriately in async code with try-catch blocks
 - Don't use async functions as Promise executors
-
-### React & JSX
-
-- Use function components over class components
-- Call hooks at the top level only, never conditionally
-- When a hook dependency rule fires, first check whether the effect is needed, and whether adding the dependency changes when it runs
-- Use the `key` prop for elements in iterables (prefer unique IDs over array indices)
-- Nest children between opening and closing tags instead of passing as props
-- Don't define components inside other components
-- In JSX, work out a multi-way condition in a variable or helper above the `return`, not in a chain of ternaries
 
 ### Accessibility
 
@@ -134,10 +180,6 @@ Write code that is **accessible, performant, type-safe, and maintainable**. Focu
 - Use Next.js `<Image>` component for images
 - Use `next/head` or App Router metadata API for head elements
 - Use Server Components for async data fetching instead of async Client Components
-
-**React 19+:**
-
-- Use ref as a prop instead of `React.forwardRef`
 
 **Solid/Svelte/Vue/Qwik:**
 
