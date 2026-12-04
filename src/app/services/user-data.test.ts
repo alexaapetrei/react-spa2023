@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 import type { Categories } from "@/app/queries/Categories";
 import type { CustomQuestions } from "@/app/queries/CustomQuestions";
 import type { Progress } from "@/app/queries/Progress";
+import type { QuestionEdits } from "@/app/queries/QuestionEdits";
 import { UserData } from "@/app/services/user-data";
 import type { UserDataShape } from "@/app/services/user-data";
 import { categoriesSnapshot } from "@/lib/db/categories";
@@ -24,7 +25,7 @@ const withUserData = <A, E, R>(
 ): Effect.Effect<
   A,
   E,
-  Exclude<R, UserData | Progress | CustomQuestions | Categories>
+  Exclude<R, UserData | Progress | CustomQuestions | Categories | QuestionEdits>
 > =>
   Effect.gen(function* loadsUserData() {
     const service = yield* UserData;

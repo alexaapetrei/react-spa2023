@@ -10,6 +10,7 @@ import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress } from "@/app/queries/Progress.ts";
+import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
 import { AppRoute } from "@/app/routes.ts";
 import type { QuestionLocation } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
@@ -18,6 +19,7 @@ import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { addCustomQuestion } from "@/lib/db/custom-questions";
 import { progressSnapshot } from "@/lib/db/progress";
+import { saveQuestionEdit } from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import type { Category, Catego } from "@/lib/quiz-types";
@@ -49,6 +51,7 @@ const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
     ).pipe(Layer.provide(UserData.layerFor(store))),
     Progress.layerFor(store),
     CustomQuestions.layerFor(store),
+    QuestionEdits.layerFor(store),
     Categories.layerFor(store),
     Query.layer(),
     LoadCategoria.toLayer(() => Effect.succeed(corpus)),
@@ -464,6 +467,36 @@ describe(QuizPage, () => {
       yield* past
         .expect(Locator.text("ai răspuns corect la toate întrebările"))
         .toExist();
+    }).pipe(Effect.scoped, Effect.provide(quizLayer(store, oneQuestion)));
+  });
+
+  it.effect("renders a stored edit instead of the built-in question", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* rendersEdit() {
+      yield* Effect.promise(() =>
+        saveQuestionEdit(
+          {
+            id: "a-1",
+            categoria: "a",
+            primaryLang: "ro",
+            correct: ["a"],
+            q: { text: { ro: "Edited question" } },
+            ans: {
+              a: { text: { ro: "Edited right" } },
+              b: { text: { ro: "Edited wrong" } },
+            },
+          },
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(QuizPage, {
+        location: questionAt("a", 0),
+      });
+
+      yield* play.expect(Locator.text("Edited question")).toExist();
+      yield* play.expect(Locator.text("First question")).toBeAbsent();
     }).pipe(Effect.scoped, Effect.provide(quizLayer(store, oneQuestion)));
   });
 

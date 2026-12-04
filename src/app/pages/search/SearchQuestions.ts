@@ -6,7 +6,8 @@ import { UserStore } from "@/app/services/user-store.ts";
 import { indexInCategory, loadCorpus } from "@/lib/db/corpus/corpus";
 import type { Corpus } from "@/lib/db/corpus/corpus";
 import { searchCorpus } from "@/lib/db/corpus/search";
-import { searchCustom } from "@/lib/db/custom-search";
+import { searchCustom, searchQuestionEdits } from "@/lib/db/custom-search";
+import { editedQuestionIds } from "@/lib/db/question-edits";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language, SearchResult } from "@/lib/db/types";
 
@@ -48,12 +49,32 @@ export const searchAll = async (
     return [];
   }
   const corpus = await loadCorpus(language);
-  const found = searchCorpus(corpus, query, language, cap);
+  const editedIds = editedQuestionIds(store);
+  const found = searchCorpus(corpus, query, language, cap).filter(
+    (result) => !editedIds.has(result.id)
+  );
+  const edited = searchQuestionEdits(query, store, language, cap).filter(
+    (result) =>
+      (corpus.catego[result.categoria] ?? []).some(
+        (question) => question.id === result.id
+      )
+  );
   const custom = searchCustom(query, store, language, cap);
 
   const seen = new Set<string>();
   const merged: SearchHit[] = [];
   for (const result of found) {
+    const key = `${result.source}:${result.id}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    merged.push({
+      ...result,
+      number: indexInCategory(corpus, result.categoria, result.id),
+    });
+  }
+  for (const result of edited) {
     const key = `${result.source}:${result.id}`;
     if (seen.has(key)) {
       continue;

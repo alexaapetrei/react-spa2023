@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
@@ -24,6 +25,7 @@ const pageLayer = (store: MergeableStore) =>
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
     UserStore.layerFor(store),
+    LoadCategoria.toLayer(() => Effect.succeed({})),
     Query.layer(),
     Router.memory({ routes: AppRoute, url: "/intrebari" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
@@ -34,6 +36,14 @@ const sheet = () => Locator.attr("data-slot", "category-sheet");
 const sheetRow = (name: string) => Locator.inside(sheet(), Locator.text(name));
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
+
+const formPanel = () => Locator.attr("id", "custom-questions-form");
+
+const savedPanel = () => Locator.attr("id", "custom-questions-saved");
+
+const newTab = () => HtmlLocator.role("tab", { name: "Întrebare nouă" });
+
+const savedTab = () => HtmlLocator.role("tab", { name: "Întrebările tale" });
 
 const draft = (categoria: string, text: string) => ({
   categoria,
@@ -130,6 +140,52 @@ describe(CustomQuestionsPage, () => {
       const [question] = customQuestionsSnapshot(store);
 
       assert.strictEqual(question?.categoria, "b");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
+  });
+
+  it.effect("opens the form in edit mode from the saved list", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* editsFromList() {
+      yield* Effect.promise(() =>
+        addCustomQuestion(draft("a", "Prima întrebare"), store)
+      );
+
+      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
+
+      yield* play.click(savedTab());
+      yield* play.click(
+        Locator.inside(
+          Locator.attr("data-slot", "question-row"),
+          HtmlLocator.role("button", { name: "Editează întrebarea" })
+        )
+      );
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Actualizează întrebarea" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
+  });
+
+  it.effect("switches between the form and the questions", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* switchesTabs() {
+      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
+      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
+
+      yield* play.click(savedTab());
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden");
+      yield* play.expect(savedPanel()).toHaveAttribute("hidden", false);
+
+      yield* play.click(newTab());
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
+      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 });

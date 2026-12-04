@@ -3,7 +3,25 @@ import type { Store } from "tinybase";
 import { normalizeSearchText } from "./corpus/search-text.ts";
 import { contentFromRow } from "./custom-question-codec.ts";
 import { isLanguage } from "./types.ts";
-import type { Language, SearchResult } from "./types.ts";
+import type { Language, SearchResult, SearchSource } from "./types.ts";
+
+interface StoredSearchTables {
+  readonly meta: string;
+  readonly content: string;
+  readonly source: SearchSource;
+}
+
+const CUSTOM_TABLES: StoredSearchTables = {
+  meta: "customQuestions",
+  content: "customContent",
+  source: "custom",
+};
+
+const EDIT_TABLES: StoredSearchTables = {
+  meta: "questionEdits",
+  content: "questionEditContent",
+  source: "corpus",
+};
 
 const resolveSearchLanguage = (store: Store, lang?: Language): Language => {
   if (lang !== undefined) {
@@ -35,9 +53,10 @@ const matchPosition = (
   return first;
 };
 
-export const searchCustom = (
+export const searchStoredQuestions = (
   query: string,
   store: Store,
+  tables: StoredSearchTables,
   lang?: Language,
   limit = 50
 ): SearchResult[] => {
@@ -56,12 +75,12 @@ export const searchCustom = (
     { readonly preference: number; readonly result: SearchResult }
   >();
 
-  for (const rowId of store.getRowIds("customContent")) {
-    const decoded = contentFromRow(rowId, store.getRow("customContent", rowId));
+  for (const rowId of store.getRowIds(tables.content)) {
+    const decoded = contentFromRow(rowId, store.getRow(tables.content, rowId));
     if (decoded === undefined) {
       continue;
     }
-    const search = store.getCell("customContent", rowId, "search");
+    const search = store.getCell(tables.content, rowId, "search");
     if (typeof search !== "string") {
       continue;
     }
@@ -70,7 +89,7 @@ export const searchCustom = (
       continue;
     }
     const categoria = store.getCell(
-      "customQuestions",
+      tables.meta,
       decoded.questionId,
       "categoria"
     );
@@ -78,7 +97,7 @@ export const searchCustom = (
       continue;
     }
     const storedPrimary = store.getCell(
-      "customQuestions",
+      tables.meta,
       decoded.questionId,
       "primaryLang"
     );
@@ -105,7 +124,7 @@ export const searchCustom = (
           categoria,
           text: decoded.content.q.text,
           lang: decoded.lang,
-          source: "custom",
+          source: tables.source,
           position,
         },
       });
@@ -121,3 +140,19 @@ export const searchCustom = (
     )
     .slice(0, cap);
 };
+
+export const searchCustom = (
+  query: string,
+  store: Store,
+  lang?: Language,
+  limit = 50
+): SearchResult[] =>
+  searchStoredQuestions(query, store, CUSTOM_TABLES, lang, limit);
+
+export const searchQuestionEdits = (
+  query: string,
+  store: Store,
+  lang?: Language,
+  limit = 50
+): SearchResult[] =>
+  searchStoredQuestions(query, store, EDIT_TABLES, lang, limit);

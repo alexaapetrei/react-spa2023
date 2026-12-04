@@ -4,6 +4,7 @@ import type { MergeableStore, Store } from "tinybase";
 import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
+import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
 import { categoriesSnapshot } from "@/lib/db/categories";
 import {
   categoryDeleteCounts as countsForCategory,
@@ -16,6 +17,7 @@ import {
   addCustomQuestions,
   customQuestionsSnapshot,
   removeCustomQuestion,
+  restoreCustomQuestion,
   updateCustomQuestion,
 } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
@@ -27,6 +29,12 @@ import {
   clearCategory,
   recordAnswer,
 } from "@/lib/db/progress";
+import {
+  removeQuestionEdit,
+  restoreQuestionEdit,
+  saveQuestionEdit,
+} from "@/lib/db/question-edits";
+import type { StoredQuestionEdit } from "@/lib/db/question-edits";
 import type { CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
 import type { ParsedQuestionSet } from "@/lib/db/zip";
@@ -55,6 +63,16 @@ export interface UserDataShape {
     draft: CustomQuestionDraft
   ) => Effect.Effect<StoredCustomQuestion>;
   readonly deleteCustomQuestion: (id: string) => Effect.Effect<void>;
+  readonly restoreCustomQuestion: (
+    question: StoredCustomQuestion
+  ) => Effect.Effect<void>;
+  readonly saveQuestionEdit: (
+    draft: CustomQuestionDraft
+  ) => Effect.Effect<StoredQuestionEdit>;
+  readonly deleteQuestionEdit: (id: string) => Effect.Effect<void>;
+  readonly restoreQuestionEdit: (
+    edit: StoredQuestionEdit
+  ) => Effect.Effect<void>;
   readonly categoryDeleteCounts?: (
     id: string
   ) => Effect.Effect<CategoryDeleteCounts>;
@@ -127,6 +145,20 @@ const createUserData = (store: Store): UserDataShape => ({
   saveCustomQuestion: (draft) => saveQuestion(store, draft),
   deleteCustomQuestion: (id) =>
     Effect.promise(() => removeCustomQuestion(id, store)),
+  restoreCustomQuestion: (question) =>
+    Effect.sync(() => {
+      restoreCustomQuestion(question, store);
+    }),
+  saveQuestionEdit: (draft) =>
+    Effect.promise(() => saveQuestionEdit(draft, store)),
+  deleteQuestionEdit: (id) =>
+    Effect.sync(() => {
+      removeQuestionEdit(id, store);
+    }),
+  restoreQuestionEdit: (edit) =>
+    Effect.sync(() => {
+      restoreQuestionEdit(edit, store);
+    }),
   categoryDeleteCounts: (id) => Effect.sync(() => countsForCategory(id, store)),
   deleteCategory: (id) =>
     Effect.promise(() => deleteCategoryCascade(id, store)),
@@ -162,12 +194,15 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     ),
     Progress.layer,
     CustomQuestions.layer,
-    Categories.layer
+    Categories.layer,
+    QuestionEdits.layer
   );
 
   static layerFor(
     store: MergeableStore
-  ): Layer.Layer<UserData | Progress | CustomQuestions | Categories> {
+  ): Layer.Layer<
+    UserData | Progress | CustomQuestions | Categories | QuestionEdits
+  > {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }
 }

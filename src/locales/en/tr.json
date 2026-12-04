@@ -28,7 +28,9 @@
     "language": "Language",
     "resetCategory": "Start over this category",
     "resetCategoryConfirmTitle": "Start over?",
-    "resetCategoryConfirmText": "This will clear your progress for this category only. It cannot be undone."
+    "resetCategoryConfirmText": "This will clear your progress for this category only. It cannot be undone.",
+    "undo": "Undo",
+    "dismiss": "Dismiss"
   },
   "test": {
     "done": "Good job , you finished the set, now redo the questions you failed",
@@ -161,7 +163,18 @@
     "importError": "Could not import this set. Choose a valid question-set ZIP exported from this app.",
     "editQuestion": "Edit question",
     "update": "Update question",
-    "cancelEdit": "Cancel editing"
+    "cancelEdit": "Cancel editing",
+    "builtIn": "Built-in",
+    "edited": "Edited",
+    "filterQuestions": "Search questions",
+    "showMore": "Show more",
+    "noMatches": "No questions match this search.",
+    "reset": "Reset to original",
+    "resetConfirmTitle": "Reset this question?",
+    "resetConfirmText": "Your changes are removed and the built-in question returns.",
+    "tabsLabel": "Question views",
+    "questionDeleted": "Question deleted.",
+    "editReverted": "Built-in question restored."
   },
   "removed": {
     "title": "Removed categories",

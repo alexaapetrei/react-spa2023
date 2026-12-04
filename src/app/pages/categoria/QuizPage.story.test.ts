@@ -42,6 +42,7 @@ describe("QuizPage state", () => {
 
       story.given(initialModel, { categoria: corpus });
       story.keepPending("customQuestions");
+      story.keepPending("questionEdits");
       story.keepPending("categories");
 
       story.send(QuestionRunMessage.ToggledAnswer({ key: "a" }));

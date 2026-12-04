@@ -6,14 +6,24 @@ import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
 import { Categories } from "@/app/queries/Categories.ts";
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { I18n, LANGUAGE_STORAGE_KEY, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { addCategory } from "@/lib/db/category-write";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import { loadCorpus } from "@/lib/db/corpus/corpus";
+import {
+  addCustomQuestion,
+  customQuestionsSnapshot,
+} from "@/lib/db/custom-questions";
 import { hasMedia } from "@/lib/db/media";
+import {
+  questionEditsSnapshot,
+  saveQuestionEdit,
+} from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
+import { LANGUAGES } from "@/lib/db/types";
 
 import { QuestionForm, QuestionFormMessage } from "./QuestionForm.ts";
 
@@ -21,7 +31,9 @@ const formLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
-    UserStore.layerFor(store)
+    UserStore.layerFor(store),
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const failingUserData: UserDataShape = {
@@ -32,6 +44,10 @@ const failingUserData: UserDataShape = {
   resetAllProgress: () => Effect.void,
   saveCustomQuestion: () => Effect.die(new Error("Quota exceeded.")),
   deleteCustomQuestion: () => Effect.void,
+  restoreCustomQuestion: () => Effect.void,
+  saveQuestionEdit: () => Effect.die(new Error("Quota exceeded.")),
+  deleteQuestionEdit: () => Effect.void,
+  restoreQuestionEdit: () => Effect.void,
   importSet: () => Effect.succeed(0),
   exportSet: () => Effect.succeed(new Blob()),
 };
@@ -42,9 +58,19 @@ const failingLayer = () => {
     I18n.layerFor(createI18n()),
     Layer.succeed(UserData, failingUserData),
     UserStore.layerFor(store),
-    Categories.layerFor(store)
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
   ).pipe(Layer.provideMerge(TestHost.layer()));
 };
+
+const categoriesLayer = (store: MergeableStore) =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store),
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
+  ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
 
@@ -246,6 +272,7 @@ describe("Question form", () => {
     Effect.gen(function* alignsAnswerKeys() {
       const story = yield* Story.make(QuestionForm, {});
       story.keepPending("categories");
+      story.keepPending("customQuestions");
 
       story.send(QuestionFormMessage.PressedAddAnswer());
 
@@ -408,7 +435,6 @@ describe("Question form", () => {
       yield* play.expect(romanian).toHaveAttribute("tabindex", "0");
 
       yield* play.type(questionField(), "Română");
-      yield* play.click(HtmlLocator.role("button", { name: "Add language" }));
       yield* play.click(german);
 
       yield* play.expect(german).toHaveAttribute("aria-pressed", "true");
@@ -472,7 +498,6 @@ describe("Question form", () => {
       yield* play.type(answerField("A"), "Paris");
       yield* play.type(answerField("B"), "Lyon");
       yield* play.click(correctButton("A"));
-      yield* play.click(HtmlLocator.role("button", { name: "Add language" }));
       yield* play.click(languageButton("Deutsch"));
       yield* play.type(questionField(), "Hauptstadt Frankreichs?");
       yield* play.click(saveButton());
@@ -529,4 +554,146 @@ describe("Question form", () => {
         .toHaveAttribute("aria-invalid", false);
     }).pipe(Effect.scoped, Effect.provide(failingLayer()))
   );
+
+  it.effect("shows every language the category has questions in", () =>
+    Effect.gen(function* showsCategoryLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, { category: "a" });
+
+      for (const name of ["Română", "English", "Deutsch", "Magyar"]) {
+        yield* play.expect(languageButton(name)).toExist();
+      }
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(createUserStore())))
+  );
+
+  it.effect("shows only the languages a built-in category has content in", () =>
+    Effect.gen(function* showsDanLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, { category: "dan" });
+
+      yield* play.expect(languageButton("Română")).toExist();
+      yield* play.expect(languageButton("English")).toBeAbsent();
+      yield* play.expect(languageButton("Deutsch")).toBeAbsent();
+      yield* play.expect(languageButton("Magyar")).toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Add language" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(createUserStore())))
+  );
+
+  it.effect("shows only the languages a custom category has labels for", () => {
+    const store = createUserStore();
+    const category = addCategory({ en: "Bikes", de: "Räder" }, store);
+
+    return Effect.gen(function* showsCustomCategoryLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: category.id,
+      });
+
+      yield* play.expect(languageButton("Română")).toExist();
+      yield* play.expect(languageButton("English")).toExist();
+      yield* play.expect(languageButton("Deutsch")).toExist();
+      yield* play.expect(languageButton("Magyar")).toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Add language" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(store)));
+  });
+
+  it.effect(
+    "shows a language a custom category reaches through its questions",
+    () => {
+      const store = createUserStore();
+      const category = addCategory({ ro: "Diverse locale" }, store);
+
+      return Effect.gen(function* showsQuestionLanguages() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            {
+              categoria: category.id,
+              primaryLang: "en",
+              correct: ["a"],
+              q: { text: { en: "Question?" } },
+              ans: {
+                a: { text: { en: "Yes" } },
+                b: { text: { en: "No" } },
+              },
+            },
+            store
+          )
+        );
+
+        const play = yield* HtmlPlay.make(QuestionForm, {
+          category: category.id,
+        });
+
+        yield* play.expect(languageButton("Română")).toExist();
+        yield* play.expect(languageButton("English")).toExist();
+        yield* play.expect(languageButton("Deutsch")).toBeAbsent();
+      }).pipe(Effect.scoped, Effect.provide(categoriesLayer(store)));
+    }
+  );
+
+  it.effect("edits a built-in question in place", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* editsBuiltIn() {
+      yield* Effect.promise(() =>
+        Promise.all(LANGUAGES.map((language) => loadCorpus(language)))
+      );
+
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: "a",
+        questionId: "a-1066",
+      });
+
+      yield* play.expect(updateButton()).toExist();
+
+      const loaded = play.root.model()?.question.text.ro ?? "";
+
+      assert.isTrue(loaded.length > 0);
+
+      yield* play.type(questionField(), "Edited built-in prompt");
+      yield* play.click(updateButton());
+
+      const edits = questionEditsSnapshot(store);
+
+      assert.strictEqual(edits.length, 1);
+      assert.strictEqual(edits[0]?.id, "a-1066");
+      assert.strictEqual(
+        edits[0]?.content.ro?.q.text,
+        "Edited built-in prompt"
+      );
+      assert.deepStrictEqual(customQuestionsSnapshot(store), []);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("loads a stored edit when editing a built-in question", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* loadsStoredEdit() {
+      yield* Effect.promise(() =>
+        saveQuestionEdit(
+          {
+            id: "a-1066",
+            categoria: "a",
+            primaryLang: "ro",
+            correct: ["a"],
+            q: { text: { ro: "Stored edit" } },
+            ans: {
+              a: { text: { ro: "Right" } },
+              b: { text: { ro: "Wrong" } },
+            },
+          },
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: "a",
+        questionId: "a-1066",
+      });
+
+      yield* play.expect(questionField()).toHaveValue("Stored edit");
+      assert.isTrue(play.root.model()?.editingBuiltIn ?? false);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
 });

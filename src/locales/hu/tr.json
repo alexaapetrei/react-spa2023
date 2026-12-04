@@ -28,7 +28,9 @@
     "language": "Nyelv",
     "resetCategory": "Kategória újraindítása",
     "resetCategoryConfirmTitle": "Újraindítás?",
-    "resetCategoryConfirmText": "Ez csak ennél a kategóriánál törli a haladásodat. Nem visszavonható."
+    "resetCategoryConfirmText": "Ez csak ennél a kategóriánál törli a haladásodat. Nem visszavonható.",
+    "undo": "Visszavonás",
+    "dismiss": "Bezárás"
   },
   "test": {
     "done": "Jó munka, befejezted a készletet, most ismételd meg a hibás kérdéseket",
@@ -161,7 +163,18 @@
     "importError": "A készlet importálása nem sikerült. Válassz egy ebből az alkalmazásból exportált, érvényes ZIP-fájlt.",
     "editQuestion": "Kérdés szerkesztése",
     "update": "Kérdés frissítése",
-    "cancelEdit": "Szerkesztés megszakítása"
+    "cancelEdit": "Szerkesztés megszakítása",
+    "builtIn": "Beépített",
+    "edited": "Szerkesztett",
+    "filterQuestions": "Kérdések keresése",
+    "showMore": "Továbbiak",
+    "noMatches": "Nincs a keresésnek megfelelő kérdés.",
+    "reset": "Visszaállítás eredetire",
+    "resetConfirmTitle": "Visszaállítod a kérdést?",
+    "resetConfirmText": "A módosítások törlődnek, és az eredeti kérdés tér vissza.",
+    "tabsLabel": "Kérdésnézet",
+    "questionDeleted": "Kérdés törölve.",
+    "editReverted": "A beépített kérdés visszaállítva."
   },
   "removed": {
     "title": "Eltávolított kategóriák",

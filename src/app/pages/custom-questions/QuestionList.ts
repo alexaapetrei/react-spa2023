@@ -1,30 +1,51 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Pencil, Trash2 } from "@lucide/icons";
+import { Pencil, RotateCcw, Trash2, X } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
+import { AsyncResult } from "effect/reactivity";
 
-import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
+import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { QuestionEdits, questionEditsOf } from "@/app/queries/QuestionEdits.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Badge } from "@/app/ui/badge.ts";
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
+import { Input } from "@/app/ui/input.ts";
 import { Separator } from "@/app/ui/separator.ts";
 import { labelOf } from "@/lib/db/categories";
+import { contentText } from "@/lib/db/corpus/corpus";
+import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { answerKeysOf, toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
+import type { StoredQuestionEdit } from "@/lib/db/question-edits";
+import { isStoredQuestion } from "@/lib/db/stored-questions";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language, MediaId } from "@/lib/db/types";
+import type { Category } from "@/lib/quiz-types";
+
+import { ResetQuestionEdit } from "./ResetQuestionEdit.ts";
+import { RestoreQuestion } from "./RestoreQuestion.ts";
+
+const PAGE_SIZE = 50;
+const UNDO_MS = 8000;
+
+const UndoState = Schema.Struct({
+  kind: Schema.Literals(["deleted", "reset"]),
+  question: Schema.declare(isStoredQuestion),
+});
 
 const QuestionListModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
-  pendingDelete: Schema.NullOr(Schema.String),
+  filter: Schema.String,
+  shown: Schema.Number,
+  undo: Schema.NullOr(UndoState),
 });
 
 const QuestionListEvents = UiSchema.TaggedEnum({
@@ -34,9 +55,12 @@ const QuestionListEvents = UiSchema.TaggedEnum({
 const QuestionListMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   PressedEdit: { id: Schema.String },
-  OpenedDelete: { id: Schema.String },
-  ClosedDelete: {},
-  ConfirmedDelete: {},
+  PressedDelete: { id: Schema.String },
+  PressedReset: { id: Schema.String },
+  UpdatedFilter: { value: Schema.String },
+  ShownMore: {},
+  Undone: {},
+  ClearedUndo: {},
 });
 
 export class DeleteCustomQuestion extends Command.Service<DeleteCustomQuestion>()(
@@ -67,6 +91,44 @@ const questionContent = (
   }
   return { text: content.text[language] ?? "", imageId: content.imageId };
 };
+
+const builtInContent = (
+  question: Category,
+  edit: StoredQuestionEdit | undefined,
+  language: Language
+) => ({
+  text: contentText(
+    edit === undefined ? question.q : toQuizQuestion(edit, language).q,
+    language
+  ),
+  answers:
+    edit === undefined
+      ? Object.keys(question.ans).length
+      : answerKeysOf(edit).length,
+});
+
+const quizSearch = (quiz: Category, language: Language): string =>
+  normalizeSearchText(
+    [
+      contentText(quiz.q, language),
+      ...Object.values(quiz.ans).map((answer) => contentText(answer, language)),
+    ].join(" ")
+  );
+
+const builtInSearch = (
+  question: Category,
+  edit: StoredQuestionEdit | undefined,
+  language: Language
+): string =>
+  quizSearch(
+    edit === undefined ? question : toQuizQuestion(edit, language),
+    language
+  );
+
+const storedSearch = (
+  question: StoredCustomQuestion,
+  language: Language
+): string => quizSearch(toQuizQuestion(question, language), language);
 
 interface QuestionRowOptions<Msg> {
   readonly question: StoredCustomQuestion;
@@ -134,6 +196,70 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
     );
 };
 
+interface BuiltInRowOptions<Msg> {
+  readonly question: Category;
+  readonly edit: StoredQuestionEdit | undefined;
+  readonly language: Language;
+  readonly builtInLabel: string;
+  readonly editedLabel: string;
+  readonly answersLabel: string;
+  readonly editLabel: string;
+  readonly resetLabel: string;
+  readonly onEdit: Msg;
+  readonly onReset: Msg;
+}
+
+const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
+  const content = builtInContent(
+    options.question,
+    options.edit,
+    options.language
+  );
+  return h.article
+    .class("space-y-2")
+    .attr("data-slot", "built-in-question-row")
+    .children(
+      h.div.class("flex items-start justify-between gap-2").children(
+        h.div
+          .class("flex min-w-0 flex-wrap items-center gap-2")
+          .children(
+            Badge(h, { variant: "secondary", class: "shrink-0" }).children(
+              options.builtInLabel
+            ),
+            options.edit === undefined
+              ? undefined
+              : Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                  options.editedLabel
+                ),
+            h.span
+              .class("text-muted-foreground text-xs")
+              .children(`${content.answers} ${options.answersLabel}`)
+          ),
+        h.div.class("flex shrink-0").children(
+          Button(h, {
+            variant: "ghost",
+            size: "icon-sm",
+            onPress: options.onEdit,
+          })
+            .attr("aria-label", options.editLabel)
+            .attr("title", options.editLabel)
+            .children(Icon(h, { icon: Pencil })),
+          options.edit === undefined
+            ? undefined
+            : Button(h, {
+                variant: "ghost",
+                size: "icon-sm",
+                onPress: options.onReset,
+              })
+                .attr("aria-label", options.resetLabel)
+                .attr("title", options.resetLabel)
+                .children(Icon(h, { icon: RotateCcw }))
+        )
+      ),
+      h.p.class("text-sm leading-snug font-medium").children(content.text)
+    );
+};
+
 const QuestionListBase = Html.component({
   name: "QuestionList",
   props: Schema.Struct({ category: Schema.optional(Schema.String) }),
@@ -145,32 +271,62 @@ const QuestionListBase = Html.component({
       query: CustomQuestions,
       args: () => ({}),
     },
+    questionEdits: {
+      query: QuestionEdits,
+      args: () => ({}),
+    },
     categories: {
       query: Categories,
       args: () => ({}),
+    },
+    categoria: {
+      query: LoadCategoria,
+      args: ({ model }) => ({ language: model.language }),
     },
   },
 }).make({
   init: () => ({
     language: currentLanguage(),
-    pendingDelete: null,
+    filter: "",
+    shown: PAGE_SIZE,
+    undo: null,
   }),
   update: ($, message) =>
     QuestionListMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       PressedEdit: ({ id }) => $.emit(QuestionListEvents.RequestedEdit({ id })),
-      OpenedDelete: ({ id }) => $.evolve({ pendingDelete: id }),
-      ClosedDelete: () => $.evolve({ pendingDelete: null }),
-      ConfirmedDelete: () => {
-        const id = $.model.pendingDelete;
-        return id === null
+      PressedDelete: ({ id }) => {
+        const question = customQuestionsOf($.queries.customQuestions).find(
+          (candidate) => candidate.id === id
+        );
+        return question === undefined
           ? $.model
-          : $.evolve({ pendingDelete: null }).run(
-              DeleteCustomQuestion.make({ id })
-            );
+          : $.evolve({
+              undo: { kind: "deleted", question },
+            }).run(DeleteCustomQuestion.make({ id }));
       },
+      PressedReset: ({ id }) => {
+        const question = questionEditsOf($.queries.questionEdits).find(
+          (edit) => edit.id === id
+        );
+        return question === undefined
+          ? $.model
+          : $.evolve({
+              undo: { kind: "reset", question },
+            }).run(ResetQuestionEdit.make({ id }));
+      },
+      UpdatedFilter: ({ value }) =>
+        $.evolve({ filter: value, shown: PAGE_SIZE }),
+      ShownMore: () => $.evolve({ shown: $.model.shown + PAGE_SIZE }),
+      Undone: () => {
+        const { undo } = $.model;
+        return undo === null
+          ? $.model
+          : $.evolve({ undo: null }).run(RestoreQuestion.make(undo));
+      },
+      ClearedUndo: () => $.evolve({ undo: null }),
     }),
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
     Subscription.make(
       "language",
       Stream.fromEffect(I18n).pipe(
@@ -180,6 +336,18 @@ const QuestionListBase = Html.component({
         )
       )
     ),
+    ...(model.undo === null
+      ? []
+      : [
+          Subscription.make(
+            "undo",
+            `${model.undo.kind}:${model.undo.question.id}`,
+            () =>
+              Stream.fromEffect(Effect.sleep(`${UNDO_MS} millis`)).pipe(
+                Stream.map(() => QuestionListMessage.ClearedUndo())
+              )
+          ),
+        ]),
   ],
   view: (h, model) => {
     const { language } = model;
@@ -189,104 +357,154 @@ const QuestionListBase = Html.component({
       category === undefined
         ? all
         : all.filter((question) => question.categoria === category);
+    const edits = questionEditsOf(h.queries.questionEdits);
+    const editsById = new Map(edits.map((edit) => [edit.id, edit] as const));
     const categories = categoriesOf(h.queries.categories);
     const editLabel = translate(language, "custom.editQuestion");
     const deleteLabel = translate(language, "custom.delete");
     const answersLabel = translate(language, "custom.answers");
-    const title =
+    const builtInQuestions =
       category === undefined
-        ? translate(language, "custom.savedTitle")
-        : labelOf(categories, category, language);
-    const pending =
-      model.pendingDelete === null
-        ? undefined
-        : questions.find((question) => question.id === model.pendingDelete);
+        ? []
+        : AsyncResult.match(h.queries.categoria, {
+            onInitial: () => [],
+            onFailure: () => [],
+            onSuccess: ({ value }) => value[category] ?? [],
+          });
+    const needle = normalizeSearchText(model.filter);
+    const customMatches = questions.filter(
+      (question) =>
+        needle.length === 0 || storedSearch(question, language).includes(needle)
+    );
+    const builtInMatches = builtInQuestions.filter(
+      (question) =>
+        needle.length === 0 ||
+        builtInSearch(question, editsById.get(question.id), language).includes(
+          needle
+        )
+    );
+    const shownBuiltIns = builtInMatches.slice(0, model.shown);
+    const empty = customMatches.length === 0 && shownBuiltIns.length === 0;
 
     return h.div.class("contents").children(
       h.section
         .class("flex flex-col gap-4")
         .attr("data-slot", "question-list")
         .children(
-          h.div
-            .class("flex flex-col gap-1")
-            .children(
-              h.h2
-                .class("flex items-center gap-2 text-base font-semibold")
-                .children(
-                  title,
-                  Badge(h, { variant: "secondary" }).children(
-                    String(questions.length)
+          Input(h, {
+            value: model.filter,
+            onUpdate: ({ value }) =>
+              QuestionListMessage.UpdatedFilter({ value }),
+          })
+            .attr("type", "search")
+            .attr("placeholder", translate(language, "custom.filterQuestions"))
+            .attr("aria-label", translate(language, "custom.filterQuestions")),
+          ...(empty
+            ? [
+                h.p
+                  .class("text-muted-foreground text-sm")
+                  .children(
+                    translate(
+                      language,
+                      needle.length === 0
+                        ? "custom.emptyTitle"
+                        : "custom.noMatches"
+                    )
+                  ),
+              ]
+            : [
+                ...customMatches.map((question, index) =>
+                  h.div.children(
+                    index > 0 ? Separator(h, { class: "mb-3" }) : undefined,
+                    QuestionRow(h, {
+                      question,
+                      language,
+                      categoryName: labelOf(
+                        categories,
+                        question.categoria,
+                        language
+                      ),
+                      answersLabel,
+                      editLabel,
+                      deleteLabel,
+                      showCategory: category === undefined,
+                      onEdit: QuestionListMessage.PressedEdit({
+                        id: question.id,
+                      }),
+                      onDelete: QuestionListMessage.PressedDelete({
+                        id: question.id,
+                      }),
+                    })
                   )
                 ),
-              h.p
-                .class("text-muted-foreground text-sm")
-                .children(translate(language, "custom.savedHint"))
-            ),
-          questions.length > 0
-            ? questions.map((question, index) =>
-                h.div.children(
-                  index > 0 ? Separator(h, { class: "mb-3" }) : undefined,
-                  QuestionRow(h, {
-                    question,
-                    language,
-                    categoryName: labelOf(
-                      categories,
-                      question.categoria,
-                      language
-                    ),
-                    answersLabel,
-                    editLabel,
-                    deleteLabel,
-                    showCategory: category === undefined,
-                    onEdit: QuestionListMessage.PressedEdit({
-                      id: question.id,
-                    }),
-                    onDelete: QuestionListMessage.OpenedDelete({
-                      id: question.id,
-                    }),
-                  })
-                )
-              )
-            : h.div
-                .class("flex flex-col gap-1")
-                .children(
-                  h.p
-                    .class("text-sm font-medium")
-                    .children(
-                      translate(
-                        language,
-                        category === undefined
-                          ? "custom.empty"
-                          : "custom.emptyTitle"
-                      )
-                    ),
-                  category === undefined
-                    ? undefined
-                    : h.p
-                        .class("text-muted-foreground text-sm")
-                        .children(
-                          translate(language, "custom.emptyCategoryHint")
-                        )
-                )
+                ...shownBuiltIns.map((question, index) =>
+                  h.div.children(
+                    customMatches.length + index > 0
+                      ? Separator(h, { class: "mb-3" })
+                      : undefined,
+                    BuiltInRow(h, {
+                      question,
+                      edit: editsById.get(question.id),
+                      language,
+                      builtInLabel: translate(language, "custom.builtIn"),
+                      editedLabel: translate(language, "custom.edited"),
+                      answersLabel,
+                      editLabel,
+                      resetLabel: translate(language, "custom.reset"),
+                      onEdit: QuestionListMessage.PressedEdit({
+                        id: question.id,
+                      }),
+                      onReset: QuestionListMessage.PressedReset({
+                        id: question.id,
+                      }),
+                    })
+                  )
+                ),
+              ]),
+          builtInMatches.length > shownBuiltIns.length
+            ? Button(h, {
+                variant: "outline",
+                onPress: QuestionListMessage.ShownMore(),
+              }).children(translate(language, "custom.showMore"))
+            : undefined
         ),
-      ConfirmDialog(h, {
-        key: "confirm-delete",
-        open: model.pendingDelete !== null,
-        title: `${deleteLabel}?`,
-        description:
-          pending === undefined
-            ? undefined
-            : questionContent(pending, language).text,
-        cancelLabel: translate(language, "common.cancel"),
-        confirmLabel: deleteLabel,
-        destructive: true,
-        onConfirm: QuestionListMessage.ConfirmedDelete(),
-        onClose: QuestionListMessage.ClosedDelete(),
-      })
+      model.undo === null
+        ? undefined
+        : h.div
+            .class(
+              "bg-popover text-popover-foreground fixed inset-x-3 bottom-4 z-50 mx-auto flex max-w-md items-center gap-2 rounded-xl border px-3 py-2 shadow-lg"
+            )
+            .attr("role", "status")
+            .children(
+              h.span
+                .class("min-w-0 flex-1 text-sm")
+                .children(
+                  translate(
+                    language,
+                    model.undo.kind === "deleted"
+                      ? "custom.questionDeleted"
+                      : "custom.editReverted"
+                  )
+                ),
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                onPress: QuestionListMessage.Undone(),
+              }).children(translate(language, "common.undo")),
+              Button(h, {
+                variant: "ghost",
+                size: "icon-sm",
+                onPress: QuestionListMessage.ClearedUndo(),
+              })
+                .attr("aria-label", translate(language, "common.dismiss"))
+                .children(Icon(h, { icon: X }))
+            )
     );
   },
 });
 
 export const QuestionList = Component.provide(QuestionListBase, [
   DeleteCustomQuestion.layer,
+  ResetQuestionEdit.layer,
+  RestoreQuestion.layer,
 ]);

@@ -28,7 +28,9 @@
     "language": "Sprache",
     "resetCategory": "Kategorie neu starten",
     "resetCategoryConfirmTitle": "Neu starten?",
-    "resetCategoryConfirmText": "Dies löscht deinen Fortschritt nur für diese Kategorie. Es kann nicht rückgängig gemacht werden."
+    "resetCategoryConfirmText": "Dies löscht deinen Fortschritt nur für diese Kategorie. Es kann nicht rückgängig gemacht werden.",
+    "undo": "Rückgängig",
+    "dismiss": "Schließen"
   },
   "test": {
     "done": "Gute Arbeit, du hast den Satz fertiggestellt. Bearbeite nun die Fragen, bei denen du Fehler gemacht hast",
@@ -161,7 +163,18 @@
     "importError": "Dieses Set konnte nicht importiert werden. Wähle eine gültige, von dieser App exportierte ZIP-Datei.",
     "editQuestion": "Frage bearbeiten",
     "update": "Frage aktualisieren",
-    "cancelEdit": "Bearbeitung abbrechen"
+    "cancelEdit": "Bearbeitung abbrechen",
+    "builtIn": "Integriert",
+    "edited": "Bearbeitet",
+    "filterQuestions": "Fragen suchen",
+    "showMore": "Mehr anzeigen",
+    "noMatches": "Keine Fragen passen zu dieser Suche.",
+    "reset": "Auf Original zurücksetzen",
+    "resetConfirmTitle": "Frage zurücksetzen?",
+    "resetConfirmText": "Deine Änderungen werden entfernt und die integrierte Frage kehrt zurück.",
+    "tabsLabel": "Fragenansicht",
+    "questionDeleted": "Frage gelöscht.",
+    "editReverted": "Integrierte Frage wiederhergestellt."
   },
   "removed": {
     "title": "Entfernte Kategorien",

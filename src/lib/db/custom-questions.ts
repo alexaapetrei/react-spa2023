@@ -2,30 +2,29 @@ import type { Row, Store } from "tinybase";
 
 import {
   collectDraftImages,
-  contentFromRow,
-  contentRow,
-  metaFromRow,
-  primaryLanguageOfContent,
-  questionRow,
   storedFromDraft,
   validateDraft,
 } from "./custom-question-codec.ts";
 import type { StoredCustomQuestion } from "./custom-question-codec.ts";
-import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
-import { LANGUAGES } from "./types.ts";
-import type {
-  CustomQuestionDraft,
-  Language,
-  MediaId,
-  Verdict,
-} from "./types.ts";
+import {
+  deleteStoredQuestion,
+  storedQuestionsIn,
+  writeStoredQuestion,
+} from "./stored-questions.ts";
+import type { StoredQuestionTables } from "./stored-questions.ts";
+import type { CustomQuestionDraft, MediaId, Verdict } from "./types.ts";
 
 export { searchCustom } from "./custom-search.ts";
 export { toQuizQuestion } from "./custom-question-codec.ts";
 export type { StoredCustomQuestion } from "./custom-question-codec.ts";
 
 const EMPTY: readonly StoredCustomQuestion[] = Object.freeze([]);
+
+const TABLES: StoredQuestionTables = {
+  meta: "customQuestions",
+  content: "customContent",
+};
 
 const randomSuffix = (): string => Math.random().toString(36).slice(2, 8);
 
@@ -78,58 +77,9 @@ const resolveMedia = async (
   return new Map(entries);
 };
 
-const compareQuestions = (
-  left: StoredCustomQuestion,
-  right: StoredCustomQuestion
-): number => {
-  if (left.createdAt !== right.createdAt) {
-    return left.createdAt - right.createdAt;
-  }
-  if (left.id === right.id) {
-    return 0;
-  }
-  return left.id < right.id ? -1 : 1;
-};
-
 const deriveQuestions = (store: Store): readonly StoredCustomQuestion[] => {
-  const questions = new Map<string, StoredCustomQuestion>();
-  const storedPrimary = new Map<string, Language>();
-  for (const [rowId, row] of Object.entries(
-    store.getTable("customQuestions")
-  )) {
-    const meta = metaFromRow(row);
-    if (meta === undefined) {
-      continue;
-    }
-    questions.set(rowId, {
-      id: rowId,
-      ...meta,
-      primaryLang: meta.primaryLang ?? "ro",
-      content: {},
-    });
-    if (meta.primaryLang !== undefined) {
-      storedPrimary.set(rowId, meta.primaryLang);
-    }
-  }
-  if (questions.size === 0) {
-    return EMPTY;
-  }
-  for (const [rowId, row] of Object.entries(store.getTable("customContent"))) {
-    const decoded = contentFromRow(rowId, row);
-    if (decoded === undefined) {
-      continue;
-    }
-    const question = questions.get(decoded.questionId);
-    if (question === undefined) {
-      continue;
-    }
-    question.content[decoded.lang] = decoded.content;
-  }
-  for (const [id, question] of questions) {
-    question.primaryLang =
-      storedPrimary.get(id) ?? primaryLanguageOfContent(question.content);
-  }
-  return [...questions.values()].toSorted(compareQuestions);
+  const questions = storedQuestionsIn(store, TABLES);
+  return questions.length === 0 ? EMPTY : questions;
 };
 
 export const customQuestionsSnapshot = (
@@ -137,25 +87,11 @@ export const customQuestionsSnapshot = (
 ): readonly StoredCustomQuestion[] => deriveQuestions(store);
 
 const writeQuestion = (store: Store, question: StoredCustomQuestion): void => {
-  store.setRow("customQuestions", question.id, questionRow(question));
-  for (const lang of LANGUAGES) {
-    const content = question.content[lang];
-    if (content === undefined) {
-      continue;
-    }
-    store.setRow(
-      "customContent",
-      customContentRowId(question.id, lang),
-      contentRow(question.id, lang, content)
-    );
-  }
+  writeStoredQuestion(store, TABLES, question);
 };
 
 const deleteQuestion = (store: Store, id: string): void => {
-  store.delRow("customQuestions", id);
-  for (const lang of LANGUAGES) {
-    store.delRow("customContent", customContentRowId(id, lang));
-  }
+  deleteStoredQuestion(store, TABLES, id);
 };
 
 const isVerdict = (value: unknown): value is Verdict =>
@@ -267,4 +203,13 @@ export const removeCustomQuestion = (
     deleteQuestion(store, id);
   });
   return Promise.resolve();
+};
+
+export const restoreCustomQuestion = (
+  question: StoredCustomQuestion,
+  store: Store
+): void => {
+  store.transaction(() => {
+    writeQuestion(store, question);
+  });
 };

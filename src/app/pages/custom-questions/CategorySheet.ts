@@ -1,11 +1,9 @@
 import { Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { ChevronDown, ChevronUp } from "@lucide/icons";
 import { Effect, Queue, Schema, Stream } from "effect";
 
 import { velocityOver } from "@/app/components/swipe.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
-import { Icon } from "@/app/ui/icon.ts";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
@@ -340,11 +338,7 @@ const CategorySheetBase = Html.component({
                       h.small
                         .class("text-muted-foreground truncate text-xs")
                         .children(peekCount)
-                    ),
-                  Icon(h, {
-                    icon: h.props.open ? ChevronUp : ChevronDown,
-                    class: "size-6 shrink-0 opacity-60",
-                  })
+                    )
                 ),
               h.span
                 .class("flex w-full justify-center pt-0.5 pb-0")

@@ -28,7 +28,9 @@
     "language": "Limba",
     "resetCategory": "Reîncepe această categorie",
     "resetCategoryConfirmTitle": "Reîncepi?",
-    "resetCategoryConfirmText": "Aceasta va șterge progresul doar pentru această categorie. Nu poate fi anulat."
+    "resetCategoryConfirmText": "Aceasta va șterge progresul doar pentru această categorie. Nu poate fi anulat.",
+    "undo": "Anulează",
+    "dismiss": "Închide"
   },
   "test": {
     "done": "Super, ai terminat runda. Acum treci prin întrebările greșite",
@@ -161,7 +163,18 @@
     "importError": "Setul nu a putut fi importat. Alege un fișier ZIP valid exportat din această aplicație.",
     "editQuestion": "Editează întrebarea",
     "update": "Actualizează întrebarea",
-    "cancelEdit": "Anulează editarea"
+    "cancelEdit": "Anulează editarea",
+    "builtIn": "Inclusă",
+    "edited": "Editată",
+    "filterQuestions": "Caută întrebări",
+    "showMore": "Arată mai multe",
+    "noMatches": "Nicio întrebare nu corespunde căutării.",
+    "reset": "Revino la original",
+    "resetConfirmTitle": "Resetezi întrebarea?",
+    "resetConfirmText": "Modificările se șterg și revine întrebarea inclusă.",
+    "tabsLabel": "Vizualizare întrebări",
+    "questionDeleted": "Întrebarea a fost ștearsă.",
+    "editReverted": "Întrebarea inclusă a revenit."
   },
   "removed": {
     "title": "Categorii eliminate",

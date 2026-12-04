@@ -22,6 +22,7 @@ import {
 } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
+import { QuestionEdits, questionEditsOf } from "@/app/queries/QuestionEdits.ts";
 import {
   AppRoute,
   QuestionLocation,
@@ -43,6 +44,7 @@ import { toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import { restoreCategory } from "@/lib/db/hidden-categories";
 import { categoryStats } from "@/lib/db/progress";
+import type { StoredQuestionEdit } from "@/lib/db/question-edits";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 import type { Catego, Category } from "@/lib/quiz-types";
@@ -103,15 +105,24 @@ const corpusOf = (
 
 const questionsFor = (
   corpus: Catego | undefined,
+  edits: readonly StoredQuestionEdit[],
   custom: readonly StoredCustomQuestion[],
   categoria: string,
   language: Language
-): readonly Category[] => [
-  ...(corpus?.[categoria] ?? []),
-  ...custom.flatMap((question) =>
-    question.categoria === categoria ? [toQuizQuestion(question, language)] : []
-  ),
-];
+): readonly Category[] => {
+  const editById = new Map(edits.map((edit) => [edit.id, edit]));
+  return [
+    ...(corpus?.[categoria] ?? []).map((question) => {
+      const edit = editById.get(question.id);
+      return edit === undefined ? question : toQuizQuestion(edit, language);
+    }),
+    ...custom.flatMap((question) =>
+      question.categoria === categoria
+        ? [toQuizQuestion(question, language)]
+        : []
+    ),
+  ];
+};
 
 const wrongQuestionsOf = (
   questions: readonly Category[],
@@ -132,6 +143,7 @@ const selectedQuestionOf = (
   kind: QuestionKind,
   location: QuestionLocation,
   result: AsyncResultValue<Catego, string>,
+  edits: readonly StoredQuestionEdit[],
   custom: readonly StoredCustomQuestion[],
   language: Language,
   gresite: readonly string[]
@@ -142,7 +154,7 @@ const selectedQuestionOf = (
   }
   return questionsOf(
     kind,
-    questionsFor(corpusOf(result), custom, index.categoria, language),
+    questionsFor(corpusOf(result), edits, custom, index.categoria, language),
     gresite
   )[index.nr];
 };
@@ -235,6 +247,10 @@ const QuestionRunBase = Html.component({
       query: CustomQuestions,
       args: () => ({}),
     },
+    questionEdits: {
+      query: QuestionEdits,
+      args: () => ({}),
+    },
     categories: {
       query: Categories,
       args: () => ({}),
@@ -272,6 +288,7 @@ const QuestionRunBase = Html.component({
           $.props.kind,
           $.props.location,
           $.queries.categoria,
+          questionEditsOf($.queries.questionEdits),
           customQuestionsOf($.queries.customQuestions),
           $.model.language,
           gresite
@@ -378,6 +395,7 @@ const QuestionRunBase = Html.component({
 
     const questions = questionsFor(
       corpusOf(h.queries.categoria),
+      questionEditsOf(h.queries.questionEdits),
       customQuestionsOf(h.queries.customQuestions),
       categoria,
       language

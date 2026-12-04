@@ -23,6 +23,7 @@ export interface ContentFields {
 
 export const QuestionFields = Schema.Struct({
   editingId: Schema.NullOr(Schema.String),
+  builtIn: Schema.Boolean,
   categoria: Schema.String,
   primaryLang: Schema.Literals(LANGUAGES),
   question: ContentFields,
