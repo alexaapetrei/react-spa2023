@@ -71,6 +71,7 @@ const CategoryPanelEvents = UiSchema.TaggedEnum({
 
 const CategoryPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  PickedLabelLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedCreate: {},
   RequestedClose: {},
   SelectedCategory: { id: Schema.String },
@@ -105,6 +106,7 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
 
 const CategoryPanelModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
+  labelLanguage: Schema.Literals(LANGUAGES),
   labels: Schema.Struct({
     ro: Schema.String,
     en: Schema.String,
@@ -284,6 +286,7 @@ const CategoryPanelBase = Html.component({
 }).make({
   init: () => ({
     language: currentLanguage(),
+    labelLanguage: currentLanguage(),
     labels: emptyLabels(),
     status: "idle",
     creating: false,
@@ -296,11 +299,15 @@ const CategoryPanelBase = Html.component({
   }),
   update: ($, message) =>
     CategoryPanelMessage.match(message, {
-      ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ChangedLanguage: ({ language }) =>
+        $.evolve({ language, labelLanguage: language }),
+      PickedLabelLanguage: ({ language }) =>
+        $.evolve({ labelLanguage: language }),
       RequestedCreate: () =>
         $.evolve({
           creating: true,
           editingId: null,
+          labelLanguage: $.model.language,
           labels: emptyLabels(),
           status: "idle",
         }),
@@ -340,6 +347,7 @@ const CategoryPanelBase = Html.component({
         $.evolve({
           creating: true,
           editingId: id,
+          labelLanguage: $.model.language,
           labels: {
             ro: labels.ro,
             en: labels.en,
@@ -551,22 +559,41 @@ const CategoryPanelBase = Html.component({
           .class("border-border/60 flex flex-col gap-3 border-b pb-4")
           .attr("data-slot", "category-editor")
           .children(
-            h.div.class("grid gap-2").children(
-              ...LANGUAGES.map((language) =>
-                h.label.class("flex flex-col gap-1").children(
-                  h.span.class(labelClass).children(
-                    t("categories.name", {
-                      language: languageLabels[language],
-                    })
-                  ),
-                  Input(h, {
-                    value: model.labels[language],
-                    class: "w-full",
-                    onUpdate: ({ value }) =>
-                      CategoryPanelMessage.UpdatedLabel({ language, value }),
-                  })
+            h.div
+              .class("border-border flex items-center gap-1 border-b")
+              .children(
+                ...LANGUAGES.map((language) =>
+                  h.button
+                    .class(
+                      cn(
+                        "-mb-px border-b-2 px-3 py-1.5 text-xs font-semibold",
+                        model.labelLanguage === language
+                          ? "border-primary text-foreground"
+                          : "text-muted-foreground border-transparent"
+                      )
+                    )
+                    .attr("type", "button")
+                    .on("click", () =>
+                      CategoryPanelMessage.PickedLabelLanguage({ language })
+                    )
+                    .children(languageLabels[language])
                 )
-              )
+              ),
+            h.label.class("flex flex-col gap-1").children(
+              h.span.class(labelClass).children(
+                t("categories.name", {
+                  language: languageLabels[model.labelLanguage],
+                })
+              ),
+              Input(h, {
+                value: model.labels[model.labelLanguage],
+                class: "w-full",
+                onUpdate: ({ value }) =>
+                  CategoryPanelMessage.UpdatedLabel({
+                    language: model.labelLanguage,
+                    value,
+                  }),
+              })
             ),
             h.div.class("flex flex-wrap items-center gap-2").children(
               Button(h, {
