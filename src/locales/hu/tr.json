@@ -83,6 +83,7 @@
     "subtitle": "Hozz létre saját kategóriákat. A nevek nyelvenként opcionálisak, de legalább egy kötelező.",
     "new": "Új kategória",
     "name": "Név",
+    "addLanguage": "Nyelv hozzáadása",
     "add": "Kategória hozzáadása",
     "added": "Kategória hozzáadva.",
     "edited": "Kategória frissítve.",

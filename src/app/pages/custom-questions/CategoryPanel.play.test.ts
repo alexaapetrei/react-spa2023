@@ -108,10 +108,7 @@ describe(CategoryPanel, () => {
       const play = yield* HtmlPlay.make(CategoryPanel, {});
 
       yield* play.click(HtmlLocator.role("button", { name: "Editează" }));
-      yield* play.type(
-        HtmlLocator.role("textbox", { name: "Nume" }),
-        "Nou"
-      );
+      yield* play.type(HtmlLocator.role("textbox", { name: "Nume" }), "Nou");
       yield* play.click(
         HtmlLocator.role("button", { name: "Salvează modificările" })
       );

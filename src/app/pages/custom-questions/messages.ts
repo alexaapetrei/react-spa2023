@@ -36,6 +36,8 @@ export const QuestionFormMessage = UiSchema.TaggedEnum({
   ChangedUiLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedContentLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedPrimaryLanguage: { language: Schema.Literals(LANGUAGES) },
+  ToggledAddLanguage: {},
+  AddedLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedCategory: { categoria: Schema.String },
   ChangedCategory: { categoria: Schema.NullOr(Schema.String) },
   UpdatedQuestionText: { value: Schema.String },

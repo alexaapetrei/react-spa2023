@@ -83,6 +83,7 @@
     "subtitle": "Erstelle eigene Kategorien. Namen sind in jeder Sprache optional, mindestens einer ist erforderlich.",
     "new": "Neue Kategorie",
     "name": "Name",
+    "addLanguage": "Sprache hinzufügen",
     "add": "Kategorie hinzufügen",
     "added": "Kategorie hinzugefügt.",
     "edited": "Kategorie aktualisiert.",

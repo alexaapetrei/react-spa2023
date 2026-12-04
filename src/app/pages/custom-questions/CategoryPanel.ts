@@ -72,6 +72,8 @@ const CategoryPanelEvents = UiSchema.TaggedEnum({
 const CategoryPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedLabelLanguage: { language: Schema.Literals(LANGUAGES) },
+  ToggledAddLanguage: {},
+  AddedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedCreate: {},
   RequestedClose: {},
   SelectedCategory: { id: Schema.String },
@@ -107,6 +109,8 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
 const CategoryPanelModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   labelLanguage: Schema.Literals(LANGUAGES),
+  visibleLanguages: Schema.Array(Schema.Literals(LANGUAGES)),
+  addingLanguage: Schema.Boolean,
   labels: Schema.Struct({
     ro: Schema.String,
     en: Schema.String,
@@ -287,6 +291,8 @@ const CategoryPanelBase = Html.component({
   init: () => ({
     language: currentLanguage(),
     labelLanguage: currentLanguage(),
+    visibleLanguages: [currentLanguage()],
+    addingLanguage: false,
     labels: emptyLabels(),
     status: "idle",
     creating: false,
@@ -300,14 +306,37 @@ const CategoryPanelBase = Html.component({
   update: ($, message) =>
     CategoryPanelMessage.match(message, {
       ChangedLanguage: ({ language }) =>
-        $.evolve({ language, labelLanguage: language }),
+        $.evolve({
+          language,
+          labelLanguage: language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
+        }),
       PickedLabelLanguage: ({ language }) =>
-        $.evolve({ labelLanguage: language }),
+        $.evolve({
+          labelLanguage: language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
+        }),
+      ToggledAddLanguage: () =>
+        $.evolve({ addingLanguage: !$.model.addingLanguage }),
+      AddedLanguage: ({ language }) =>
+        $.evolve({
+          addingLanguage: false,
+          labelLanguage: language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
+        }),
       RequestedCreate: () =>
         $.evolve({
           creating: true,
           editingId: null,
           labelLanguage: $.model.language,
+          visibleLanguages: [$.model.language],
+          addingLanguage: false,
           labels: emptyLabels(),
           status: "idle",
         }),
@@ -348,6 +377,15 @@ const CategoryPanelBase = Html.component({
           creating: true,
           editingId: id,
           labelLanguage: $.model.language,
+          visibleLanguages: [
+            $.model.language,
+            ...LANGUAGES.filter(
+              (language) =>
+                language !== $.model.language &&
+                (labels[language] ?? "").trim().length > 0
+            ),
+          ],
+          addingLanguage: false,
           labels: {
             ro: labels.ro,
             en: labels.en,
@@ -428,6 +466,7 @@ const CategoryPanelBase = Html.component({
       )
     ),
   ],
+  // eslint-disable-next-line complexity
   view: (h, model) => {
     const t = (key: string, vars?: Record<string, string>): string =>
       translate(model.language, key, vars);
@@ -486,6 +525,19 @@ const CategoryPanelBase = Html.component({
     };
     const status = renderStatus();
     const sheet = h.props.variant === "sheet";
+    const orderedLabelLanguages = [
+      ...(model.visibleLanguages.includes(model.language)
+        ? [model.language]
+        : []),
+      ...LANGUAGES.filter(
+        (language) =>
+          language !== model.language &&
+          model.visibleLanguages.includes(language)
+      ),
+    ];
+    const remainingLabelLanguages = LANGUAGES.filter(
+      (language) => !model.visibleLanguages.includes(language)
+    );
 
     const row = (category: StoredCategory) => {
       const { id } = category;
@@ -562,7 +614,7 @@ const CategoryPanelBase = Html.component({
             h.div
               .class("border-border flex items-center gap-1 border-b")
               .children(
-                ...LANGUAGES.map((language) =>
+                ...orderedLabelLanguages.map((language) =>
                   h.button
                     .class(
                       cn(
@@ -577,8 +629,33 @@ const CategoryPanelBase = Html.component({
                       CategoryPanelMessage.PickedLabelLanguage({ language })
                     )
                     .children(languageLabels[language])
-                )
+                ),
+                remainingLabelLanguages.length === 0
+                  ? undefined
+                  : h.button
+                      .class(
+                        "-mb-px border-b-2 border-transparent px-2 py-1.5 text-muted-foreground"
+                      )
+                      .attr("type", "button")
+                      .attr("aria-label", t("categories.addLanguage"))
+                      .on("click", CategoryPanelMessage.ToggledAddLanguage())
+                      .children(Icon(h, { icon: Plus, class: "size-4" }))
               ),
+            model.addingLanguage && remainingLabelLanguages.length > 0
+              ? h.div.class("flex flex-wrap gap-1").children(
+                  ...remainingLabelLanguages.map((language) =>
+                    h.button
+                      .class(
+                        "border-border rounded-md border px-2 py-1 text-xs font-semibold"
+                      )
+                      .attr("type", "button")
+                      .on("click", () =>
+                        CategoryPanelMessage.AddedLanguage({ language })
+                      )
+                      .children(languageLabels[language])
+                  )
+                )
+              : undefined,
             h.label.class("flex flex-col gap-1").children(
               h.span.class(labelClass).children(t("categories.name")),
               Input(h, {

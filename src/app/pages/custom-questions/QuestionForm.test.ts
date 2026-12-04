@@ -406,9 +406,9 @@ describe("Question form", () => {
 
       yield* play.expect(romanian).toHaveAttribute("aria-pressed", "true");
       yield* play.expect(romanian).toHaveAttribute("tabindex", "0");
-      yield* play.expect(german).toHaveAttribute("tabindex", "-1");
 
       yield* play.type(questionField(), "Română");
+      yield* play.click(HtmlLocator.role("button", { name: "Add language" }));
       yield* play.click(german);
 
       yield* play.expect(german).toHaveAttribute("aria-pressed", "true");
@@ -472,6 +472,7 @@ describe("Question form", () => {
       yield* play.type(answerField("A"), "Paris");
       yield* play.type(answerField("B"), "Lyon");
       yield* play.click(correctButton("A"));
+      yield* play.click(HtmlLocator.role("button", { name: "Add language" }));
       yield* play.click(languageButton("Deutsch"));
       yield* play.type(questionField(), "Hauptstadt Frankreichs?");
       yield* play.click(saveButton());

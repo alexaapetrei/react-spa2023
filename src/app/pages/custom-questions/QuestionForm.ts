@@ -431,6 +431,11 @@ const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
 interface LanguageToggleOptions<Msg> {
   readonly label: string;
   readonly language: Language;
+  readonly languages: readonly Language[];
+  readonly available?: readonly Language[] | undefined;
+  readonly adding?: boolean | undefined;
+  readonly onToggleAdd?: (() => Msg) | undefined;
+  readonly onAdd?: ((language: Language) => Msg) | undefined;
   readonly onChange: (language: Language) => Msg;
 }
 
@@ -456,7 +461,7 @@ const LanguageToggle = <Msg>(
           h.div.class("flex flex-wrap gap-1").attr("aria-label", options.label)
         )
         .children(
-          ...LANGUAGES.map((code) =>
+          ...options.languages.map((code) =>
             toggleGroup
               .item({
                 element: h.button.class(
@@ -468,7 +473,28 @@ const LanguageToggle = <Msg>(
                 value: code,
               })
               .children(languageLabels[code])
-          )
+          ),
+          options.onToggleAdd !== undefined &&
+            (options.available?.length ?? 0) > 0
+            ? h.button
+                .class(buttonVariants({ variant: "ghost", size: "sm" }))
+                .attr("type", "button")
+                .attr("aria-label", "Add language")
+                .on("click", options.onToggleAdd())
+                .children(Icon(h, { icon: Plus, class: "size-4" }))
+            : undefined,
+          options.adding === true && options.onAdd !== undefined
+            ? (options.available ?? []).map((language) =>
+                h.button
+                  .key(language)
+                  .class(
+                    "border-border rounded-md border px-2 py-1 text-xs font-semibold"
+                  )
+                  .attr("type", "button")
+                  .on("click", () => options.onAdd?.(language))
+                  .children(languageLabels[language])
+              )
+            : undefined
         ),
   });
 
@@ -514,6 +540,8 @@ const QuestionFormModel = Schema.Struct({
   primaryLang: Schema.Literals(LANGUAGES),
   language: Schema.Literals(LANGUAGES),
   uiLanguage: Schema.Literals(LANGUAGES),
+  visibleLanguages: Schema.Array(Schema.Literals(LANGUAGES)),
+  addingLanguage: Schema.Boolean,
   question: ContentFields,
   answers: Schema.Array(ContentFields),
   correct: Schema.Array(Schema.String),
@@ -527,6 +555,28 @@ const QuestionFormModel = Schema.Struct({
 
 type QuestionFormModel = typeof QuestionFormModel.Type;
 
+const fieldsHaveLanguage = (
+  fields: QuestionFields,
+  language: Language
+): boolean =>
+  (fields.question.text[language] ?? "").trim().length > 0 ||
+  fields.answers.some(
+    (answer) => (answer.text[language] ?? "").trim().length > 0
+  );
+
+const orderedLanguages = (
+  visible: readonly Language[],
+  current: Language
+): readonly Language[] => [
+  ...(visible.includes(current) ? [current] : []),
+  ...LANGUAGES.filter(
+    (language) => language !== current && visible.includes(language)
+  ),
+];
+
+const uniqueLanguages = (languages: readonly Language[]): Language[] =>
+  LANGUAGES.filter((language) => languages.includes(language));
+
 const resetFields = () =>
   ({
     editingId: null,
@@ -538,6 +588,8 @@ const resetFields = () =>
     uploadingSlot: null,
     imageErrorSlot: null,
     imageErrorReason: "file" as const,
+    addingLanguage: false,
+    visibleLanguages: [currentLanguage()] as Language[],
   }) satisfies UiStruct.EvolveFields<QuestionFormModel>;
 
 const QuestionFormBase = Html.component({
@@ -579,12 +631,34 @@ const QuestionFormBase = Html.component({
         return $.evolve({
           uiLanguage: language,
           primaryLang: untouched ? language : $.model.primaryLang,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
         });
       },
-      PickedContentLanguage: ({ language }) => $.evolve({ language }),
+      PickedContentLanguage: ({ language }) =>
+        $.evolve({
+          language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
+        }),
+      ToggledAddLanguage: () =>
+        $.evolve({ addingLanguage: !$.model.addingLanguage }),
+      AddedLanguage: ({ language }) =>
+        $.evolve({
+          addingLanguage: false,
+          language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
+        }),
       PickedPrimaryLanguage: ({ language }) =>
         $.evolve({
           primaryLang: language,
+          visibleLanguages: $.model.visibleLanguages.includes(language)
+            ? $.model.visibleLanguages
+            : [...$.model.visibleLanguages, language],
           error: (error) =>
             clearError(
               clearError(
@@ -731,6 +805,14 @@ const QuestionFormBase = Html.component({
           editingId: fields.editingId,
           categoria: fields.categoria,
           primaryLang: fields.primaryLang,
+          language: fields.primaryLang,
+          visibleLanguages: uniqueLanguages([
+            $.model.uiLanguage,
+            fields.primaryLang,
+            ...LANGUAGES.filter((language) =>
+              fieldsHaveLanguage(fields, language)
+            ),
+          ]),
           question: fields.question,
           answers: fields.answers,
           correct: fields.correct,
@@ -810,6 +892,13 @@ const QuestionFormBase = Html.component({
             label: categoryLabel(id),
           }));
     const editing = model.editingId !== null;
+    const contentLanguages = orderedLanguages(
+      model.visibleLanguages,
+      model.uiLanguage
+    );
+    const availableLanguages = LANGUAGES.filter(
+      (language) => !model.visibleLanguages.includes(language)
+    );
     const invalidField = invalidFieldOf(model.error);
     const errorText = (field: InvalidField): string =>
       invalidField === field && model.error !== null ? t(model.error) : "";
@@ -905,6 +994,13 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: QUESTION_TABS_LABEL,
                       language: model.language,
+                      languages: contentLanguages,
+                      available: availableLanguages,
+                      adding: model.addingLanguage,
+                      onToggleAdd: () =>
+                        QuestionFormMessage.ToggledAddLanguage(),
+                      onAdd: (language) =>
+                        QuestionFormMessage.AddedLanguage({ language }),
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),
@@ -967,6 +1063,7 @@ const QuestionFormBase = Html.component({
                     LanguageToggle(h, {
                       label: ANSWER_TABS_LABEL,
                       language: model.language,
+                      languages: contentLanguages,
                       onChange: (language) =>
                         QuestionFormMessage.PickedContentLanguage({ language }),
                     }),
