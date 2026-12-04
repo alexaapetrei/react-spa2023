@@ -595,28 +595,31 @@ const CategoryPanelBase = Html.component({
                   }),
               })
             ),
-            h.div.class("flex flex-wrap items-center gap-2").children(
-              Button(h, {
-                size: "sm",
-                props: {
-                  disabled:
-                    model.status === "saving" ||
-                    !LANGUAGES.some(
-                      (language) => model.labels[language].trim().length > 0
-                    ),
-                },
-                onPress: CategoryPanelMessage.Submitted(),
-              }).children(
-                model.editingId === null
-                  ? t("categories.add")
-                  : t("categories.saveChanges")
+            h.div
+              .class("flex w-full items-center justify-between gap-2")
+              .children(
+                Button(h, {
+                  variant: "ghost",
+                  size: "sm",
+                  class: "text-muted-foreground",
+                  onPress: CategoryPanelMessage.CancelledEdit(),
+                }).children(t("categories.cancelEdit")),
+                Button(h, {
+                  size: "sm",
+                  props: {
+                    disabled:
+                      model.status === "saving" ||
+                      !LANGUAGES.some(
+                        (language) => model.labels[language].trim().length > 0
+                      ),
+                  },
+                  onPress: CategoryPanelMessage.Submitted(),
+                }).children(
+                  model.editingId === null
+                    ? t("categories.add")
+                    : t("categories.saveChanges")
+                )
               ),
-              Button(h, {
-                variant: "outline",
-                size: "sm",
-                onPress: CategoryPanelMessage.CancelledEdit(),
-              }).children(t("categories.cancelEdit"))
-            ),
             status
           )
       : status;
