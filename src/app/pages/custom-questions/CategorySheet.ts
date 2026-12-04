@@ -13,6 +13,7 @@ import { ZipPanel } from "./ZipPanel.ts";
 const BAR_HEIGHT = 72;
 const HEADER_HEIGHT = 56;
 const DRAG_SLOP = 6;
+const FLING_VELOCITY = 0.5;
 
 const CategorySheetEvents = UiSchema.TaggedEnum({
   RequestedOpen: {},
@@ -27,13 +28,22 @@ const DragState = Schema.Struct({
   height: Schema.Number,
   maxHeight: Schema.Number,
   moved: Schema.Boolean,
+  samples: Schema.Array(Schema.Struct({ t: Schema.Number, y: Schema.Number })),
 });
 
 const CategorySheetMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  PressedPeek: { pointerId: Schema.Number, y: Schema.Number },
-  MovedPointer: { pointerId: Schema.Number, y: Schema.Number },
-  ReleasedPointer: { pointerId: Schema.Number, y: Schema.Number },
+  PressedPeek: { pointerId: Schema.Number, y: Schema.Number, t: Schema.Number },
+  MovedPointer: {
+    pointerId: Schema.Number,
+    y: Schema.Number,
+    t: Schema.Number,
+  },
+  ReleasedPointer: {
+    pointerId: Schema.Number,
+    y: Schema.Number,
+    t: Schema.Number,
+  },
   CancelledDrag: {},
   ToggledPeek: {},
   RequestedClose: {},
@@ -59,6 +69,7 @@ const dragPointerEvents = (): Stream.Stream<typeof CategorySheetMessage.Type> =>
           CategorySheetMessage.MovedPointer({
             pointerId: event.pointerId,
             y: event.clientY,
+            t: event.timeStamp,
           })
         );
       };
@@ -69,6 +80,7 @@ const dragPointerEvents = (): Stream.Stream<typeof CategorySheetMessage.Type> =>
           CategorySheetMessage.ReleasedPointer({
             pointerId: event.pointerId,
             y: event.clientY,
+            t: event.timeStamp,
           })
         );
       };
@@ -115,7 +127,7 @@ const CategorySheetBase = Html.component({
   update: ($, message) =>
     CategorySheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      PressedPeek: ({ pointerId, y }) => {
+      PressedPeek: ({ pointerId, y, t }) => {
         if ($.model.drag !== null) {
           return $.model;
         }
@@ -130,10 +142,11 @@ const CategorySheetBase = Html.component({
             height: startHeight,
             maxHeight,
             moved: false,
+            samples: [{ t, y }],
           },
         });
       },
-      MovedPointer: ({ pointerId, y }) => {
+      MovedPointer: ({ pointerId, y, t }) => {
         const { drag } = $.model;
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
@@ -144,10 +157,11 @@ const CategorySheetBase = Html.component({
             ...drag,
             height: clamp(drag.startHeight + delta, BAR_HEIGHT, drag.maxHeight),
             moved: drag.moved || Math.abs(delta) > DRAG_SLOP,
+            samples: [...drag.samples, { t, y }].slice(-8),
           },
         });
       },
-      ReleasedPointer: ({ pointerId }) => {
+      ReleasedPointer: ({ pointerId, y, t }) => {
         const { drag } = $.model;
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
@@ -155,7 +169,21 @@ const CategorySheetBase = Html.component({
         if (!drag.moved) {
           return $.evolve({ drag: null });
         }
-        const shouldOpen = drag.height > (drag.maxHeight + BAR_HEIGHT) / 2;
+        const samples = [...drag.samples, { t, y }];
+        const [first] = samples;
+        const last = samples.at(-1);
+        const elapsed =
+          first === undefined || last === undefined
+            ? 0
+            : Math.max(1, last.t - first.t);
+        const velocity =
+          first === undefined || last === undefined
+            ? 0
+            : (last.y - first.y) / elapsed;
+        const midpoint = (drag.maxHeight + BAR_HEIGHT) / 2;
+        const shouldOpen =
+          velocity > FLING_VELOCITY ||
+          (velocity >= -FLING_VELOCITY && drag.height > midpoint);
         return $.evolve({ drag: null, suppressClick: true }).emit(
           shouldOpen
             ? CategorySheetEvents.RequestedOpen()
@@ -272,15 +300,22 @@ const CategorySheetBase = Html.component({
             : undefined,
           h.button
             .class(
-              "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-between rounded-b-2xl px-3 py-1.5 text-left"
+              "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-between rounded-b-2xl px-3 py-1.5 text-left select-none"
             )
             .attr("data-slot", "category-peek")
             .attr("type", "button")
             .attr("aria-label", t("custom.openCategories"))
             .attr("aria-expanded", h.props.open ? "true" : "false")
             .attr("aria-controls", "category-sheet-panel")
-            .on("pointerdown", ({ pointerId, y }) =>
-              CategorySheetMessage.PressedPeek({ pointerId, y })
+            .on(
+              "pointerdown",
+              ({ pointerId, y }) =>
+                CategorySheetMessage.PressedPeek({
+                  pointerId,
+                  y,
+                  t: performance.now(),
+                }),
+              { preventDefault: true }
             )
             .on("click", CategorySheetMessage.ToggledPeek())
             .children(
