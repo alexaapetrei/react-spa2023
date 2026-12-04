@@ -279,3 +279,19 @@ html::view-transition-new(action-bar) {
     transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
+
+/* Mobile category sheet: a short slide-down on open, then the Drawer's swipe transform. */
+@keyframes category-sheet-enter {
+  from {
+    opacity: 0.65;
+    translate: 0 -14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+[data-slot="category-sheet"][data-open].sheet-enter {
+  animation: category-sheet-enter 180ms ease-out;
+}

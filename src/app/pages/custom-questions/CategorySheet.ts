@@ -22,6 +22,7 @@ const CategorySheetMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Selected: { id: Schema.String },
+  SettledSheet: {},
 });
 
 const CategorySheetBase = Html.component({
@@ -32,17 +33,23 @@ const CategorySheetBase = Html.component({
     label: Schema.String,
     count: Schema.Number,
   }),
-  model: Schema.Struct({ language: Schema.Literals(LANGUAGES) }),
+  model: Schema.Struct({
+    language: Schema.Literals(LANGUAGES),
+    settled: Schema.Boolean,
+  }),
   message: CategorySheetMessage,
   events: CategorySheetEvents,
 }).make({
-  init: () => ({ language: currentLanguage() }),
+  init: () => ({ language: currentLanguage(), settled: false }),
   update: ($, message) =>
     CategorySheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      RequestedOpen: () => $.emit(CategorySheetEvents.RequestedOpen()),
-      RequestedClose: () => $.emit(CategorySheetEvents.RequestedClose()),
+      RequestedOpen: () =>
+        $.evolve({ settled: false }).emit(CategorySheetEvents.RequestedOpen()),
+      RequestedClose: () =>
+        $.evolve({ settled: false }).emit(CategorySheetEvents.RequestedClose()),
       Selected: ({ id }) => $.emit(CategorySheetEvents.Selected({ id })),
+      SettledSheet: () => $.evolve({ settled: true }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -67,9 +74,7 @@ const CategorySheetBase = Html.component({
       onEmit: {
         RequestedOpen: () => CategorySheetMessage.RequestedOpen(),
         RequestedClose: () => CategorySheetMessage.RequestedClose(),
-        Settled: () => {
-          /* The drawer has no settle side effect here. */
-        },
+        Settled: () => CategorySheetMessage.SettledSheet(),
         Snapped: () => {
           /* The drawer has no snap side effect here. */
         },
@@ -143,12 +148,14 @@ const CategorySheetBase = Html.component({
                   .popup(
                     h.div
                       .class(
-                        "bg-popover text-popover-foreground flex h-[72svh] w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
+                        "bg-popover text-popover-foreground sheet-enter flex h-[72svh] w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
                       )
                       .attr("data-slot", "category-sheet")
                       .style({
                         transform:
-                          "translateY(var(--drawer-swipe-movement-y, 0px))",
+                          h.props.open && model.settled
+                            ? "translateY(0px)"
+                            : "translateY(var(--drawer-swipe-movement-y, 0px))",
                       })
                   )
                   .children(
