@@ -33,8 +33,9 @@ export default defineConfig(({ command, mode }) => ({
     "*": "ultracite fix",
   },
   server: {
+    host: "0.0.0.0",
     port: 3030,
-    allowedHosts: [".trycloudflare.com"],
+    allowedHosts: [".trycloudflare.com", "100.105.122.78"],
     fs: {
       allow: [".."],
     },
