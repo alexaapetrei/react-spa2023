@@ -160,6 +160,31 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("leaves the rail closed when a drag starts inside a dialog", () =>
+    Effect.gen(function* ignoresDialogDrag() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+      const dialog = document.createElement("div");
+      dialog.dataset.dialogPortal = "";
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => dialog,
+      });
+
+      try {
+        yield* play.fire(inset, "pointerdown", touch(10, 200));
+        yield* play.expectIgnored();
+        yield* play.fire(inset, "pointermove", touch(260, 206));
+        yield* play.fire(inset, "pointerup", touch(260, 206));
+
+        yield* play.expect(closed).toExist();
+      } finally {
+        Reflect.deleteProperty(document, "elementFromPoint");
+      }
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
   it.effect("reveals the rail while the drag is still in progress", () =>
     Effect.gen(function* revealsDuringDrag() {
       defineMatchMedia(true);

@@ -1,7 +1,7 @@
 import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { cn } from "cn";
-import { Schema, Stream } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import type { AsyncResult as AsyncResultValue } from "effect/reactivity/AsyncResult";
 
 import {
@@ -12,11 +12,17 @@ import { RecordQuizAnswer } from "@/app/components/RecordQuizAnswer.ts";
 import { RecordRetakeAnswer } from "@/app/components/RecordRetakeAnswer.ts";
 import { TestView, correctKeysOf } from "@/app/pages/categoria/TestView.ts";
 import {
+  Categories,
+  categoriesOf,
+  hiddenCategoriesOf,
+} from "@/app/queries/Categories.ts";
+import {
   CustomQuestions,
   customQuestionsOf,
 } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
+import { QuestionEdits, questionEditsOf } from "@/app/queries/QuestionEdits.ts";
 import {
   AppRoute,
   QuestionLocation,
@@ -24,7 +30,8 @@ import {
 } from "@/app/routes.ts";
 import { tick } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
-import { buttonVariants } from "@/app/ui/button.ts";
+import { UserStore } from "@/app/services/user-store.ts";
+import { Button, buttonVariants } from "@/app/ui/button.ts";
 import {
   Card,
   CardDescription,
@@ -32,10 +39,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/ui/card.ts";
-import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import { toQuizQuestion } from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
+import { restoreCategory } from "@/lib/db/hidden-categories";
 import { categoryStats } from "@/lib/db/progress";
+import type { StoredQuestionEdit } from "@/lib/db/question-edits";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 import type { Catego, Category } from "@/lib/quiz-types";
@@ -49,9 +58,27 @@ const QuestionRunMessage = UiSchema.TaggedEnum({
   ToggledAnswer: { key: Schema.String },
   RequestedVerify: {},
   RequestedNext: {},
+  RequestedRestore: {},
 });
 
 export { QuestionRunMessage };
+
+class RestoreHiddenCategory extends Command.Service<RestoreHiddenCategory>()(
+  "categories/RestoreHiddenCategoryFromCard",
+  { args: { id: Schema.String } }
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* buildHiddenCategoryRestorer() {
+      const store = yield* Effect.serviceOption(UserStore);
+      return ({ id }: { readonly id: string }) =>
+        store._tag === "Some"
+          ? Effect.sync(() => {
+              restoreCategory(id, store.value);
+            })
+          : Effect.void;
+    })
+  );
+}
 
 const questionRouteOf = (kind: QuestionKind, categoria: string, nr: number) => {
   const params = { categoria, nr: String(nr) };
@@ -78,15 +105,24 @@ const corpusOf = (
 
 const questionsFor = (
   corpus: Catego | undefined,
+  edits: readonly StoredQuestionEdit[],
   custom: readonly StoredCustomQuestion[],
   categoria: string,
   language: Language
-): readonly Category[] => [
-  ...(corpus?.[categoria] ?? []),
-  ...custom.flatMap((question) =>
-    question.categoria === categoria ? [toQuizQuestion(question, language)] : []
-  ),
-];
+): readonly Category[] => {
+  const editById = new Map(edits.map((edit) => [edit.id, edit]));
+  return [
+    ...(corpus?.[categoria] ?? []).map((question) => {
+      const edit = editById.get(question.id);
+      return edit === undefined ? question : toQuizQuestion(edit, language);
+    }),
+    ...custom.flatMap((question) =>
+      question.categoria === categoria
+        ? [toQuizQuestion(question, language)]
+        : []
+    ),
+  ];
+};
 
 const wrongQuestionsOf = (
   questions: readonly Category[],
@@ -107,6 +143,7 @@ const selectedQuestionOf = (
   kind: QuestionKind,
   location: QuestionLocation,
   result: AsyncResultValue<Catego, string>,
+  edits: readonly StoredQuestionEdit[],
   custom: readonly StoredCustomQuestion[],
   language: Language,
   gresite: readonly string[]
@@ -117,7 +154,7 @@ const selectedQuestionOf = (
   }
   return questionsOf(
     kind,
-    questionsFor(corpusOf(result), custom, index.categoria, language),
+    questionsFor(corpusOf(result), edits, custom, index.categoria, language),
     gresite
   )[index.nr];
 };
@@ -143,6 +180,39 @@ const StatusCard = <Msg>(h: Html.H<Msg>, options: StatusCardOptions) =>
           .children(options.linkLabel)
       )
     )
+  );
+
+interface RemovedCategoryCardOptions<Msg> {
+  readonly title: string;
+  readonly description: string;
+  readonly restoreLabel: string;
+  readonly backLabel: string;
+  readonly onRestore: Msg;
+}
+
+const RemovedCategoryCard = <Msg>(
+  h: Html.H<Msg>,
+  options: RemovedCategoryCardOptions<Msg>
+) =>
+  h.div.class("animate-in fade-in zoom-in duration-300").children(
+    Card(h, { class: "mx-auto max-w-md" })
+      .attr("data-slot", "removed-category")
+      .children(
+        CardHeader(h).children(
+          CardTitle(h).children(options.title),
+          CardDescription(h).children(options.description)
+        ),
+        CardFooter(h, { class: "flex flex-col gap-2" }).children(
+          Button(h, {
+            class: "w-full",
+            onPress: options.onRestore,
+          }).children(options.restoreLabel),
+          h.a
+            .class(cn(buttonVariants({ variant: "outline" }), "w-full"))
+            .attr("href", AppRoute.Sets.href())
+            .children(options.backLabel)
+        )
+      )
   );
 
 const LoadingView = <Msg>(h: Html.H<Msg>) =>
@@ -175,6 +245,14 @@ const QuestionRunBase = Html.component({
     },
     customQuestions: {
       query: CustomQuestions,
+      args: () => ({}),
+    },
+    questionEdits: {
+      query: QuestionEdits,
+      args: () => ({}),
+    },
+    categories: {
+      query: Categories,
       args: () => ({}),
     },
     progress: {
@@ -210,6 +288,7 @@ const QuestionRunBase = Html.component({
           $.props.kind,
           $.props.location,
           $.queries.categoria,
+          questionEditsOf($.queries.questionEdits),
           customQuestionsOf($.queries.customQuestions),
           $.model.language,
           gresite
@@ -237,6 +316,12 @@ const QuestionRunBase = Html.component({
           : $.run(
               goToQuestion($.props.kind, index.categoria, index.nr + 1)
             ).viewTransition();
+      },
+      RequestedRestore: () => {
+        const index = questionIndex($.props.location);
+        return index === undefined
+          ? $.model
+          : $.run(RestoreHiddenCategory.make({ id: index.categoria }));
       },
     }),
   subscriptions: () => [
@@ -289,18 +374,62 @@ const QuestionRunBase = Html.component({
       });
     }
 
+    if (h.queries.categories._tag === "Initial") {
+      return LoadingView(h);
+    }
+
     const { categoria, nr } = location;
+    const hidden = hiddenCategoriesOf(h.queries.categories).some(
+      (category) => category.id === categoria
+    );
+
+    if (hidden) {
+      return RemovedCategoryCard(h, {
+        title: translate(language, "removed.cardTitle"),
+        description: translate(language, "removed.cardDescription"),
+        restoreLabel: translate(language, "removed.restore"),
+        backLabel: translate(language, "nav.sets"),
+        onRestore: QuestionRunMessage.RequestedRestore(),
+      });
+    }
+
     const questions = questionsFor(
       corpusOf(h.queries.categoria),
+      questionEditsOf(h.queries.questionEdits),
       customQuestionsOf(h.queries.customQuestions),
       categoria,
       language
     );
     const total = questions.length;
+    const categories = categoriesOf(h.queries.categories);
+    const category = categories.find((candidate) => candidate.id === categoria);
+
+    if (category === undefined) {
+      return StatusCard(h, {
+        title: translate(language, "custom.notFoundTitle"),
+        description: translate(language, "custom.notFoundDescription"),
+        linkLabel: translate(language, "nav.sets"),
+        href: AppRoute.Sets.href(),
+      });
+    }
 
     if (total === 0) {
+      const label = labelOf(categories, categoria, language);
+      if (!category.builtIn || kind === "retake") {
+        return StatusCard(h, {
+          title: label,
+          description: translate(
+            language,
+            kind === "retake" ? "custom.nothingToRetake" : "custom.emptyTitle"
+          ),
+          linkLabel: translate(language, "custom.addQuestion"),
+          href: AppRoute.CustomQuestions.href({
+            search: { category: categoria },
+          }),
+        });
+      }
       return StatusCard(h, {
-        title: categoryLabel(categoria),
+        title: label,
         description: translate(language, "custom.empty"),
         linkLabel: translate(language, "common.home"),
         href: AppRoute.Home.href(),
@@ -355,4 +484,5 @@ const QuestionRunBase = Html.component({
 export const QuestionRun = Component.provide(QuestionRunBase, [
   RecordQuizAnswer.layer,
   RecordRetakeAnswer.layer,
+  RestoreHiddenCategory.layer,
 ]);

@@ -1,25 +1,43 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
 import type { MergeableStore, Store } from "tinybase";
 
+import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
+import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
+import { categoriesSnapshot } from "@/lib/db/categories";
+import {
+  categoryDeleteCounts as countsForCategory,
+  deleteCategory as deleteCategoryCascade,
+} from "@/lib/db/category-delete";
+import type { CategoryDeleteCounts } from "@/lib/db/category-delete";
 import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
   addCustomQuestions,
   customQuestionsSnapshot,
   removeCustomQuestion,
+  restoreCustomQuestion,
   updateCustomQuestion,
 } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
+import { importQuestionSet } from "@/lib/db/import-question-set";
+import type { ImportedQuestionSetSummary } from "@/lib/db/import-question-set";
 import { getMedia, putMedia } from "@/lib/db/media";
 import {
   clearAllProgress,
   clearCategory,
   recordAnswer,
 } from "@/lib/db/progress";
-import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
+import {
+  removeQuestionEdit,
+  restoreQuestionEdit,
+  saveQuestionEdit,
+} from "@/lib/db/question-edits";
+import type { StoredQuestionEdit } from "@/lib/db/question-edits";
+import type { CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
+import type { ParsedQuestionSet } from "@/lib/db/zip";
 
 import { UserStore } from "./user-store.ts";
 
@@ -27,6 +45,13 @@ export interface AnswerInput {
   readonly id: string;
   readonly correct: boolean;
 }
+
+export interface QuestionSetImport {
+  readonly set: ParsedQuestionSet;
+  readonly language: Language;
+}
+
+export type ImportResult = ImportedQuestionSetSummary | number;
 
 export interface UserDataShape {
   readonly mediaUrl: (id: MediaId) => Stream.Stream<string | undefined>;
@@ -38,9 +63,23 @@ export interface UserDataShape {
     draft: CustomQuestionDraft
   ) => Effect.Effect<StoredCustomQuestion>;
   readonly deleteCustomQuestion: (id: string) => Effect.Effect<void>;
+  readonly restoreCustomQuestion: (
+    question: StoredCustomQuestion
+  ) => Effect.Effect<void>;
+  readonly saveQuestionEdit: (
+    draft: CustomQuestionDraft
+  ) => Effect.Effect<StoredQuestionEdit>;
+  readonly deleteQuestionEdit: (id: string) => Effect.Effect<void>;
+  readonly restoreQuestionEdit: (
+    edit: StoredQuestionEdit
+  ) => Effect.Effect<void>;
+  readonly categoryDeleteCounts?: (
+    id: string
+  ) => Effect.Effect<CategoryDeleteCounts>;
+  readonly deleteCategory?: (id: string) => Effect.Effect<CategoryDeleteCounts>;
   readonly importSet: (
-    drafts: readonly CustomQuestionDraft[]
-  ) => Effect.Effect<number>;
+    input: readonly CustomQuestionDraft[] | QuestionSetImport
+  ) => Effect.Effect<ImportResult>;
   readonly exportSet: () => Effect.Effect<Blob>;
 }
 
@@ -84,6 +123,10 @@ const saveQuestion = (
     return updated;
   });
 
+const isQuestionSetImport = (
+  input: readonly CustomQuestionDraft[] | QuestionSetImport
+): input is QuestionSetImport => !Array.isArray(input);
+
 const createUserData = (store: Store): UserDataShape => ({
   mediaUrl: createMediaUrl,
   uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
@@ -102,17 +145,39 @@ const createUserData = (store: Store): UserDataShape => ({
   saveCustomQuestion: (draft) => saveQuestion(store, draft),
   deleteCustomQuestion: (id) =>
     Effect.promise(() => removeCustomQuestion(id, store)),
-  importSet: (drafts) =>
+  restoreCustomQuestion: (question) =>
+    Effect.sync(() => {
+      restoreCustomQuestion(question, store);
+    }),
+  saveQuestionEdit: (draft) =>
+    Effect.promise(() => saveQuestionEdit(draft, store)),
+  deleteQuestionEdit: (id) =>
+    Effect.sync(() => {
+      removeQuestionEdit(id, store);
+    }),
+  restoreQuestionEdit: (edit) =>
+    Effect.sync(() => {
+      restoreQuestionEdit(edit, store);
+    }),
+  categoryDeleteCounts: (id) => Effect.sync(() => countsForCategory(id, store)),
+  deleteCategory: (id) =>
+    Effect.promise(() => deleteCategoryCascade(id, store)),
+  importSet: (input) =>
     Effect.promise(async () => {
-      const added = await addCustomQuestions(drafts, store);
-      return added.length;
+      if (!isQuestionSetImport(input)) {
+        const added = await addCustomQuestions(input, store);
+        return added.length;
+      }
+      return await importQuestionSet(input.set, store, {
+        language: input.language,
+      });
     }),
   exportSet: () =>
     Effect.promise(async () => {
       const drafts = await Promise.all(
         customQuestionsSnapshot(store).map(draftFromStored)
       );
-      return await buildQuestionSetZip(drafts);
+      return await buildQuestionSetZip(drafts, categoriesSnapshot(store));
     }),
 });
 
@@ -128,12 +193,16 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
       })
     ),
     Progress.layer,
-    CustomQuestions.layer
+    CustomQuestions.layer,
+    Categories.layer,
+    QuestionEdits.layer
   );
 
   static layerFor(
     store: MergeableStore
-  ): Layer.Layer<UserData | Progress | CustomQuestions> {
+  ): Layer.Layer<
+    UserData | Progress | CustomQuestions | Categories | QuestionEdits
+  > {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }
 }

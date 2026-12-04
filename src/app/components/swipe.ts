@@ -8,6 +8,25 @@ export const PARALLAX = 0.3;
 
 export const MOBILE_BREAKPOINT_QUERY = "(max-width: 767px)";
 
+const SWIPE_BLOCKERS = [
+  "a[href]",
+  "button",
+  "input",
+  "label",
+  "select",
+  "textarea",
+  "[contenteditable='true']",
+  "[data-dialog-portal]",
+  "[role='alertdialog']",
+  "[role='button']",
+  "[role='dialog']",
+  "[role='link']",
+  "[role='slider']",
+].join(", ");
+
+export const blocksDrawerSwipe = (element: Element | null): boolean =>
+  element !== null && element.closest(SWIPE_BLOCKERS) !== null;
+
 export type SwipeSide = "left" | "right";
 
 export const swipeSideOf = (dx: number, dy: number): SwipeSide | undefined => {

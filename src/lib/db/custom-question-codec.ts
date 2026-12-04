@@ -29,6 +29,7 @@ export interface StoredQuestionContent {
 export interface StoredCustomQuestion {
   id: string;
   categoria: string;
+  primaryLang: Language;
   v: string;
   createdAt: number;
   updatedAt: number;
@@ -37,6 +38,7 @@ export interface StoredCustomQuestion {
 
 export interface StoredQuestionMeta {
   categoria: string;
+  primaryLang?: Language;
   v: string;
   createdAt: number;
   updatedAt: number;
@@ -82,9 +84,63 @@ const contentHasLanguageText = (
   lang: Language
 ): boolean => (content.text[lang] ?? "").trim().length > 0;
 
-const contentHasAnyContent = (content: CustomQuestionContent): boolean =>
-  LANGUAGES.some((lang) => contentHasLanguageText(content, lang)) ||
-  content.image !== undefined;
+const contentHasLanguage = (
+  content: CustomQuestionContent,
+  lang: Language,
+  allowImage: boolean
+): boolean =>
+  contentHasLanguageText(content, lang) ||
+  (allowImage && content.image !== undefined);
+
+const draftAnswerList = (
+  draft: CustomQuestionDraft
+): readonly CustomQuestionContent[] => Object.values(draft.ans);
+
+/**
+ * Infers the primary language for a draft that does not name one yet.
+ * Romanian content wins, otherwise the first language with question text,
+ * then the first language with any text, then an image-only question.
+ */
+export const primaryLanguageOfDraft = (
+  draft: CustomQuestionDraft
+): Language => {
+  if (isLanguage(draft.primaryLang)) {
+    return draft.primaryLang;
+  }
+  for (const lang of LANGUAGES) {
+    if (contentHasLanguageText(draft.q, lang)) {
+      return lang;
+    }
+  }
+  for (const lang of LANGUAGES) {
+    if (
+      draftAnswerList(draft).some((answer) =>
+        contentHasLanguageText(answer, lang)
+      )
+    ) {
+      return lang;
+    }
+  }
+  return "ro";
+};
+
+const draftLanguageIsAbsent = (
+  draft: CustomQuestionDraft,
+  lang: Language
+): boolean =>
+  (draft.q.text[lang] ?? "").trim().length === 0 &&
+  draftAnswerList(draft).every(
+    (answer) => (answer.text[lang] ?? "").trim().length === 0
+  );
+
+const draftLanguageIsComplete = (
+  draft: CustomQuestionDraft,
+  lang: Language
+): boolean =>
+  contentHasLanguageText(draft.q, lang) &&
+  draftAnswerList(draft).every((answer) =>
+    contentHasLanguageText(answer, lang)
+  );
 
 const assertContent = (value: unknown, label: string): void => {
   if (!isRecord(value) || !isRecord(value.text)) {
@@ -103,6 +159,7 @@ const assertContent = (value: unknown, label: string): void => {
   }
 };
 
+// eslint-disable-next-line complexity
 export const validateDraft = (draft: CustomQuestionDraft): void => {
   if (!isRecord(draft)) {
     throw new Error("A custom question must be an object.");
@@ -114,11 +171,6 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
     throw new Error("A custom question requires a non-empty category.");
   }
   assertContent(draft.q, "The question");
-  if (!contentHasAnyContent(draft.q)) {
-    throw new Error(
-      "The question needs text or an image in at least one language."
-    );
-  }
   if (!isRecord(draft.ans)) {
     throw new Error("A custom question requires an answers record.");
   }
@@ -135,11 +187,29 @@ export const validateDraft = (draft: CustomQuestionDraft): void => {
     if (key.length !== 1) {
       throw new Error('Answer keys must be a single character, such as "a".');
     }
-    const answer = draft.ans[key];
-    assertContent(answer, `Answer "${key}"`);
-    if (!contentHasAnyContent(answer)) {
+    assertContent(draft.ans[key], `Answer "${key}"`);
+  }
+  const primaryLang = primaryLanguageOfDraft(draft);
+  if (!contentHasLanguage(draft.q, primaryLang, true)) {
+    throw new Error(
+      `The question needs text or an image in its primary language "${primaryLang}".`
+    );
+  }
+  for (const key of keys) {
+    const answer = draft.ans[key] as CustomQuestionContent;
+    if (!contentHasLanguage(answer, primaryLang, true)) {
       throw new Error(
-        `Answer "${key}" needs text or an image in at least one language.`
+        `Answer "${key}" needs text or an image in the primary language "${primaryLang}".`
+      );
+    }
+  }
+  for (const lang of LANGUAGES) {
+    if (lang === primaryLang || draftLanguageIsAbsent(draft, lang)) {
+      continue;
+    }
+    if (!draftLanguageIsComplete(draft, lang)) {
+      throw new Error(
+        `The "${lang}" translation must include the question and every answer, or be left empty.`
       );
     }
   }
@@ -198,8 +268,12 @@ export const storedFromDraft = ({
   updatedAt,
   mediaIds,
 }: DraftToStoredOptions): StoredCustomQuestion => {
+  const primaryLang = primaryLanguageOfDraft(draft);
   const content: StoredCustomQuestion["content"] = {};
   for (const lang of LANGUAGES) {
+    if (lang !== primaryLang && !draftLanguageIsComplete(draft, lang)) {
+      continue;
+    }
     const ans: Record<string, StoredAnswerContent> = {};
     for (const [key, value] of Object.entries(draft.ans)) {
       ans[key] = storedContent(value, lang, mediaIds);
@@ -209,6 +283,7 @@ export const storedFromDraft = ({
   return {
     id,
     categoria: draft.categoria,
+    primaryLang,
     v: draft.correct.join(""),
     createdAt,
     updatedAt,
@@ -226,6 +301,7 @@ export const contentSearchText = (content: StoredQuestionContent): string =>
 
 export const questionRow = (question: StoredCustomQuestion): Row => ({
   categoria: question.categoria,
+  primaryLang: question.primaryLang,
   correct: question.v,
   createdAt: question.createdAt,
   updatedAt: question.updatedAt,
@@ -256,7 +332,16 @@ export const metaFromRow = (row: Row): StoredQuestionMeta | undefined => {
   const createdAt = typeof row.createdAt === "number" ? row.createdAt : 0;
   const updatedAt =
     typeof row.updatedAt === "number" ? row.updatedAt : createdAt;
-  return { categoria: row.categoria, v: row.correct, createdAt, updatedAt };
+  const primaryLang = isLanguage(row.primaryLang) ? row.primaryLang : undefined;
+  return primaryLang === undefined
+    ? { categoria: row.categoria, v: row.correct, createdAt, updatedAt }
+    : {
+        categoria: row.categoria,
+        primaryLang,
+        v: row.correct,
+        createdAt,
+        updatedAt,
+      };
 };
 
 const decodeAnswers = (value: unknown): Record<string, StoredAnswerContent> => {
@@ -309,71 +394,104 @@ export const contentFromRow = (
   return { questionId, lang, content: { q, ans: decodeAnswers(row.answers) } };
 };
 
-const fallbackOrder = (lang: Language): Language[] => {
-  const order: Language[] = [lang];
-  if (lang !== "ro") {
-    order.push("ro");
-  }
-  for (const candidate of LANGUAGES) {
-    if (!order.includes(candidate)) {
-      order.push(candidate);
+export const answerKeysOf = (question: StoredCustomQuestion): string[] => {
+  const keys = new Set<string>();
+  for (const language of LANGUAGES) {
+    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
+      keys.add(key);
     }
   }
-  return order;
+  return [...keys];
 };
 
-const localizedContent = (
-  content: Partial<Record<Language, StoredQuestionContent>>,
-  key: string,
-  lang: Language
-): LocalizedContent => {
-  let text = "";
-  let imageId: MediaId | undefined;
-  for (const language of fallbackOrder(lang)) {
-    const entry = content[language];
-    const item = key === "q" ? entry?.q : entry?.ans[key];
-    if (item === undefined) {
-      continue;
-    }
-    const { text: itemText, imageId: itemImageId } = item;
-    if (text.length === 0 && itemText.length > 0) {
-      text = itemText;
-    }
-    if (imageId === undefined && itemImageId !== undefined) {
-      imageId = itemImageId;
-    }
-    if (text.length > 0 && imageId !== undefined) {
-      break;
+/**
+ * Infers a primary language for content stored before `primaryLang` existed.
+ * Romanian content wins, otherwise the first language with content in
+ * `ro → en → de → hu` order.
+ */
+export const primaryLanguageOfContent = (
+  content: Partial<Record<Language, StoredQuestionContent>>
+): Language => {
+  for (const lang of LANGUAGES) {
+    if ((content[lang]?.q.text ?? "").trim().length > 0) {
+      return lang;
     }
   }
+  for (const lang of LANGUAGES) {
+    if (content[lang]?.q.imageId !== undefined) {
+      return lang;
+    }
+  }
+  for (const lang of LANGUAGES) {
+    const entry = content[lang];
+    if (
+      entry !== undefined &&
+      Object.values(entry.ans).some(
+        (answer) =>
+          answer.text.trim().length > 0 || answer.imageId !== undefined
+      )
+    ) {
+      return lang;
+    }
+  }
+  return "ro";
+};
+
+const storedLanguageIsComplete = (
+  question: StoredCustomQuestion,
+  lang: Language
+): boolean => {
+  const context = question.content[lang];
+  if ((context?.q.text ?? "").trim().length === 0) {
+    return false;
+  }
+  return answerKeysOf(question).every(
+    (key) => (context?.ans[key]?.text ?? "").trim().length > 0
+  );
+};
+
+const effectiveLanguage = (
+  question: StoredCustomQuestion,
+  lang: Language
+): Language =>
+  lang === question.primaryLang || storedLanguageIsComplete(question, lang)
+    ? lang
+    : question.primaryLang;
+
+const localizedFrom = (
+  entry: StoredQuestionContent | undefined,
+  key: string,
+  requestedLang: Language
+): LocalizedContent => {
+  const item = key === "q" ? entry?.q : entry?.ans[key];
   const localized: LocalizedContent = {
-    text: { [lang]: text } as Partial<Record<LangKeys, string>>,
+    text: { [requestedLang]: item?.text ?? "" } as Partial<
+      Record<LangKeys, string>
+    >,
   };
-  if (imageId !== undefined) {
-    localized.imageId = imageId;
+  if (item?.imageId !== undefined) {
+    localized.imageId = item.imageId;
   }
   return localized;
 };
 
+/**
+ * Renders a whole question in one language. When the requested language has no
+ * complete translation, the whole question renders in its primary language;
+ * items are never mixed across languages.
+ */
 export const toQuizQuestion = (
   question: StoredCustomQuestion,
   lang: Language
 ): Category => {
-  const answerKeys = new Set<string>();
-  for (const language of LANGUAGES) {
-    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
-      answerKeys.add(key);
-    }
-  }
+  const effective = effectiveLanguage(question, lang);
+  const entry = question.content[effective];
   const ans = Object.fromEntries(
-    [...answerKeys].map((key) => [
-      key,
-      localizedContent(question.content, key, lang),
-    ])
+    answerKeysOf(question).map((key) => [key, localizedFrom(entry, key, lang)])
   );
   return {
     id: question.id,
-    q: localizedContent(question.content, "q", lang),
+    q: localizedFrom(entry, "q", lang),
     ans,
     v: question.v.replaceAll(",", ""),
   };
@@ -387,18 +505,16 @@ const storedImage = async (imageId: MediaId): Promise<Blob | undefined> => {
   }
 };
 
-export const answerKeysOf = (question: StoredCustomQuestion): string[] => {
-  const keys = new Set<string>();
-  for (const language of LANGUAGES) {
-    for (const key of Object.keys(question.content[language]?.ans ?? {})) {
-      keys.add(key);
-    }
-  }
-  return [...keys];
-};
-
 export const correctKeys = (value: string): string[] =>
   value.replaceAll(",", "").split("").filter(Boolean);
+
+const draftableLanguages = (
+  question: StoredCustomQuestion
+): readonly Language[] =>
+  LANGUAGES.filter(
+    (lang) =>
+      lang === question.primaryLang || storedLanguageIsComplete(question, lang)
+  );
 
 const contentToDraft = async (
   question: StoredCustomQuestion,
@@ -406,7 +522,7 @@ const contentToDraft = async (
 ): Promise<CustomQuestionContent> => {
   const text: Partial<Record<Language, string>> = {};
   let imageId: MediaId | undefined;
-  for (const language of LANGUAGES) {
+  for (const language of draftableLanguages(question)) {
     const content = question.content[language];
     if (content === undefined) {
       continue;
@@ -435,6 +551,7 @@ export const draftFromStored = async (
   }
   return {
     categoria: question.categoria,
+    primaryLang: question.primaryLang,
     correct: correctKeys(question.v),
     q: await contentToDraft(question, (content) => content.q),
     ans,

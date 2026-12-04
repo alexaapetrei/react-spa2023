@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type * as Cause from "effect/Cause";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -18,6 +19,7 @@ import {
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
@@ -28,6 +30,7 @@ import { ChangeTheme } from "./ChangeTheme.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
 import {
   SWIPE_THRESHOLD,
+  blocksDrawerSwipe,
   isClosingSwipe,
   isMobileViewport,
   openSideOf,
@@ -239,15 +242,19 @@ const glowEdgeOf = (
   return undefined;
 };
 
-const headerTitle = (language: Language, route: AppRoute): string => {
+const headerTitle = (
+  language: Language,
+  route: AppRoute,
+  categoryLabelText?: string
+): string => {
   if (route._tag === "Retake") {
-    return `${categoryLabel(route.params.categoria)} · ${translate(
+    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
       language,
       "nav.retake"
     )}`;
   }
   if (route._tag === "Categoria") {
-    return `${categoryLabel(route.params.categoria)} · ${translate(
+    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
       language,
       "common.question"
     )} ${Number(route.params.nr) + 1}`;
@@ -405,6 +412,11 @@ const drawerOverlayOf = (
   }
 };
 
+const elementAt = (x: number, y: number): Element | null =>
+  typeof document.elementFromPoint === "function"
+    ? document.elementFromPoint(x, y)
+    : null;
+
 const AppShellBase = Html.component({
   name: "AppShell",
   props: Schema.Struct({ route: AppRoute }),
@@ -444,6 +456,12 @@ const AppShellBase = Html.component({
   }),
   message: AppShellMessage,
   slots: ["content"],
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
   restore: (model) => ({
     ...model,
     drag: null,
@@ -692,6 +710,14 @@ const AppShellBase = Html.component({
   view: (h, model) => {
     const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const question = questionOf(h.props.route);
+    const categoryLabelText =
+      question === undefined
+        ? undefined
+        : labelOf(
+            categoriesOf(h.queries.categories),
+            question.categoria,
+            language
+          );
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
@@ -747,13 +773,15 @@ const AppShellBase = Html.component({
           .attr("data-glow-edge", glowEdge)
           .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-            AppShellMessage.PressedSwipe({
-              pointerId,
-              x,
-              y,
-              pointerType,
-              t: Date.now(),
-            })
+            blocksDrawerSwipe(elementAt(x, y))
+              ? undefined
+              : AppShellMessage.PressedSwipe({
+                  pointerId,
+                  x,
+                  y,
+                  pointerType,
+                  t: Date.now(),
+                })
           )
           .on("pointermove", ({ pointerId, x, y }) =>
             AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
@@ -772,7 +800,7 @@ const AppShellBase = Html.component({
           .children(
             ShellHeader(h, {
               language,
-              title: headerTitle(language, h.props.route),
+              title: headerTitle(language, h.props.route, categoryLabelText),
               hasProgress: question !== undefined,
             }),
             h.div.class(contentClass).children(h.slots.content),

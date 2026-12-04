@@ -6,22 +6,31 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
+import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import {
   addCustomQuestions,
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
+import {
+  saveQuestionEdit,
+  questionEditsSnapshot,
+} from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
+import type { Catego } from "@/lib/quiz-types";
 
 import { QuestionList } from "./QuestionList.ts";
 
-const listLayer = (store: MergeableStore) =>
+const listLayer = (store: MergeableStore, corpus: Catego = {}) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
+    LoadCategoria.toLayer(() => Effect.succeed(corpus)),
     Query.layer()
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
@@ -41,6 +50,11 @@ const draft = (
 });
 
 const rows = () => Locator.attr("data-slot", "question-row");
+
+const builtInRow = () => Locator.attr("data-slot", "built-in-question-row");
+
+const filterField = () =>
+  HtmlLocator.role("searchbox", { name: "Caută întrebări" });
 
 describe(QuestionList, () => {
   beforeEach(() => {
@@ -74,12 +88,11 @@ describe(QuestionList, () => {
 
       const play = yield* HtmlPlay.make(QuestionList, {});
 
-      yield* play.expect(Locator.text("Întrebările tale")).toExist();
       yield* play.expect(rows()).toHaveCount(2);
       yield* play.expect(Locator.text("Older question")).toExist();
       yield* play.expect(Locator.text("Newer question")).toExist();
-      yield* play.expect(Locator.text("A")).toExist();
-      yield* play.expect(Locator.text("B")).toExist();
+      yield* play.expect(Locator.text("Motociclete")).toExist();
+      yield* play.expect(Locator.text("Autoturisme")).toExist();
       yield* play.expect(Locator.text("2 Variante de răspuns")).toExist();
       yield* play.expect(Locator.text("3 Variante de răspuns")).toExist();
 
@@ -90,24 +103,43 @@ describe(QuestionList, () => {
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
   });
 
+  it.effect("shows only the questions filed under the given category", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* filtersByCategory() {
+      yield* Effect.promise(() =>
+        addCustomQuestions(
+          [
+            draft("a", "Question in A", { id: "a-question" }),
+            draft("b", "Question in B", { id: "b-question" }),
+          ],
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
+
+      yield* play.expect(Locator.text("Question in A")).toExist();
+      yield* play.expect(Locator.text("Question in B")).toBeAbsent();
+      yield* play.expect(rows()).toHaveCount(1);
+    }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
+  });
+
   it.effect("renders the empty state when the store has none", () => {
     const store = createUserStore();
 
     return Effect.gen(function* rendersEmpty() {
       const play = yield* HtmlPlay.make(QuestionList, {});
 
-      yield* play.expect(Locator.text("Întrebările tale")).toExist();
-      yield* play
-        .expect(Locator.text("Nu ai adăugat încă nicio întrebare."))
-        .toExist();
+      yield* play.expect(Locator.text("Nicio întrebare încă")).toExist();
       yield* play.expect(rows()).toHaveCount(0);
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
   });
 
-  it.effect("asks for confirmation and removes the row on confirm", () => {
+  it.effect("deletes a question and brings it back with undo", () => {
     const store = createUserStore();
 
-    return Effect.gen(function* deletesQuestion() {
+    return Effect.gen(function* undoesDelete() {
       yield* Effect.promise(() =>
         addCustomQuestions(
           [draft("a", "Delete me", { id: "to-delete" })],
@@ -123,64 +155,12 @@ describe(QuestionList, () => {
         HtmlLocator.role("button", { name: "Șterge întrebarea" })
       );
 
-      const dialog = HtmlLocator.role("alertdialog", {
-        name: "Șterge întrebarea?",
-      });
-      yield* play.expect(dialog).toExist();
-      yield* play.expect(dialog).toHaveAttribute("aria-describedby", /./u);
-      yield* play.expect(rows()).toHaveCount(1);
-      assert.strictEqual(customQuestionsSnapshot(store).length, 1);
-
-      yield* play.click(
-        Locator.inside(
-          dialog,
-          HtmlLocator.role("button", { name: "Șterge întrebarea" })
-        )
-      );
-
       yield* play.expect(rows()).toHaveCount(0);
-      yield* play
-        .expect(Locator.text("Nu ai adăugat încă nicio întrebare."))
-        .toExist();
       assert.deepStrictEqual(customQuestionsSnapshot(store), []);
-    }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
-  });
+      yield* play.expect(Locator.text("Întrebarea a fost ștearsă.")).toExist();
 
-  it.effect("keeps the row when the confirmation is cancelled", () => {
-    const store = createUserStore();
+      yield* play.click(HtmlLocator.role("button", { name: "Anulează" }));
 
-    return Effect.gen(function* cancelsDelete() {
-      yield* Effect.promise(() =>
-        addCustomQuestions([draft("a", "Keep me", { id: "to-keep" })], store)
-      );
-
-      const play = yield* HtmlPlay.make(QuestionList, {});
-
-      yield* play.click(
-        HtmlLocator.role("button", { name: "Șterge întrebarea" })
-      );
-
-      const dialog = HtmlLocator.role("alertdialog");
-      yield* play.expect(dialog).toExist();
-      yield* play
-        .expect(
-          Locator.inside(
-            dialog,
-            HtmlLocator.role("button", { name: "Anulează" })
-          )
-        )
-        .toHaveAttribute("autofocus", "");
-
-      yield* play.click(Locator.attr("data-dialog-backdrop"));
-      yield* play.expect(dialog).toExist();
-      yield* play.expect(rows()).toHaveCount(1);
-      assert.strictEqual(customQuestionsSnapshot(store).length, 1);
-
-      yield* play.click(
-        Locator.inside(dialog, HtmlLocator.role("button", { name: "Anulează" }))
-      );
-
-      yield* play.expect(dialog).toBeAbsent();
       yield* play.expect(rows()).toHaveCount(1);
       assert.strictEqual(customQuestionsSnapshot(store).length, 1);
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
@@ -224,6 +204,9 @@ describe(QuestionList, () => {
           })
         ).pipe(Layer.provide(UserData.layerFor(store))),
         CustomQuestions.layerFor(store),
+        QuestionEdits.layerFor(store),
+        LoadCategoria.toLayer(() => Effect.succeed({})),
+        Categories.layerFor(store),
         Query.layer()
       ).pipe(Layer.provideMerge(TestHost.layer()));
 
@@ -253,6 +236,93 @@ describe(QuestionList, () => {
           .expect(Locator.attr("src", mediaUrl))
           .toHaveAttribute("alt", "");
       }).pipe(Effect.scoped, Effect.provide(mediaLayer(store)));
+    });
+  });
+
+  describe("built-in questions", () => {
+    const corpus: Catego = {
+      a: [
+        {
+          id: "a-1",
+          q: "Original prompt",
+          ans: { a: "Right", b: "Wrong" },
+          v: "a",
+        },
+        {
+          id: "a-2",
+          q: "Second prompt",
+          ans: { a: "Yes", b: "No" },
+          v: "a",
+        },
+      ],
+    };
+
+    it.effect("lists the category's built-in questions", () => {
+      const store = createUserStore();
+
+      return Effect.gen(function* listsBuiltIns() {
+        const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
+
+        yield* play.expect(Locator.text("Original prompt")).toExist();
+        yield* play.expect(Locator.text("Second prompt")).toExist();
+        yield* play.expect(builtInRow()).toExist();
+      }).pipe(Effect.scoped, Effect.provide(listLayer(store, corpus)));
+    });
+
+    it.effect("filters the built-in questions by their text", () => {
+      const store = createUserStore();
+
+      return Effect.gen(function* filtersBuiltIns() {
+        const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
+
+        yield* play.type(filterField(), "second");
+
+        yield* play.expect(Locator.text("Second prompt")).toExist();
+        yield* play.expect(Locator.text("Original prompt")).toBeAbsent();
+      }).pipe(Effect.scoped, Effect.provide(listLayer(store, corpus)));
+    });
+
+    it.effect("shows the stored edit and resets it", () => {
+      const store = createUserStore();
+
+      return Effect.gen(function* resetsEdit() {
+        yield* Effect.promise(() =>
+          saveQuestionEdit(
+            {
+              id: "a-1",
+              categoria: "a",
+              primaryLang: "ro",
+              correct: ["a"],
+              q: { text: { ro: "Edited prompt" } },
+              ans: {
+                a: { text: { ro: "Edited right" } },
+                b: { text: { ro: "Edited wrong" } },
+              },
+            },
+            store
+          )
+        );
+
+        const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
+
+        yield* play.expect(Locator.text("Edited prompt")).toExist();
+        yield* play.expect(Locator.text("Original prompt")).toBeAbsent();
+
+        yield* play.click(
+          Locator.inside(
+            builtInRow(),
+            HtmlLocator.role("button", { name: "Revino la original" })
+          )
+        );
+
+        yield* play.expect(Locator.text("Original prompt")).toExist();
+        assert.deepStrictEqual(questionEditsSnapshot(store), []);
+
+        yield* play.click(HtmlLocator.role("button", { name: "Anulează" }));
+
+        yield* play.expect(Locator.text("Edited prompt")).toExist();
+        assert.strictEqual(questionEditsSnapshot(store).length, 1);
+      }).pipe(Effect.scoped, Effect.provide(listLayer(store, corpus)));
     });
   });
 });

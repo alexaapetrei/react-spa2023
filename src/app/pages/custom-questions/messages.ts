@@ -23,7 +23,9 @@ export interface ContentFields {
 
 export const QuestionFields = Schema.Struct({
   editingId: Schema.NullOr(Schema.String),
+  builtIn: Schema.Boolean,
   categoria: Schema.String,
+  primaryLang: Schema.Literals(LANGUAGES),
   question: ContentFields,
   answers: Schema.Array(ContentFields),
   correct: Schema.Array(Schema.String),
@@ -34,9 +36,11 @@ export type QuestionFields = typeof QuestionFields.Type;
 export const QuestionFormMessage = UiSchema.TaggedEnum({
   ChangedUiLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedContentLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedOpenCategory: {},
-  RequestedCloseCategory: {},
+  PickedPrimaryLanguage: { language: Schema.Literals(LANGUAGES) },
+  ToggledAddLanguage: {},
+  AddedLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedCategory: { categoria: Schema.String },
+  ChangedCategory: { categoria: Schema.NullOr(Schema.String) },
   UpdatedQuestionText: { value: Schema.String },
   UpdatedAnswerText: { index: Schema.Number, value: Schema.String },
   PressedAddAnswer: {},

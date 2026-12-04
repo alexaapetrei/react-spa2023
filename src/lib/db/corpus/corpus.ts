@@ -24,7 +24,7 @@ const loaders: Record<Language, () => Promise<{ default: Catego }>> = {
 
 const cache = new Map<Language, Promise<Corpus>>();
 
-const contentText = (
+export const contentText = (
   value: QuizContent | undefined,
   lang: Language
 ): string => {

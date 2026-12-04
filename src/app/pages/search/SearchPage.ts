@@ -4,15 +4,18 @@ import { Search } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { Label } from "@/app/ui/label.ts";
-import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
+import type { StoredCategory } from "@/lib/db/categories";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import { LANGUAGES } from "@/lib/db/types";
+import type { Language } from "@/lib/db/types";
 
 import { SearchQuestions, groupByCategoria } from "./SearchQuestions.ts";
 import type { SearchHit } from "./SearchQuestions.ts";
@@ -114,6 +117,8 @@ const Groups = <Msg>(
     readonly groups: ReturnType<typeof groupByCategoria>;
     readonly terms: readonly string[];
     readonly pending: boolean;
+    readonly categories: readonly StoredCategory[];
+    readonly language: Language;
   }
 ) =>
   h.div
@@ -131,7 +136,9 @@ const Groups = <Msg>(
               .class(
                 "text-muted-foreground text-xs font-semibold tracking-wide uppercase"
               )
-              .children(categoryLabel(group.categoria)),
+              .children(
+                labelOf(options.categories, group.categoria, options.language)
+              ),
             h.ul
               .class("space-y-2")
               .children(
@@ -171,6 +178,10 @@ const SearchPageNoDeps = Html.component({
         result._tag === "Success"
           ? SearchPageMessage.ChangedCustomQuestions()
           : undefined,
+    },
+    categories: {
+      query: Categories,
+      args: () => ({}),
     },
   },
 }).make({
@@ -306,7 +317,17 @@ const SearchPageNoDeps = Html.component({
               ),
           ]
         : []),
-      ...(groups.length === 0 ? [] : [Groups(h, { groups, terms, pending })])
+      ...(groups.length === 0
+        ? []
+        : [
+            Groups(h, {
+              groups,
+              terms,
+              pending,
+              categories: categoriesOf(h.queries.categories),
+              language,
+            }),
+          ])
     );
   },
 });

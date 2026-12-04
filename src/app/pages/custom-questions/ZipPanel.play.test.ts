@@ -8,11 +8,14 @@ import { beforeEach, describe, vi } from "vite-plus/test";
 
 import { I18n, createI18n, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
+import { categoriesSnapshot, hiddenCategoryIds } from "@/lib/db/categories";
+import { addCategory } from "@/lib/db/category-write";
 import { draftFromStored } from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
   customQuestionsSnapshot,
 } from "@/lib/db/custom-questions";
+import { hideCategory } from "@/lib/db/hidden-categories";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
@@ -66,6 +69,8 @@ const labels = () => ({
   export: translate("ro", "custom.export"),
   importError: translate("ro", "custom.importError"),
   imported: (count: number) => translate("ro", "custom.imported", { count }),
+  restored: (count: number) =>
+    translate("ro", "custom.importedRestored", { count }),
 });
 
 const layerFor = (store: MergeableStore) =>
@@ -224,5 +229,75 @@ describe(ZipPanel, () => {
       yield* play.expect(Locator.text(label.imported(2))).toExist();
       assert.strictEqual(customQuestionsSnapshot(store).length, 2);
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("round-trips a custom category with its labels", () => {
+    const source = createUserStore();
+    const target = createUserStore();
+    const category = addCategory({ ro: "Semne noi", en: "New signs" }, source);
+    return Effect.gen(function* roundTripsCategory() {
+      const label = labels();
+      yield* Effect.promise(() =>
+        addCustomQuestion(
+          {
+            ...textDraft(),
+            categoria: category.id,
+            primaryLang: "ro",
+          },
+          source
+        )
+      );
+
+      const archive = yield* Effect.scoped(
+        Effect.gen(function* exportsArchive() {
+          const play = yield* HtmlPlay.make(ZipPanel, {});
+          yield* play.click(HtmlLocator.role("button", { name: label.export }));
+          const downloads = yield* TestFiles.downloads;
+          return downloads[0] as File;
+        }).pipe(Effect.provide(layerFor(source)))
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* importsArchive() {
+          const play = yield* HtmlPlay.make(ZipPanel, {});
+          yield* play.change(HtmlLocator.label(label.import), {
+            files: [archive],
+          });
+          yield* play.expect(Locator.text(label.imported(1))).toExist();
+
+          assert.deepStrictEqual(
+            categoriesSnapshot(target).find((entry) => entry.id === category.id)
+              ?.labels,
+            { ro: "Semne noi", en: "New signs" }
+          );
+          const [question] = customQuestionsSnapshot(target);
+          assert.strictEqual(question?.categoria, category.id);
+          assert.strictEqual(question?.primaryLang, "ro");
+        }).pipe(Effect.provide(layerFor(target)))
+      );
+    });
+  });
+
+  it.effect("restores a hidden built-in and reports it", () => {
+    const target = createUserStore();
+    hideCategory("a", target);
+    return Effect.gen(function* restoresHiddenCategory() {
+      const label = labels();
+      const archive = yield* Effect.promise(() => archiveOf([textDraft()]));
+
+      yield* Effect.scoped(
+        Effect.gen(function* importsArchive() {
+          const play = yield* HtmlPlay.make(ZipPanel, {});
+          yield* play.change(HtmlLocator.label(label.import), {
+            files: [archive],
+          });
+          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* play.expect(Locator.text(label.restored(1))).toExist();
+        }).pipe(Effect.provide(layerFor(target)))
+      );
+
+      assert.strictEqual(hiddenCategoryIds(target).has("a"), false);
+      assert.strictEqual(customQuestionsSnapshot(target)[0]?.categoria, "a");
+    });
   });
 });

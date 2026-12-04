@@ -5,13 +5,25 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
-import { I18n, createI18n } from "@/app/services/i18n.ts";
+import { Categories } from "@/app/queries/Categories.ts";
+import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { I18n, LANGUAGE_STORAGE_KEY, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import type { UserDataShape } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import { addCategory } from "@/lib/db/category-write";
+import { loadCorpus } from "@/lib/db/corpus/corpus";
+import {
+  addCustomQuestion,
+  customQuestionsSnapshot,
+} from "@/lib/db/custom-questions";
 import { hasMedia } from "@/lib/db/media";
+import {
+  questionEditsSnapshot,
+  saveQuestionEdit,
+} from "@/lib/db/question-edits";
 import { createUserStore } from "@/lib/db/store";
+import { LANGUAGES } from "@/lib/db/types";
 
 import { QuestionForm, QuestionFormMessage } from "./QuestionForm.ts";
 
@@ -19,7 +31,9 @@ const formLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
     UserData.layerFor(store),
-    UserStore.layerFor(store)
+    UserStore.layerFor(store),
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const failingUserData: UserDataShape = {
@@ -30,20 +44,46 @@ const failingUserData: UserDataShape = {
   resetAllProgress: () => Effect.void,
   saveCustomQuestion: () => Effect.die(new Error("Quota exceeded.")),
   deleteCustomQuestion: () => Effect.void,
+  restoreCustomQuestion: () => Effect.void,
+  saveQuestionEdit: () => Effect.die(new Error("Quota exceeded.")),
+  deleteQuestionEdit: () => Effect.void,
+  restoreQuestionEdit: () => Effect.void,
   importSet: () => Effect.succeed(0),
   exportSet: () => Effect.succeed(new Blob()),
 };
 
-const failingLayer = () =>
-  Layer.mergeAll(
+const failingLayer = () => {
+  const store = createUserStore();
+  return Layer.mergeAll(
     I18n.layerFor(createI18n()),
     Layer.succeed(UserData, failingUserData),
-    UserStore.layerFor(createUserStore())
+    UserStore.layerFor(store),
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+};
+
+const categoriesLayer = (store: MergeableStore) =>
+  Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store),
+    Categories.layerFor(store),
+    CustomQuestions.layerFor(store)
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" });
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
+
+const primaryLanguageField = () =>
+  HtmlLocator.role("combobox", { name: "Limba principală" });
+
+const languageGroup = () =>
+  HtmlLocator.role("group", { name: "Question content language" });
+
+const languageButton = (name: string) =>
+  Locator.inside(languageGroup(), HtmlLocator.role("button", { name }));
 
 const answerField = (letter: string) =>
   HtmlLocator.placeholder(`Varianta ${letter}`);
@@ -78,9 +118,8 @@ describe("Question form", () => {
     return Effect.gen(function* createsQuestion() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
-      yield* play
-        .expect(categoryField())
-        .toHaveAttribute("aria-expanded", "false");
+      yield* play.expect(categoryField()).toHaveValue("a");
+      yield* play.expect(primaryLanguageField()).toHaveValue("ro");
       yield* play
         .expect(HtmlLocator.role("textbox", { name: /Varianta A/u }))
         .toExist();
@@ -108,6 +147,7 @@ describe("Question form", () => {
       }
 
       assert.strictEqual(question.categoria, "a");
+      assert.strictEqual(question.primaryLang, "ro");
       assert.strictEqual(question.v, "a");
       assert.strictEqual(question.content.ro?.q.text, "Capitala Franței?");
       assert.strictEqual(question.content.ro?.ans.a?.text, "Paris");
@@ -118,6 +158,50 @@ describe("Question form", () => {
       });
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
+
+  it.effect("picks a category with the native select", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* picksCategory() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.change(categoryField(), "b");
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      const [question] = questionsOf(store);
+
+      assert.strictEqual(question?.categoria, "b");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect(
+    "saves under the category passed by the page without a select",
+    () => {
+      const store = createUserStore();
+      addCategory({ ro: "Categoria mea" }, store, { id: "emptycat" });
+
+      return Effect.gen(function* savesUnderPageCategory() {
+        const play = yield* HtmlPlay.make(QuestionForm, {
+          category: "emptycat",
+        });
+
+        yield* play.expect(categoryField()).toBeAbsent();
+        yield* play.type(questionField(), "Capitala Franței?");
+        yield* play.type(answerField("A"), "Paris");
+        yield* play.type(answerField("B"), "Lyon");
+        yield* play.click(correctButton("A"));
+        yield* play.click(saveButton());
+
+        const [question] = questionsOf(store);
+
+        assert.strictEqual(question?.categoria, "emptycat");
+      }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+    }
+  );
 
   it.effect("pre-fills the fields from a stored question", () => {
     const store = createUserStore();
@@ -187,6 +271,8 @@ describe("Question form", () => {
   it.effect("keeps correct answer keys aligned when answers change", () =>
     Effect.gen(function* alignsAnswerKeys() {
       const story = yield* Story.make(QuestionForm, {});
+      story.keepPending("categories");
+      story.keepPending("customQuestions");
 
       story.send(QuestionFormMessage.PressedAddAnswer());
 
@@ -304,6 +390,30 @@ describe("Question form", () => {
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
+  it.effect("clears the correct answer warning once one is picked", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* clearsCorrectWarning() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Alege cel puțin un răspuns corect.");
+
+      yield* play.click(correctButton("A"));
+
+      yield* play.expect(alert()).toBeAbsent();
+      yield* play
+        .expect(questionField())
+        .toHaveAttribute("aria-invalid", false);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
   it.effect("keeps each language's text when the language toggles", () => {
     const store = createUserStore();
 
@@ -323,7 +433,6 @@ describe("Question form", () => {
 
       yield* play.expect(romanian).toHaveAttribute("aria-pressed", "true");
       yield* play.expect(romanian).toHaveAttribute("tabindex", "0");
-      yield* play.expect(german).toHaveAttribute("tabindex", "-1");
 
       yield* play.type(questionField(), "Română");
       yield* play.click(german);
@@ -340,6 +449,87 @@ describe("Question form", () => {
       yield* play.click(german);
 
       yield* play.expect(questionField()).toHaveValue("Frage");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("defaults the primary language to the UI language", () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+    const store = createUserStore();
+
+    return Effect.gen(function* defaultsPrimaryLanguage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play
+        .expect(HtmlLocator.role("combobox", { name: "Hauptsprache" }))
+        .toHaveValue("de");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("saves the primary language chosen in the select", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* savesPrimaryLanguage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.change(primaryLanguageField(), "en");
+      yield* play.click(languageButton("English"));
+      yield* play.type(questionField(), "Capital of France?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(saveButton());
+
+      const [question] = questionsOf(store);
+
+      assert.strictEqual(question?.primaryLang, "en");
+      assert.strictEqual(question?.content.en?.q.text, "Capital of France?");
+      assert.isUndefined(question?.content.ro);
+      assert.strictEqual(question?.content.en?.ans.a?.text, "Paris");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("refuses to save an incomplete translation", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* refusesPartialTranslation() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.type(questionField(), "Capitala Franței?");
+      yield* play.type(answerField("A"), "Paris");
+      yield* play.type(answerField("B"), "Lyon");
+      yield* play.click(correctButton("A"));
+      yield* play.click(languageButton("Deutsch"));
+      yield* play.type(questionField(), "Hauptstadt Frankreichs?");
+      yield* play.click(saveButton());
+
+      yield* play
+        .expect(alert())
+        .toHaveText(
+          "Completează întrebarea și fiecare variantă în această limbă sau șterge traducerea."
+        );
+      assert.strictEqual(questionsOf(store).length, 0);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("rejects an image larger than 1 MB", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* rejectsLargeImage() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+      const file = new File([new Uint8Array(1_000_001)], "large.png", {
+        type: "image/png",
+      });
+
+      yield* play.fire(
+        Locator.inside(answerGroup("A"), HtmlLocator.label("Adaugă imagine")),
+        "change",
+        { files: [file] }
+      );
+
+      yield* play
+        .expect(alert())
+        .toHaveText("Imaginea depășește 1 MB. Alege o imagine mai mică.");
+      assert.isNull(play.root.model()?.answers[0]?.imageId ?? null);
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -364,4 +554,146 @@ describe("Question form", () => {
         .toHaveAttribute("aria-invalid", false);
     }).pipe(Effect.scoped, Effect.provide(failingLayer()))
   );
+
+  it.effect("shows every language the category has questions in", () =>
+    Effect.gen(function* showsCategoryLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, { category: "a" });
+
+      for (const name of ["Română", "English", "Deutsch", "Magyar"]) {
+        yield* play.expect(languageButton(name)).toExist();
+      }
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(createUserStore())))
+  );
+
+  it.effect("shows only the languages a built-in category has content in", () =>
+    Effect.gen(function* showsDanLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, { category: "dan" });
+
+      yield* play.expect(languageButton("Română")).toExist();
+      yield* play.expect(languageButton("English")).toBeAbsent();
+      yield* play.expect(languageButton("Deutsch")).toBeAbsent();
+      yield* play.expect(languageButton("Magyar")).toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Add language" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(createUserStore())))
+  );
+
+  it.effect("shows only the languages a custom category has labels for", () => {
+    const store = createUserStore();
+    const category = addCategory({ en: "Bikes", de: "Räder" }, store);
+
+    return Effect.gen(function* showsCustomCategoryLanguages() {
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: category.id,
+      });
+
+      yield* play.expect(languageButton("Română")).toExist();
+      yield* play.expect(languageButton("English")).toExist();
+      yield* play.expect(languageButton("Deutsch")).toExist();
+      yield* play.expect(languageButton("Magyar")).toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Add language" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(categoriesLayer(store)));
+  });
+
+  it.effect(
+    "shows a language a custom category reaches through its questions",
+    () => {
+      const store = createUserStore();
+      const category = addCategory({ ro: "Diverse locale" }, store);
+
+      return Effect.gen(function* showsQuestionLanguages() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            {
+              categoria: category.id,
+              primaryLang: "en",
+              correct: ["a"],
+              q: { text: { en: "Question?" } },
+              ans: {
+                a: { text: { en: "Yes" } },
+                b: { text: { en: "No" } },
+              },
+            },
+            store
+          )
+        );
+
+        const play = yield* HtmlPlay.make(QuestionForm, {
+          category: category.id,
+        });
+
+        yield* play.expect(languageButton("Română")).toExist();
+        yield* play.expect(languageButton("English")).toExist();
+        yield* play.expect(languageButton("Deutsch")).toBeAbsent();
+      }).pipe(Effect.scoped, Effect.provide(categoriesLayer(store)));
+    }
+  );
+
+  it.effect("edits a built-in question in place", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* editsBuiltIn() {
+      yield* Effect.promise(() =>
+        Promise.all(LANGUAGES.map((language) => loadCorpus(language)))
+      );
+
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: "a",
+        questionId: "a-1066",
+      });
+
+      yield* play.expect(updateButton()).toExist();
+
+      const loaded = play.root.model()?.question.text.ro ?? "";
+
+      assert.isTrue(loaded.length > 0);
+
+      yield* play.type(questionField(), "Edited built-in prompt");
+      yield* play.click(updateButton());
+
+      const edits = questionEditsSnapshot(store);
+
+      assert.strictEqual(edits.length, 1);
+      assert.strictEqual(edits[0]?.id, "a-1066");
+      assert.strictEqual(
+        edits[0]?.content.ro?.q.text,
+        "Edited built-in prompt"
+      );
+      assert.deepStrictEqual(customQuestionsSnapshot(store), []);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
+
+  it.effect("loads a stored edit when editing a built-in question", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* loadsStoredEdit() {
+      yield* Effect.promise(() =>
+        saveQuestionEdit(
+          {
+            id: "a-1066",
+            categoria: "a",
+            primaryLang: "ro",
+            correct: ["a"],
+            q: { text: { ro: "Stored edit" } },
+            ans: {
+              a: { text: { ro: "Right" } },
+              b: { text: { ro: "Wrong" } },
+            },
+          },
+          store
+        )
+      );
+
+      const play = yield* HtmlPlay.make(QuestionForm, {
+        category: "a",
+        questionId: "a-1066",
+      });
+
+      yield* play.expect(questionField()).toHaveValue("Stored edit");
+      assert.isTrue(play.root.model()?.editingBuiltIn ?? false);
+    }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
+  });
 });

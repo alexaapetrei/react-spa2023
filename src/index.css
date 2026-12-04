@@ -279,3 +279,18 @@ html::view-transition-new(action-bar) {
     transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
+
+/* Mobile category blind: the panel height carries the category bar at its bottom edge. */
+.category-sheet {
+  transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.category-sheet[data-dragging] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-sheet {
+    transition-duration: 0ms;
+  }
+}

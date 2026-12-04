@@ -92,37 +92,70 @@ const LanguageSelect = (
   options: {
     readonly language: Language;
     readonly triggerClass: string;
+    readonly collapsed: boolean;
   }
-) =>
-  h.div.class("relative").children(
-    Icon(h, {
-      icon: Globe,
-      class:
-        "pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2",
-    }),
-    h.select
-      .class(
-        cn(options.triggerClass, "cursor-pointer appearance-none pr-8 pl-8")
+) => {
+  const languageCode = options.language.toUpperCase();
+  const hideWhenCollapsed = options.collapsed ? "md:hidden" : undefined;
+
+  return h.div
+    .class(
+      cn(
+        "relative",
+        options.collapsed &&
+          "md:hover:bg-sidebar-accent md:hover:text-sidebar-accent-foreground md:has-[:focus-visible]:ring-ring/50 md:h-8 md:rounded-md md:has-[:focus-visible]:ring-2"
       )
-      .attr("aria-label", translate(options.language, "common.language"))
-      .on("change", ({ value }) =>
-        AppSidebarLeftMessage.PickedLanguage({ language: value as Language })
-      )
-      .children(
-        LANGUAGES.map((code: Language) =>
-          h.option
-            .key(code)
-            .attr("value", code)
-            .attr("selected", code === options.language ? "" : undefined)
-            .children(languageLabels[code])
+    )
+    .attr(
+      "title",
+      options.collapsed ? languageLabels[options.language] : undefined
+    )
+    .children(
+      Icon(h, {
+        icon: Globe,
+        class: cn(
+          "pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2",
+          hideWhenCollapsed
+        ),
+      }),
+      h.select
+        .class(
+          cn(
+            options.triggerClass,
+            "cursor-pointer appearance-none pr-8 pl-8",
+            options.collapsed &&
+              "md:absolute md:inset-0 md:z-10 md:pr-0 md:pl-0 md:opacity-0"
+          )
         )
-      ),
-    Icon(h, {
-      icon: ChevronDown,
-      class:
-        "pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2",
-    })
-  );
+        .attr("aria-label", translate(options.language, "common.language"))
+        .on("change", ({ value }) =>
+          AppSidebarLeftMessage.PickedLanguage({ language: value as Language })
+        )
+        .children(
+          LANGUAGES.map((code: Language) =>
+            h.option
+              .key(code)
+              .attr("value", code)
+              .attr("selected", code === options.language ? "" : undefined)
+              .children(languageLabels[code])
+          )
+        ),
+      options.collapsed
+        ? h.span
+            .class(
+              "pointer-events-none hidden text-xs font-semibold md:absolute md:inset-0 md:flex md:items-center md:justify-center"
+            )
+            .children(languageCode)
+        : undefined,
+      Icon(h, {
+        icon: ChevronDown,
+        class: cn(
+          "pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2",
+          hideWhenCollapsed
+        ),
+      })
+    );
+};
 
 export const AppSidebarLeft = Html.component({
   name: "AppSidebarLeft",
@@ -224,6 +257,7 @@ export const AppSidebarLeft = Html.component({
               LanguageSelect(h, {
                 language,
                 triggerClass: menuButton(false),
+                collapsed,
               })
             ),
             h.fieldset

@@ -154,10 +154,10 @@ describe(SearchPageNoDeps, () => {
         yield* TestClock.adjust("400 millis");
 
         yield* play
-          .expect(HtmlLocator.role("heading", { name: "A" }))
+          .expect(HtmlLocator.role("heading", { name: "Motociclete" }))
           .toExist();
         yield* play
-          .expect(HtmlLocator.role("heading", { name: "B" }))
+          .expect(HtmlLocator.role("heading", { name: "Autoturisme" }))
           .toExist();
 
         yield* play

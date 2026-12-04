@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
   customQuestionsOf,
@@ -16,7 +17,7 @@ import { translate } from "@/app/services/i18n.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Progress as ProgressBar } from "@/app/ui/progress.ts";
-import { categoryLabel } from "@/lib/categories";
+import { labelOf } from "@/lib/db/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { categoryStats } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
@@ -73,6 +74,10 @@ export const AppSidebarRight = Html.component({
     },
     customQuestions: {
       query: CustomQuestions,
+      args: () => ({}),
+    },
+    categories: {
+      query: Categories,
       args: () => ({}),
     },
     progress: {
@@ -142,7 +147,11 @@ export const AppSidebarRight = Html.component({
           h.div.class("shrink-0 p-3").children(
             h.p.class("text-sidebar-foreground text-sm font-medium").children(
               translate(language, "test.setQuestionPosition", {
-                category: categoryLabel(categoria),
+                category: labelOf(
+                  categoriesOf(h.queries.categories),
+                  categoria,
+                  language
+                ),
                 question: nr + 1,
                 total: total ?? "?",
               })

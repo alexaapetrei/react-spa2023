@@ -12,10 +12,10 @@ import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { Button, buttonVariants } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { CATEGORY_IDS } from "@/lib/categories";
 import { LANGUAGES } from "@/lib/db/types";
-import type { CustomQuestionDraft } from "@/lib/db/types";
+import type { CustomQuestionDraft, Language } from "@/lib/db/types";
 import { parseQuestionSetZip } from "@/lib/db/zip";
+import type { ParsedQuestionSet } from "@/lib/db/zip";
 
 const EXPORT_FILENAME = "question-set.zip";
 const ANSWER_KEY = /^[a-t]$/u;
@@ -25,36 +25,37 @@ export const ZipPanelMessage = UiSchema.TaggedEnum({
   ClickedExport: {},
   ChoseQuestionSet: { files: Schema.Array(Schema.instanceOf(File)) },
   ExportedQuestionSet: {},
-  SucceededImportQuestionSet: { count: Schema.Number },
+  SucceededImportQuestionSet: {
+    count: Schema.Number,
+    restored: Schema.Number,
+  },
   FailedImportQuestionSet: {},
 });
 
 const acceptedSet = (drafts: readonly CustomQuestionDraft[]): boolean =>
-  drafts.every(
-    (draft) =>
-      CATEGORY_IDS.includes(draft.categoria) &&
-      Object.keys(draft.ans).every((key) => ANSWER_KEY.test(key))
+  drafts.every((draft) =>
+    Object.keys(draft.ans).every((key) => ANSWER_KEY.test(key))
   );
 
-const draftsFromArchive = (
-  bytes: Uint8Array
-): readonly CustomQuestionDraft[] => {
-  const { drafts } = parseQuestionSetZip(bytes);
-  if (!acceptedSet(drafts)) {
+const parsedFromArchive = (bytes: Uint8Array): ParsedQuestionSet => {
+  const parsed = parseQuestionSetZip(bytes);
+  if (!acceptedSet(parsed.drafts)) {
     throw new Error("The question set uses unsupported categories or answers.");
   }
-  return drafts;
+  return parsed;
 };
 
 const ZipPanelModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   status: Schema.Literals(["Idle", "Imported", "Failed"]),
   importedCount: Schema.Number,
+  restoredCount: Schema.Number,
 });
 
 const TransferArgs = Schema.Struct({
   kind: Schema.Literals(["Export", "Import"]),
   file: Schema.optional(Schema.instanceOf(File)),
+  language: Schema.optional(Schema.Literals(LANGUAGES)),
 });
 
 export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
@@ -74,30 +75,33 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
           ),
           Effect.as(ZipPanelMessage.ExportedQuestionSet())
         );
-      const importArchive = (file: File) =>
+      const importArchive = (file: File, language: Language) =>
         Effect.exit(
           HtmlFiles.readAsBytes(file).pipe(
             Effect.flatMap((bytes) =>
-              Effect.try(() => draftsFromArchive(bytes))
+              Effect.try(() => parsedFromArchive(bytes))
             ),
-            Effect.flatMap((drafts) => userData.importSet(drafts))
+            Effect.flatMap((set) => userData.importSet({ set, language }))
           )
         ).pipe(
-          Effect.map((exit) =>
-            Exit.isSuccess(exit)
-              ? ZipPanelMessage.SucceededImportQuestionSet({
-                  count: exit.value,
-                })
-              : ZipPanelMessage.FailedImportQuestionSet()
-          )
+          Effect.map((exit) => {
+            if (Exit.isFailure(exit)) {
+              return ZipPanelMessage.FailedImportQuestionSet();
+            }
+            const result = exit.value;
+            return ZipPanelMessage.SucceededImportQuestionSet({
+              count: typeof result === "number" ? result : result.imported,
+              restored: typeof result === "number" ? 0 : result.restored,
+            });
+          })
         );
-      return ({ kind, file }) => {
+      return ({ kind, file, language }) => {
         if (kind === "Export") {
           return exportArchive();
         }
         return file === undefined
           ? Effect.succeed(ZipPanelMessage.FailedImportQuestionSet())
-          : importArchive(file);
+          : importArchive(file, language ?? currentLanguage());
       };
     })
   );
@@ -118,6 +122,7 @@ const ZipPanelBase = Html.component({
     language: currentLanguage(),
     status: "Idle",
     importedCount: 0,
+    restoredCount: 0,
   }),
   update: ($, message) =>
     ZipPanelMessage.match(message, {
@@ -129,14 +134,26 @@ const ZipPanelBase = Html.component({
       ChoseQuestionSet: ({ files: [file] }) =>
         file === undefined
           ? $.model
-          : $.evolve({ status: "Idle", importedCount: 0 }).run(
-              TransferQuestionSet.make({ kind: "Import", file })
+          : $.evolve({
+              status: "Idle",
+              importedCount: 0,
+              restoredCount: 0,
+            }).run(
+              TransferQuestionSet.make({
+                kind: "Import",
+                file,
+                language: $.model.language,
+              })
             ),
-      SucceededImportQuestionSet: ({ count }) =>
-        $.evolve({ status: "Imported", importedCount: count }),
+      SucceededImportQuestionSet: ({ count, restored }) =>
+        $.evolve({
+          status: "Imported",
+          importedCount: count,
+          restoredCount: restored,
+        }),
       ExportedQuestionSet: () => $.model,
       FailedImportQuestionSet: () =>
-        $.evolve({ status: "Failed", importedCount: 0 }),
+        $.evolve({ status: "Failed", importedCount: 0, restoredCount: 0 }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -193,7 +210,14 @@ const ZipPanelBase = Html.component({
             .children(
               translate(model.language, "custom.imported", {
                 count: model.importedCount,
-              })
+              }),
+              model.restoredCount > 0
+                ? h.span.class("block").children(
+                    translate(model.language, "custom.importedRestored", {
+                      count: model.restoredCount,
+                    })
+                  )
+                : null
             )
         : null,
       model.status === "Failed"

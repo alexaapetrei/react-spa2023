@@ -11,6 +11,7 @@ import { LoadCategoria } from "./queries/LoadCategoria.ts";
 import { AppRoute } from "./routes.ts";
 import { boot } from "./services/boot.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
+import { installKeyboardReveal } from "./services/keyboard.ts";
 import {
   installPreloadErrorHandler,
   startServiceWorker,
@@ -24,6 +25,8 @@ installPreloadErrorHandler({
   storage: sessionStorage,
   target: window,
 });
+
+installKeyboardReveal();
 
 if ("serviceWorker" in navigator) {
   const environment = {

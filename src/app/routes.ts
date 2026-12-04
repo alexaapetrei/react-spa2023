@@ -1,7 +1,7 @@
 import { Route } from "@effect/ui";
 import { Effect, Option, Schema } from "effect";
 
-import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
+import { categoryLabel } from "@/lib/categories";
 import type { Language } from "@/lib/db/types";
 
 import { translate } from "./services/i18n.ts";
@@ -23,7 +23,9 @@ export const AppRoute = Route.union({
   Retake: Route.make("/retake/:categoria/:nr", {
     params: { categoria: categoriaParam, nr: nrParam },
   }),
-  CustomQuestions: Route.make("/intrebari"),
+  CustomQuestions: Route.make("/intrebari", {
+    search: { category: Schema.optional(Schema.String) },
+  }),
   Search: Route.make("/search", {
     search: { q: Schema.optional(Schema.String) },
   }),
@@ -52,8 +54,8 @@ export const parseQuestionLocation = ({
   categoria,
   nr,
 }: QuestionParams): QuestionLocation => {
-  const normalized = categoria.toLowerCase();
-  if (!CATEGORY_IDS.includes(normalized)) {
+  const normalized = categoria.trim().toLowerCase();
+  if (normalized.length === 0) {
     return { _tag: "InvalidCategory", categoria };
   }
 
@@ -78,16 +80,23 @@ const titled = (label: string): string =>
 const questionTitle = (
   language: Language,
   categoria: string,
-  nr: string
+  nr: string,
+  label: string
 ): string => {
-  const label = titled(translate(language, "common.question"));
   const location = parseQuestionLocation({ categoria, nr });
-  return `${categoryLabel(categoria)} · ${
-    location._tag === "Question" ? `${label} ${location.nr + 1}` : label
+  const questionName = titled(translate(language, "common.question"));
+  return `${label} · ${
+    location._tag === "Question"
+      ? `${questionName} ${location.nr + 1}`
+      : questionName
   }`;
 };
 
-export const documentTitle = (language: Language, route: AppRoute): string => {
+export const documentTitle = (
+  language: Language,
+  route: AppRoute,
+  categoryLabelText?: string
+): string => {
   switch (route._tag) {
     case "Home": {
       return "UrsSur";
@@ -96,16 +105,17 @@ export const documentTitle = (language: Language, route: AppRoute): string => {
       return `${translate(language, "nav.sets")} · UrsSur`;
     }
     case "Categoria": {
+      const label = categoryLabelText ?? categoryLabel(route.params.categoria);
       return `${questionTitle(
         language,
         route.params.categoria,
-        route.params.nr
+        route.params.nr,
+        label
       )} · UrsSur`;
     }
     case "Retake": {
-      return `${categoryLabel(
-        route.params.categoria
-      )} · ${translate(language, "nav.retake")} · UrsSur`;
+      const label = categoryLabelText ?? categoryLabel(route.params.categoria);
+      return `${label} · ${translate(language, "nav.retake")} · UrsSur`;
     }
     case "CustomQuestions": {
       return `${titled(translate(language, "nav.myQuestions"))} · UrsSur`;

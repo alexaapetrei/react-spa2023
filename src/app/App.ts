@@ -2,6 +2,7 @@ import { Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
+import { labelOf } from "@/lib/db/categories";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { AppShell } from "./components/AppShell.ts";
@@ -12,6 +13,7 @@ import { NotFoundPage } from "./pages/NotFoundPage.ts";
 import { RetakePage } from "./pages/retake/RetakePage.ts";
 import { SearchPage } from "./pages/search/SearchPage.ts";
 import { SetsPage } from "./pages/SetsPage.ts";
+import { Categories, categoriesOf } from "./queries/Categories.ts";
 import { AppRoute, documentTitle, parseQuestionLocation } from "./routes.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
 import {
@@ -43,6 +45,12 @@ const AppBase = Html.component({
     resolved: Schema.Literals(RESOLVED_THEMES),
   }),
   message: AppMessage,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+  },
 }).make({
   init: ($) => ({
     route: $.props.route,
@@ -87,14 +95,24 @@ const AppBase = Html.component({
       )
     ),
   ],
-  head: ({ model }) => [
-    Head.title(documentTitle(model.language, model.route)),
-    HtmlHead.lang(model.language),
-    HtmlHead.meta({
-      name: "theme-color",
-      content: themeColor(model.resolved),
-    }),
-  ],
+  head: ({ model, queries }) => {
+    const categories = queries?.categories
+      ? categoriesOf(queries.categories)
+      : [];
+    const location = model.route;
+    const label =
+      location._tag === "Categoria" || location._tag === "Retake"
+        ? labelOf(categories, location.params.categoria, model.language)
+        : undefined;
+    return [
+      Head.title(documentTitle(model.language, model.route, label)),
+      HtmlHead.lang(model.language),
+      HtmlHead.meta({
+        name: "theme-color",
+        content: themeColor(model.resolved),
+      }),
+    ];
+  },
   view: (h, model) =>
     AppShell(h, {
       key: "shell",
@@ -117,7 +135,10 @@ const AppBase = Html.component({
                 props: { location: parseQuestionLocation(current.params) },
               }),
             CustomQuestions: (current) =>
-              CustomQuestionsPage(h, { key: AppRoute.printPath(current) }),
+              CustomQuestionsPage(h, {
+                key: AppRoute.printPath(current),
+                props: { category: current.search.category },
+              }),
             Search: (current) =>
               SearchPage(h, {
                 key: AppRoute.printPath(current),

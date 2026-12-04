@@ -50,6 +50,18 @@ describe(AppSidebarLeft, () => {
     }).pipe(Effect.scoped, Effect.provide(layer))
   );
 
+  it.effect("shows the language code when collapsed", () =>
+    Effect.gen(function* showsCollapsedCode() {
+      const play = yield* HtmlPlay.make(AppSidebarLeft, {
+        ...props,
+        collapsed: true,
+      });
+
+      yield* play.expect(Locator.text("RO", { exact: true })).toExist();
+      yield* play.expect(HtmlLocator.role("combobox")).toExist();
+    }).pipe(Effect.scoped, Effect.provide(layer))
+  );
+
   it.effect("opens and closes the share dialog", () =>
     Effect.gen(function* sharesTheApp() {
       const play = yield* HtmlPlay.make(AppSidebarLeft, props);

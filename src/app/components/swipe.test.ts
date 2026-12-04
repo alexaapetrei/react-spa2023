@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  blocksDrawerSwipe,
   isClosingSwipe,
   rubberBand,
   swipeCommit,
@@ -77,6 +78,45 @@ describe(rubberBand, () => {
   it("damps travel past either edge", () => {
     expect(rubberBand(-40, PANEL)).toBe(-10);
     expect(rubberBand(328, PANEL)).toBe(298);
+  });
+});
+
+describe(blocksDrawerSwipe, () => {
+  it("lets a swipe start on plain content", () => {
+    const content = document.createElement("section");
+    const text = document.createElement("p");
+
+    content.append(text);
+
+    expect(blocksDrawerSwipe(content)).toBeFalsy();
+    expect(blocksDrawerSwipe(text)).toBeFalsy();
+    expect(blocksDrawerSwipe(null)).toBeFalsy();
+  });
+
+  it("blocks a swipe that starts on a control", () => {
+    const range = document.createElement("input");
+    range.type = "range";
+    const label = document.createElement("label");
+    label.append(range);
+    const icon = document.createElement("span");
+    const button = document.createElement("button");
+
+    button.append(icon);
+
+    expect(blocksDrawerSwipe(range)).toBeTruthy();
+    expect(blocksDrawerSwipe(label)).toBeTruthy();
+    expect(blocksDrawerSwipe(icon)).toBeTruthy();
+    expect(blocksDrawerSwipe(button)).toBeTruthy();
+  });
+
+  it("blocks a swipe that starts inside an open dialog", () => {
+    const portal = document.createElement("div");
+    portal.dataset.dialogPortal = "";
+    const popup = document.createElement("div");
+    popup.setAttribute("role", "alertdialog");
+    portal.append(popup);
+
+    expect(blocksDrawerSwipe(popup)).toBeTruthy();
   });
 });
 

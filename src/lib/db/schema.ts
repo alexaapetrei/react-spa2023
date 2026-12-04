@@ -2,7 +2,7 @@ import type { TablesSchema, ValuesSchema } from "tinybase";
 
 import { LANGUAGES } from "./types.ts";
 
-export const USER_SCHEMA_VERSION = 1;
+export const USER_SCHEMA_VERSION = 3;
 
 export const userTablesSchema: TablesSchema = {
   progress: {
@@ -17,8 +17,35 @@ export const userTablesSchema: TablesSchema = {
     correct: { type: "string" },
     createdAt: { type: "number" },
     updatedAt: { type: "number" },
+    primaryLang: { enum: [...LANGUAGES] },
+  },
+  categories: {
+    labelRo: { type: "string" },
+    labelEn: { type: "string" },
+    labelDe: { type: "string" },
+    labelHu: { type: "string" },
+    createdAt: { type: "number" },
+    updatedAt: { type: "number" },
+  },
+  hiddenCategories: {
+    hiddenAt: { type: "number" },
   },
   customContent: {
+    questionId: { type: "string" },
+    lang: { enum: [...LANGUAGES] },
+    text: { type: "string" },
+    answers: { type: "object" },
+    search: { type: "string" },
+    imageId: { type: "string", allowNull: true },
+  },
+  questionEdits: {
+    categoria: { type: "string" },
+    primaryLang: { enum: [...LANGUAGES] },
+    correct: { type: "string" },
+    createdAt: { type: "number" },
+    updatedAt: { type: "number" },
+  },
+  questionEditContent: {
     questionId: { type: "string" },
     lang: { enum: [...LANGUAGES] },
     text: { type: "string" },

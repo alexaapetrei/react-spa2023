@@ -24,6 +24,7 @@ describe("SearchPage state", () => {
       assert.strictEqual(story.model.query, "roundabout");
       story.keepPending("search");
       story.keepPending("customQuestions");
+      story.keepPending("categories");
     }).pipe(Effect.scoped)
   );
 
@@ -33,6 +34,7 @@ describe("SearchPage state", () => {
 
       story.given({ language: "ro", query: "", revision: 0 });
       story.keepPending("customQuestions");
+      story.keepPending("categories");
 
       assert.deepStrictEqual(story.subscriptions, ["language"]);
 

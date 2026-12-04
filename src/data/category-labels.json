@@ -1,0 +1,50 @@
+{
+  "a": {
+    "ro": "Motociclete",
+    "en": "Motorcycles",
+    "de": "Motorräder",
+    "hu": "Motorkerékpárok"
+  },
+  "b": {
+    "ro": "Autoturisme",
+    "en": "Cars",
+    "de": "Pkw",
+    "hu": "Személyautók"
+  },
+  "c": {
+    "ro": "Camioane",
+    "en": "Trucks",
+    "de": "Lkw",
+    "hu": "Teherautók"
+  },
+  "d": {
+    "ro": "Autobuze",
+    "en": "Buses",
+    "de": "Busse",
+    "hu": "Autóbuszok"
+  },
+  "e": {
+    "ro": "Remorci",
+    "en": "Trailers",
+    "de": "Anhänger",
+    "hu": "Utánfutók"
+  },
+  "r": {
+    "ro": "Reexaminare",
+    "en": "Re-examination",
+    "de": "Wiederholungsprüfung",
+    "hu": "Újravizsga"
+  },
+  "t": {
+    "ro": "Test",
+    "en": "Test",
+    "de": "Test",
+    "hu": "Teszt"
+  },
+  "dan": {
+    "ro": "Dan",
+    "en": "Dan",
+    "de": "Dan",
+    "hu": "Dan"
+  }
+}

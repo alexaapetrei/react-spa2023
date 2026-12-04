@@ -4,7 +4,9 @@ import {
   contentFromRow,
   contentRow,
   contentSearchText,
+  draftFromStored,
   metaFromRow,
+  primaryLanguageOfContent,
   questionRow,
   storedFromDraft,
   toQuizQuestion,
@@ -13,7 +15,6 @@ import {
 import type { StoredCustomQuestion } from "./custom-question-codec.ts";
 import { customContentRowId } from "./keys.ts";
 import type { Language, MediaId, CustomQuestionDraft } from "./types.ts";
-import { LANGUAGES } from "./types.ts";
 
 const mediaId = (hex: string): MediaId =>
   hex.repeat(64).slice(0, 64) as MediaId;
@@ -98,7 +99,43 @@ describe(validateDraft, () => {
       [
         "empty question",
         { ...baseDraft(), q: { text: {} } },
-        /at least one language/u,
+        /primary language/u,
+      ],
+      [
+        "primary language without content",
+        { ...baseDraft(), primaryLang: "de" },
+        /primary language "de"/u,
+      ],
+      [
+        "partial question translation",
+        {
+          ...baseDraft(),
+          q: { text: { ro: "Întrebare", en: "Question" } },
+        },
+        /"en" translation must include/u,
+      ],
+      [
+        "partial answer translation",
+        {
+          ...baseDraft(),
+          q: { text: { ro: "Întrebare", en: "Question" } },
+          ans: {
+            a: { text: { ro: "Răspuns A", en: "Answer A" } },
+            b: { text: { ro: "Răspuns B" } },
+          },
+        },
+        /"en" translation must include/u,
+      ],
+      [
+        "translation with only answer text",
+        {
+          ...baseDraft(),
+          ans: {
+            a: { text: { ro: "Răspuns A", en: "Answer A" } },
+            b: { text: { ro: "Răspuns B" } },
+          },
+        },
+        /"en" translation must include/u,
       ],
       [
         "empty answer",
@@ -169,16 +206,17 @@ describe(validateDraft, () => {
 });
 
 describe(storedFromDraft, () => {
-  it("keeps one content entry per language and shares images across them", () => {
+  it("stores the primary language and complete translations only", () => {
     const image = new Blob(["image"], { type: "image/png" });
     const draft: CustomQuestionDraft = {
       categoria: "a",
       correct: ["a", "c"],
-      q: { text: { ro: "Întrebare", en: "Question" }, image },
+      primaryLang: "ro",
+      q: { text: { ro: "Întrebare", en: "Question", de: "Frage" }, image },
       ans: {
-        a: { text: { ro: "Răspuns A" }, image },
-        b: { text: { ro: "Răspuns B" } },
-        c: { text: { ro: "Răspuns C" } },
+        a: { text: { ro: "Răspuns A", en: "Answer A" }, image },
+        b: { text: { ro: "Răspuns B", en: "Answer B" } },
+        c: { text: { ro: "Răspuns C", en: "Answer C" } },
       },
     };
 
@@ -192,6 +230,7 @@ describe(storedFromDraft, () => {
 
     expect({
       languages: Object.keys(stored.content),
+      primaryLang: stored.primaryLang,
       id: stored.id,
       categoria: stored.categoria,
       v: stored.v,
@@ -199,12 +238,12 @@ describe(storedFromDraft, () => {
       updatedAt: stored.updatedAt,
       ro: stored.content.ro?.q,
       en: stored.content.en?.q,
-      de: stored.content.de?.q,
-      hu: stored.content.hu?.q,
+      de: stored.content.de,
+      hu: stored.content.hu,
       enAnswers: stored.content.en?.ans,
-      huAnswerKeys: Object.keys(stored.content.hu?.ans ?? {}),
     }).toStrictEqual({
-      languages: [...LANGUAGES],
+      languages: ["ro", "en"],
+      primaryLang: "ro",
       id: "a-custom-1",
       categoria: "a",
       v: "ac",
@@ -212,15 +251,39 @@ describe(storedFromDraft, () => {
       updatedAt: 2000,
       ro: { text: "Întrebare", imageId: IMAGE },
       en: { text: "Question", imageId: IMAGE },
-      de: { text: "", imageId: IMAGE },
-      hu: { text: "", imageId: IMAGE },
+      de: undefined,
+      hu: undefined,
       enAnswers: {
-        a: { text: "", imageId: IMAGE },
-        b: { text: "" },
-        c: { text: "" },
+        a: { text: "Answer A", imageId: IMAGE },
+        b: { text: "Answer B" },
+        c: { text: "Answer C" },
       },
-      huAnswerKeys: ["a", "b", "c"],
     });
+  });
+
+  it("uses an explicit primary language and leaves translations absent", () => {
+    const draft: CustomQuestionDraft = {
+      ...baseDraft(),
+      primaryLang: "de",
+      q: { text: { de: "Frage" } },
+      ans: {
+        a: { text: { de: "Antwort A" } },
+        b: { text: { de: "Antwort B" } },
+      },
+    };
+
+    const stored = storedFromDraft({
+      id: "a-custom-2",
+      draft,
+      createdAt: 1000,
+      updatedAt: 2000,
+      mediaIds: new Map(),
+    });
+
+    expect({
+      primaryLang: stored.primaryLang,
+      languages: Object.keys(stored.content),
+    }).toStrictEqual({ primaryLang: "de", languages: ["de"] });
   });
 });
 
@@ -228,6 +291,7 @@ describe("row mapping", () => {
   it("writes the joined correct keys into the question row", () => {
     expect(questionRow(storedFixture())).toStrictEqual({
       categoria: "a",
+      primaryLang: "ro",
       correct: "a",
       createdAt: 1000,
       updatedAt: 2000,
@@ -263,6 +327,7 @@ describe("row mapping", () => {
   it("decodes a question row", () => {
     expect(metaFromRow(questionRow(storedFixture()))).toStrictEqual({
       categoria: "a",
+      primaryLang: "ro",
       v: "a",
       createdAt: 1000,
       updatedAt: 2000,
@@ -287,6 +352,7 @@ describe(toQuizQuestion, () => {
   const question: StoredCustomQuestion = {
     id: "a-custom-1",
     categoria: "a",
+    primaryLang: "ro",
     v: "a,c",
     createdAt: 1000,
     updatedAt: 2000,
@@ -315,7 +381,6 @@ describe(toQuizQuestion, () => {
     });
     expect(at("hu", "q")).toStrictEqual({
       text: { hu: "Kérdés" },
-      imageId: roImage,
     });
   });
 
@@ -331,6 +396,7 @@ describe(toQuizQuestion, () => {
 
     const onlyHungarian: StoredCustomQuestion = {
       ...question,
+      primaryLang: "hu",
       content: {
         hu: { q: { text: "Kérdés" }, ans: { a: { text: "Válasz A" } } },
       },
@@ -338,6 +404,56 @@ describe(toQuizQuestion, () => {
     expect(toQuizQuestion(onlyHungarian, "en").q).toStrictEqual({
       text: { en: "Kérdés" },
     });
+  });
+
+  it("renders a whole question in the primary language instead of mixing items", () => {
+    const partial: StoredCustomQuestion = {
+      ...question,
+      primaryLang: "ro",
+      content: {
+        ro: {
+          q: { text: "Întrebare", imageId: roImage },
+          ans: { a: { text: "Răspuns A" } },
+        },
+        de: {
+          q: { text: "Frage" },
+          ans: { a: { text: "" } },
+        },
+      },
+    };
+
+    const converted = toQuizQuestion(partial, "de");
+
+    expect(converted.q).toStrictEqual({
+      text: { de: "Întrebare" },
+      imageId: roImage,
+    });
+    expect(converted.ans.a).toStrictEqual({ text: { de: "Răspuns A" } });
+  });
+
+  it("uses a complete translation for every item", () => {
+    const translated: StoredCustomQuestion = {
+      ...question,
+      primaryLang: "ro",
+      content: {
+        ro: {
+          q: { text: "Întrebare", imageId: roImage },
+          ans: { a: { text: "Răspuns A" } },
+        },
+        de: {
+          q: { text: "Frage", imageId: deImage },
+          ans: { a: { text: "Antwort A" } },
+        },
+      },
+    };
+
+    const converted = toQuizQuestion(translated, "de");
+
+    expect(converted.q).toStrictEqual({
+      text: { de: "Frage" },
+      imageId: deImage,
+    });
+    expect(converted.ans.a).toStrictEqual({ text: { de: "Antwort A" } });
   });
 
   it("returns empty text when no language carries content", () => {
@@ -362,5 +478,70 @@ describe(toQuizQuestion, () => {
 
     expect(Object.keys(converted.ans)).toStrictEqual(["a", "b"]);
     expect(converted.v).toBe("ac");
+  });
+});
+
+describe(primaryLanguageOfContent, () => {
+  it("prefers Romanian, then the first language with content", () => {
+    expect(
+      primaryLanguageOfContent({
+        ro: { q: { text: "Întrebare" }, ans: {} },
+        en: { q: { text: "Question" }, ans: {} },
+      })
+    ).toBe("ro");
+    expect(
+      primaryLanguageOfContent({
+        en: { q: { text: "Question" }, ans: {} },
+        hu: { q: { text: "Kérdés" }, ans: {} },
+      })
+    ).toBe("en");
+    expect(
+      primaryLanguageOfContent({
+        hu: { q: { text: "Kérdés" }, ans: {} },
+      })
+    ).toBe("hu");
+  });
+
+  it("falls back to an image-only question, then to Romanian", () => {
+    expect(
+      primaryLanguageOfContent({
+        de: { q: { text: "", imageId: IMAGE }, ans: {} },
+      })
+    ).toBe("de");
+    expect(primaryLanguageOfContent({})).toBe("ro");
+  });
+});
+
+describe(draftFromStored, () => {
+  it("keeps the primary language and only complete translations", async () => {
+    const question: StoredCustomQuestion = {
+      id: "a-custom-1",
+      categoria: "a",
+      primaryLang: "ro",
+      v: "a",
+      createdAt: 1000,
+      updatedAt: 2000,
+      content: {
+        ro: {
+          q: { text: "Întrebare" },
+          ans: { a: { text: "Răspuns A" }, b: { text: "Răspuns B" } },
+        },
+        en: {
+          q: { text: "Question" },
+          ans: { a: { text: "Answer A" } },
+        },
+        hu: {
+          q: { text: "Kérdés" },
+          ans: { a: { text: "Válasz A" }, b: { text: "Válasz B" } },
+        },
+      },
+    };
+
+    const draft = await draftFromStored(question);
+
+    expect({
+      primaryLang: draft.primaryLang,
+      languages: Object.keys(draft.q.text),
+    }).toStrictEqual({ primaryLang: "ro", languages: ["ro", "hu"] });
   });
 });

@@ -1,7 +1,6 @@
 # Custom categories and optional translations
 
-Status: decided, implementation not started.
-Source: wayfinder map #10 and decision tickets #11, #12, #13, #14, #15, #16, #17, #19, #20.
+Status: implemented. Source: wayfinder map #10 and decision tickets #11, #12, #13, #14, #15, #16, #17, #19, #20.
 
 ## 1. Goal
 
@@ -46,11 +45,11 @@ Built-in category ids come from the dataset (`a`, `b`, `c`, `d`, `e`, `r`, `t`, 
 
 `categories`
 
-| cell | type |
-| --- | --- |
+| cell                                          | type             |
+| --------------------------------------------- | ---------------- |
 | `labelRo` / `labelEn` / `labelDe` / `labelHu` | string, optional |
-| `createdAt` | number |
-| `updatedAt` | number |
+| `createdAt`                                   | number           |
+| `updatedAt`                                   | number           |
 
 `hiddenCategories` — one row per hidden built-in; row id is the built-in key, with `hiddenAt`.
 
@@ -210,7 +209,7 @@ Sets, routes, the question form, search, and import consume this registry. No ca
 
 Winning structure: one My Questions page with a page-level selected category.
 
-- **Mobile:** persistent category peek at the bottom (label + question/answered counts); pull up for the category drawer. The peek reserves space and never covers the form.
+- **Mobile:** persistent category peek at the top, below the app header (label + question/answered counts); pull it down or tap it for the category drawer. The drawer opens downward and is dismissed upward.
 - **Desktop:** the same content as a left rail.
 - **No card-in-card containers:** sections sit on the page, separated by spacing and a rule. Inputs and the bottom sheet are the only surfaces.
 - The form and the question list inherit the selected category; no category dropdown inside the form on mobile.
