@@ -280,18 +280,24 @@ html::view-transition-new(action-bar) {
   }
 }
 
-/* Mobile category sheet: a short slide-down on open, then the Drawer's swipe transform. */
-@keyframes category-sheet-enter {
-  from {
-    opacity: 0.65;
-    translate: 0 -14px;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-  }
+/* Mobile category sheet: state-based transform; finger movement only while swiping. */
+.category-sheet {
+  transform: translateY(0);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-[data-slot="category-sheet"][data-open].sheet-enter {
-  animation: category-sheet-enter 180ms ease-out;
+.category-sheet[data-swiping] {
+  transform: translateY(var(--drawer-swipe-movement-y, 0px));
+}
+
+.category-sheet[data-starting-style]:not([data-swiping]),
+.category-sheet[data-ending-style],
+.category-sheet[data-closed] {
+  transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-sheet {
+    transition-duration: 0ms;
+  }
 }

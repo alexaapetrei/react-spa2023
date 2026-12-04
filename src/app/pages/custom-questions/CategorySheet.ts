@@ -19,10 +19,22 @@ const CategorySheetEvents = UiSchema.TaggedEnum({
 
 const CategorySheetMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedOpen: {},
-  RequestedClose: {},
+  RequestedOpen: {
+    reason: Schema.Literals(["trigger-press", "swipe"]),
+  },
+  RequestedClose: {
+    reason: Schema.Literals([
+      "trigger-press",
+      "outside-press",
+      "escape-key",
+      "close-press",
+      "focus-out",
+      "close-watcher",
+      "swipe",
+    ]),
+  },
   Selected: { id: Schema.String },
-  SettledSheet: {},
+  ArmedPeek: {},
 });
 
 const CategorySheetBase = Html.component({
@@ -35,21 +47,31 @@ const CategorySheetBase = Html.component({
   }),
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
-    settled: Schema.Boolean,
+    ignorePeekPress: Schema.Boolean,
   }),
   message: CategorySheetMessage,
   events: CategorySheetEvents,
 }).make({
-  init: () => ({ language: currentLanguage(), settled: false }),
+  init: () => ({ language: currentLanguage(), ignorePeekPress: false }),
   update: ($, message) =>
     CategorySheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      RequestedOpen: () =>
-        $.evolve({ settled: false }).emit(CategorySheetEvents.RequestedOpen()),
-      RequestedClose: () =>
-        $.evolve({ settled: false }).emit(CategorySheetEvents.RequestedClose()),
+      RequestedOpen: ({ reason }) => {
+        if (reason === "swipe") {
+          return $.evolve({ ignorePeekPress: true }).emit(
+            CategorySheetEvents.RequestedOpen()
+          );
+        }
+        return $.model.ignorePeekPress
+          ? $.model
+          : $.emit(CategorySheetEvents.RequestedOpen());
+      },
+      RequestedClose: ({ reason }) =>
+        $.model.ignorePeekPress && reason === "trigger-press"
+          ? $.model
+          : $.emit(CategorySheetEvents.RequestedClose()),
       Selected: ({ id }) => $.emit(CategorySheetEvents.Selected({ id })),
-      SettledSheet: () => $.evolve({ settled: true }),
+      ArmedPeek: () => $.evolve({ ignorePeekPress: false }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -72,9 +94,13 @@ const CategorySheetBase = Html.component({
     return Drawer(h, {
       props: { open: h.props.open, swipeDirection: "up" as const },
       onEmit: {
-        RequestedOpen: () => CategorySheetMessage.RequestedOpen(),
-        RequestedClose: () => CategorySheetMessage.RequestedClose(),
-        Settled: () => CategorySheetMessage.SettledSheet(),
+        RequestedOpen: ({ reason }) =>
+          CategorySheetMessage.RequestedOpen({ reason }),
+        RequestedClose: ({ reason }) =>
+          CategorySheetMessage.RequestedClose({ reason }),
+        Settled: () => {
+          /* Rest is state-based; no settle side effect is needed. */
+        },
         Snapped: () => {
           /* The drawer has no snap side effect here. */
         },
@@ -86,51 +112,62 @@ const CategorySheetBase = Html.component({
             .class("fixed inset-x-0 top-14 z-30 px-2 lg:hidden")
             .attr("data-slot", "category-peek")
             .children(
-              h.div
-                .class(
-                  "bg-popover text-popover-foreground relative mx-auto flex w-full max-w-lg flex-col rounded-b-2xl border border-t-0 px-3 pt-1.5 pb-1 shadow-[0_10px_26px_rgb(0_0_0/0.18)]"
-                )
+              drawer
+                .swipeArea({
+                  swipeDirection: "down" as const,
+                  element: h.div.class("mx-auto w-full max-w-lg"),
+                })
+                .attr("aria-hidden", "false")
                 .children(
-                  h.button
-                    .class(
-                      "hover:bg-accent/60 pointer-events-none flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left"
+                  drawer
+                    .finalFocus(
+                      drawer.trigger(
+                        h.button
+                          .class(
+                            "bg-popover text-popover-foreground flex w-full flex-col rounded-b-2xl border border-t-0 px-3 pt-1.5 pb-1 text-left shadow-[0_10px_26px_rgb(0_0_0/0.18)]"
+                          )
+                          .attr("type", "button")
+                          .attr("aria-label", t("custom.openCategories"))
+                          .on("pointerdown", () =>
+                            CategorySheetMessage.ArmedPeek()
+                          )
+                          .on("keydown", ({ key }) =>
+                            key === "Enter" || key === " "
+                              ? CategorySheetMessage.ArmedPeek()
+                              : undefined
+                          )
+                      )
                     )
-                    .attr("type", "button")
-                    .attr("aria-haspopup", "dialog")
-                    .attr("aria-expanded", h.props.open ? "true" : "false")
-                    .attr("aria-label", t("custom.openCategories"))
-                    .on("click", () => CategorySheetMessage.RequestedOpen())
                     .children(
                       h.span
-                        .class(
-                          "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold"
-                        )
-                        .children("•"),
-                      h.span
-                        .class("flex min-w-0 flex-1 flex-col")
+                        .class("flex w-full items-center gap-2 px-1 py-1.5")
                         .children(
-                          h.strong
-                            .class("truncate text-sm")
-                            .children(h.props.label),
-                          h.small
-                            .class("text-muted-foreground truncate text-xs")
-                            .children(peekCount)
+                          h.span
+                            .class(
+                              "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold"
+                            )
+                            .children("•"),
+                          h.span
+                            .class("flex min-w-0 flex-1 flex-col")
+                            .children(
+                              h.strong
+                                .class("truncate text-sm")
+                                .children(h.props.label),
+                              h.small
+                                .class("text-muted-foreground truncate text-xs")
+                                .children(peekCount)
+                            ),
+                          Icon(h, {
+                            icon: ChevronDown,
+                            class: "size-4 shrink-0 opacity-50",
+                          })
                         ),
-                      Icon(h, {
-                        icon: ChevronDown,
-                        class: "size-4 shrink-0 opacity-50",
-                      })
-                    ),
-                  h.div
-                    .class("flex w-full justify-center pt-0.5 pb-1")
-                    .children(h.div.class("bg-border h-1 w-9 rounded-full")),
-                  drawer.swipeArea({
-                    swipeDirection: "down" as const,
-                    element: h.div
-                      .class("absolute inset-0 z-10")
-                      .attr("data-slot", "category-pull")
-                      .on("click", () => CategorySheetMessage.RequestedOpen()),
-                  })
+                      h.span
+                        .class("flex w-full justify-center pt-0.5 pb-1")
+                        .children(
+                          h.span.class("bg-border block h-1 w-9 rounded-full")
+                        )
+                    )
                 )
             ),
           portal?.children(
@@ -140,7 +177,7 @@ const CategorySheetBase = Html.component({
             drawer
               .viewport(
                 h.div.class(
-                  "fixed inset-0 z-50 flex items-start justify-center lg:hidden"
+                  "fixed inset-x-0 top-14 bottom-0 z-50 flex items-start justify-center overflow-hidden lg:hidden"
                 )
               )
               .children(
@@ -148,15 +185,9 @@ const CategorySheetBase = Html.component({
                   .popup(
                     h.div
                       .class(
-                        "bg-popover text-popover-foreground sheet-enter flex h-[72svh] w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
+                        "category-sheet bg-popover text-popover-foreground flex h-[72svh] max-h-full w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
                       )
                       .attr("data-slot", "category-sheet")
-                      .style({
-                        transform:
-                          h.props.open && model.settled
-                            ? "translateY(0px)"
-                            : "translateY(var(--drawer-swipe-movement-y, 0px))",
-                      })
                   )
                   .children(
                     h.div.class("bg-border mx-auto mt-2 h-1 w-9 rounded-full"),
