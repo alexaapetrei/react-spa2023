@@ -82,7 +82,7 @@
     "title": "Categorii",
     "subtitle": "Creează-ți propriile categorii. Numele sunt opționale în fiecare limbă, dar cel puțin unul este obligatoriu.",
     "new": "Categorie nouă",
-    "name": "Nume · {{language}}",
+    "name": "Nume",
     "add": "Adaugă categoria",
     "added": "Categorie adăugată.",
     "edited": "Categorie actualizată.",

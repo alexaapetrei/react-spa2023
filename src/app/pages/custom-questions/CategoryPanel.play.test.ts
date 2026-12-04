@@ -109,7 +109,7 @@ describe(CategoryPanel, () => {
 
       yield* play.click(HtmlLocator.role("button", { name: "Editează" }));
       yield* play.type(
-        HtmlLocator.role("textbox", { name: "Nume · Română" }),
+        HtmlLocator.role("textbox", { name: "Nume" }),
         "Nou"
       );
       yield* play.click(

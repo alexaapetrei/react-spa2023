@@ -82,7 +82,7 @@
     "title": "Categories",
     "subtitle": "Create your own categories. Names are optional in each language, but at least one is required.",
     "new": "New category",
-    "name": "Name · {{language}}",
+    "name": "Name",
     "add": "Add category",
     "added": "Category added.",
     "edited": "Category updated.",

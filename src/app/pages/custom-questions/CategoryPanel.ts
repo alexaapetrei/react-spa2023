@@ -580,11 +580,7 @@ const CategoryPanelBase = Html.component({
                 )
               ),
             h.label.class("flex flex-col gap-1").children(
-              h.span.class(labelClass).children(
-                t("categories.name", {
-                  language: languageLabels[model.labelLanguage],
-                })
-              ),
+              h.span.class(labelClass).children(t("categories.name")),
               Input(h, {
                 value: model.labels[model.labelLanguage],
                 class: "w-full",
