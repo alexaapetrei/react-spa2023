@@ -1,3 +1,4 @@
+import { Result } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -8,6 +9,7 @@ import {
   QUESTION_SET_VERSION,
   buildQuestionSetZip,
   parseQuestionSetZip,
+  parseQuestionSetZipResult,
 } from "./zip.ts";
 
 const PNG_BASE64 =
@@ -105,6 +107,67 @@ const encodeV1 = (
   extra: Record<string, Uint8Array> = {}
 ): Uint8Array =>
   encode({ format: QUESTION_SET_FORMAT, version: 1, questions }, extra);
+
+const encodeV3 = (
+  questions: unknown[],
+  edits: unknown[] = [],
+  categories: unknown[] = [],
+  extra: Record<string, Uint8Array> = {}
+): Uint8Array =>
+  encode(
+    {
+      format: QUESTION_SET_FORMAT,
+      version: 3,
+      categories,
+      questions,
+      edits,
+    },
+    extra
+  );
+
+interface V3Content {
+  text: Record<string, string>;
+  image?: string;
+}
+
+interface V3QuestionOverrides {
+  category?: string;
+  primaryLanguage?: string;
+  correct?: string[];
+  question?: V3Content;
+  answers?: Record<string, V3Content>;
+}
+
+interface V3EditOverrides extends V3QuestionOverrides {
+  id?: string;
+  updatedAt?: number;
+}
+
+const v3Question = (overrides: V3QuestionOverrides = {}) => ({
+  category: "a",
+  primaryLanguage: "en",
+  correct: ["a"],
+  question: { text: { en: "Question" } },
+  answers: {
+    a: { text: { en: "Yes" } },
+    b: { text: { en: "No" } },
+  },
+  ...overrides,
+});
+
+const v3Edit = (overrides: V3EditOverrides = {}) => ({
+  id: "a-1",
+  category: "a",
+  updatedAt: 1_760_000_000_000,
+  primaryLanguage: "en",
+  correct: ["a"],
+  question: { text: { en: "Edited question" } },
+  answers: {
+    a: { text: { en: "Yes" } },
+    b: { text: { en: "No" } },
+  },
+  ...overrides,
+});
 
 const readSet = (bytes: Uint8Array): QuestionSetFixture =>
   JSON.parse(strFromU8(unzipSync(bytes)["set.json"])) as QuestionSetFixture;
@@ -510,7 +573,7 @@ describe(parseQuestionSetZip, () => {
       parseQuestionSetZip(
         encode({
           format: QUESTION_SET_FORMAT,
-          version: 3,
+          version: 4,
           questions: [makeQuestion()],
         })
       )
@@ -633,5 +696,206 @@ describe(parseQuestionSetZip, () => {
         ])
       )
     ).toThrow("Invalid answer key");
+  });
+
+  it("parses a readable v3 question and built-in edit", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([v3Question()], [v3Edit()])
+    );
+
+    expect(Result.isSuccess(result)).toBeTruthy();
+    if (Result.isFailure(result)) {
+      return;
+    }
+    expect(result.success.version).toBe(3);
+    expect(result.success.drafts).toStrictEqual([
+      {
+        categoria: "a",
+        primaryLang: "en",
+        correct: ["a"],
+        q: { text: { en: "Question" } },
+        ans: {
+          a: { text: { en: "Yes" } },
+          b: { text: { en: "No" } },
+        },
+      },
+    ]);
+    expect(result.success.edits).toStrictEqual([
+      {
+        id: "a-1",
+        updatedAt: 1_760_000_000_000,
+        draft: {
+          id: "a-1",
+          categoria: "a",
+          primaryLang: "en",
+          correct: ["a"],
+          q: { text: { en: "Edited question" } },
+          ans: {
+            a: { text: { en: "Yes" } },
+            b: { text: { en: "No" } },
+          },
+        },
+      },
+    ]);
+  });
+
+  it("parses v3 images and custom categories", () => {
+    const path = "images/1-q.png";
+    const category = {
+      id: CUSTOM_CATEGORY_ID,
+      labels: { ro: "Legislație" },
+    };
+    const result = parseQuestionSetZipResult(
+      encodeV3(
+        [
+          v3Question({
+            category: CUSTOM_CATEGORY_ID,
+            question: { text: { en: "Question" }, image: path },
+          }),
+        ],
+        [],
+        [category],
+        { [path]: pngBytes }
+      )
+    );
+
+    expect(Result.isSuccess(result)).toBeTruthy();
+    if (Result.isFailure(result)) {
+      return;
+    }
+    expect(result.success.categories).toStrictEqual([category]);
+    expect(result.success.drafts[0]?.q.image?.type).toBe("image/png");
+  });
+
+  it("rejects a v3 set with no questions and no edits", () => {
+    const result = parseQuestionSetZipResult(encodeV3([], []));
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure.map((issue) => issue.code)).toContain("SET_EMPTY");
+  });
+
+  it("returns schema paths for malformed v3 fields", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([
+        v3Question({
+          question: { text: { fr: "Bonjour" } },
+        }),
+      ])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]?.path).toBe("questions[0].question.text.fr");
+    expect(result.failure[0]?.code).toBe("FIELD_INVALID");
+  });
+
+  it("reports a v3 unknown category", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([v3Question({ category: CUSTOM_CATEGORY_ID })])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "CATEGORY_UNKNOWN",
+      path: "questions[0].category",
+    });
+  });
+
+  it("rejects an edit outside a built-in category", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([], [v3Edit({ category: CUSTOM_CATEGORY_ID })])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "EDIT_CATEGORY_INVALID",
+      path: "edits[0].category",
+    });
+  });
+
+  it("rejects duplicate v3 edits", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([], [v3Edit(), v3Edit()])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "EDIT_ID_DUPLICATE",
+      path: "edits[1].id",
+    });
+  });
+
+  it("reports a v3 answer key outside a-t", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([
+        v3Question({
+          correct: ["u"],
+          answers: {
+            a: { text: { en: "Yes" } },
+            u: { text: { en: "No" } },
+          },
+        }),
+      ])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "ANSWER_KEY_INVALID",
+      path: "questions[0].answers.u",
+    });
+  });
+
+  it("reports a v3 correct answer that is not among the answers", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([v3Question({ correct: ["c"] })])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "CORRECT_ANSWER_INVALID",
+      path: "questions[0].correct[0]",
+    });
+  });
+
+  it("reports a missing v3 image", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([
+        v3Question({
+          question: {
+            text: { en: "Question" },
+            image: "images/1-q.png",
+          },
+        }),
+      ])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "IMAGE_INVALID",
+      path: "questions[0].question",
+    });
   });
 });

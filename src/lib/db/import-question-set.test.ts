@@ -38,7 +38,7 @@ const setOf = (
   version: 1 | 2,
   drafts: CustomQuestionDraft[],
   categories: QuestionSetCategory[] = []
-): ParsedQuestionSet => ({ version, categories, drafts });
+): ParsedQuestionSet => ({ version, categories, drafts, edits: [] });
 
 const category = (id: string, labels: QuestionSetCategory["labels"]) => ({
   id,

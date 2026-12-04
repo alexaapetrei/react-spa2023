@@ -1,8 +1,23 @@
+import { Result, Schema, SchemaIssue } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 import type { CategoryLabels } from "../categories.ts";
 import { isBuiltInCategory } from "./categories.ts";
-import { primaryLanguageOfDraft } from "./custom-question-codec.ts";
+import {
+  primaryLanguageOfDraft,
+  validateDraft,
+} from "./custom-question-codec.ts";
+import {
+  QUESTION_SET_ISSUE_LIMIT,
+  questionSetIssue,
+  questionSetPath,
+} from "./question-set-issues.ts";
+import type { QuestionSetIssue } from "./question-set-issues.ts";
+import { QuestionSetV3 } from "./question-set-schema.ts";
+import type {
+  QuestionSetV3Edit,
+  QuestionSetV3Question,
+} from "./question-set-schema.ts";
 import { isLanguage, isRecord } from "./types.ts";
 import type {
   CustomQuestionContent,
@@ -13,7 +28,7 @@ import type {
 
 export const QUESTION_SET_FORMAT = "first-principles-question-set";
 export const QUESTION_SET_VERSION = 2;
-export const QUESTION_SET_VERSIONS = [1, 2] as const;
+export const QUESTION_SET_VERSIONS = [1, 2, 3] as const;
 export const QUESTION_SET_SUPPORTED_VERSIONS = QUESTION_SET_VERSIONS;
 export const QUESTION_SET_MAX_BYTES = 100 * 1024 * 1024;
 
@@ -83,6 +98,13 @@ export interface ParsedQuestionSet {
   readonly version: QuestionSetVersion;
   readonly categories: readonly QuestionSetCategory[];
   readonly drafts: CustomQuestionDraft[];
+  readonly edits: readonly ParsedQuestionEdit[];
+}
+
+export interface ParsedQuestionEdit {
+  readonly id: string;
+  readonly draft: CustomQuestionDraft;
+  readonly updatedAt?: number | undefined;
 }
 
 interface ExportableCategory {
@@ -382,34 +404,368 @@ const parseQuestion = (
   return draft;
 };
 
-export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
-  if (bytes.length > QUESTION_SET_MAX_BYTES) {
-    throw new Error("Question set is too large");
-  }
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new Error("Invalid question set archive");
-  }
-  const setFile = files[SET_FILE];
-  if (setFile === undefined) {
-    throw new Error("Missing set.json");
-  }
-  let document: unknown;
-  try {
-    document = JSON.parse(strFromU8(setFile));
-  } catch {
-    throw new Error("Invalid question set document");
-  }
+const issueForContentError = (
+  error: unknown,
+  path: string
+): QuestionSetIssue => {
+  const message = error instanceof Error ? error.message : "Invalid content";
   if (
-    !isRecord(document) ||
-    document.format !== QUESTION_SET_FORMAT ||
-    !isQuestionSetVersion(document.version)
+    message === "Invalid image path" ||
+    message === "Missing image file" ||
+    message === "Unsupported image format"
   ) {
-    throw new Error("Unsupported question set");
+    return questionSetIssue("IMAGE_INVALID", path, message);
   }
-  const { version } = document;
+  if (message === "Empty content") {
+    return questionSetIssue("CONTENT_EMPTY", path, message);
+  }
+  return questionSetIssue("FIELD_INVALID", path, message);
+};
+
+const v3Labels = (labels: {
+  readonly ro?: string | undefined;
+  readonly en?: string | undefined;
+  readonly de?: string | undefined;
+  readonly hu?: string | undefined;
+}): CategoryLabels => {
+  const value: CategoryLabels = {};
+  for (const language of ["ro", "en", "de", "hu"] as const) {
+    const label = labels[language]?.trim();
+    if (label !== undefined && label.length > 0) {
+      value[language] = label;
+    }
+  }
+  return value;
+};
+
+const v3Draft = (
+  value: {
+    readonly primaryLanguage: Language;
+    readonly correct: readonly string[];
+    readonly question: {
+      readonly text: {
+        readonly ro?: string | undefined;
+        readonly en?: string | undefined;
+        readonly de?: string | undefined;
+        readonly hu?: string | undefined;
+      };
+      readonly image?: string | undefined;
+    };
+    readonly answers: Readonly<
+      Record<
+        string,
+        {
+          readonly text: {
+            readonly ro?: string | undefined;
+            readonly en?: string | undefined;
+            readonly de?: string | undefined;
+            readonly hu?: string | undefined;
+          };
+          readonly image?: string | undefined;
+        }
+      >
+    >;
+  },
+  categoria: string,
+  path: string,
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): CustomQuestionDraft | undefined => {
+  const answerKeys = Object.keys(value.answers);
+  if (answerKeys.length < 2 || answerKeys.length > 20) {
+    issues.push(
+      questionSetIssue(
+        "FIELD_INVALID",
+        `${path}.answers`,
+        "A question needs between 2 and 20 answers.",
+        { count: answerKeys.length }
+      )
+    );
+  }
+  const ans: Record<string, CustomQuestionContent> = {};
+  for (const key of answerKeys) {
+    if (!ANSWER_KEY.test(key)) {
+      issues.push(
+        questionSetIssue(
+          "ANSWER_KEY_INVALID",
+          `${path}.answers.${key}`,
+          `The answer key "${key}" is not between a and t.`,
+          { key }
+        )
+      );
+      continue;
+    }
+    try {
+      ans[key] = parseContent(value.answers[key], files);
+    } catch (error) {
+      issues.push(issueForContentError(error, `${path}.answers.${key}`));
+    }
+  }
+  let q: CustomQuestionContent;
+  try {
+    q = parseContent(value.question, files);
+  } catch (error) {
+    issues.push(issueForContentError(error, `${path}.question`));
+    return undefined;
+  }
+  const correct = [...value.correct];
+  if (correct.length === 0) {
+    issues.push(
+      questionSetIssue(
+        "CORRECT_ANSWER_INVALID",
+        `${path}.correct`,
+        "A question needs at least one correct answer."
+      )
+    );
+  }
+  if (new Set(correct).size !== correct.length) {
+    issues.push(
+      questionSetIssue(
+        "CORRECT_ANSWER_INVALID",
+        `${path}.correct`,
+        "A correct answer is listed more than once."
+      )
+    );
+  }
+  for (const [index, key] of correct.entries()) {
+    if (!Object.hasOwn(value.answers, key)) {
+      issues.push(
+        questionSetIssue(
+          "CORRECT_ANSWER_INVALID",
+          `${path}.correct[${index}]`,
+          `The correct answer "${key}" is not one of the answers.`,
+          { key }
+        )
+      );
+    }
+  }
+  const draft: CustomQuestionDraft = {
+    categoria,
+    primaryLang: value.primaryLanguage,
+    correct,
+    q,
+    ans,
+  };
+  try {
+    validateDraft(draft);
+  } catch (error) {
+    issues.push(
+      questionSetIssue(
+        "FIELD_INVALID",
+        path,
+        error instanceof Error ? error.message : "Invalid question"
+      )
+    );
+    return undefined;
+  }
+  return draft;
+};
+
+type QuestionSetV3Category = NonNullable<QuestionSetV3["categories"]>[number];
+
+const parseV3Categories = (
+  values: readonly QuestionSetV3Category[],
+  issues: QuestionSetIssue[]
+): QuestionSetCategory[] => {
+  const categories: QuestionSetCategory[] = [];
+  const defined = new Set<string>();
+  for (const [index, category] of values.entries()) {
+    const id = category.id.trim().toLowerCase();
+    const path = `categories[${index}]`;
+    if (id.length === 0) {
+      issues.push(
+        questionSetIssue(
+          "FIELD_INVALID",
+          `${path}.id`,
+          "A category needs an id."
+        )
+      );
+      continue;
+    }
+    if (defined.has(id)) {
+      issues.push(
+        questionSetIssue(
+          "CATEGORY_DUPLICATE",
+          `${path}.id`,
+          `The category "${id}" is defined more than once.`,
+          { id }
+        )
+      );
+      continue;
+    }
+    const labels = v3Labels(category.labels);
+    if (Object.keys(labels).length === 0) {
+      issues.push(
+        questionSetIssue(
+          "CATEGORY_LABELS_EMPTY",
+          `${path}.labels`,
+          "A category needs at least one label."
+        )
+      );
+      continue;
+    }
+    defined.add(id);
+    categories.push({ id, labels });
+  }
+  return categories;
+};
+
+const parseV3Questions = (
+  values: readonly QuestionSetV3Question[],
+  defined: ReadonlySet<string>,
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): CustomQuestionDraft[] => {
+  const drafts: CustomQuestionDraft[] = [];
+  for (const [index, question] of values.entries()) {
+    const path = `questions[${index}]`;
+    const categoria = question.category.trim().toLowerCase();
+    if (categoria.length === 0) {
+      issues.push(
+        questionSetIssue(
+          "FIELD_INVALID",
+          `${path}.category`,
+          "A question needs a category."
+        )
+      );
+      continue;
+    }
+    if (!isBuiltInCategory(categoria) && !defined.has(categoria)) {
+      issues.push(
+        questionSetIssue(
+          "CATEGORY_UNKNOWN",
+          `${path}.category`,
+          `The category "${categoria}" is not defined in this set.`,
+          { id: categoria }
+        )
+      );
+      continue;
+    }
+    const draft = v3Draft(question, categoria, path, files, issues);
+    if (draft !== undefined) {
+      drafts.push(draft);
+    }
+  }
+  return drafts;
+};
+
+const parseV3Edits = (
+  values: readonly QuestionSetV3Edit[],
+  files: Record<string, Uint8Array>,
+  issues: QuestionSetIssue[]
+): ParsedQuestionEdit[] => {
+  const edits: ParsedQuestionEdit[] = [];
+  const editIds = new Set<string>();
+  for (const [index, edit] of values.entries()) {
+    const path = `edits[${index}]`;
+    const id = edit.id.trim();
+    if (id.length === 0) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_INVALID",
+          `${path}.id`,
+          "An edit needs a built-in question id."
+        )
+      );
+      continue;
+    }
+    if (editIds.has(id)) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_DUPLICATE",
+          `${path}.id`,
+          `The edit "${id}" is defined more than once.`,
+          { id }
+        )
+      );
+      continue;
+    }
+    const categoria = edit.category.trim().toLowerCase();
+    if (!isBuiltInCategory(categoria)) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_CATEGORY_INVALID",
+          `${path}.category`,
+          "An edit must target a built-in category.",
+          { id: categoria }
+        )
+      );
+      continue;
+    }
+    const draft = v3Draft(edit, categoria, path, files, issues);
+    if (draft === undefined) {
+      continue;
+    }
+    editIds.add(id);
+    const base = { id, draft: { ...draft, id } };
+    edits.push(
+      edit.updatedAt === undefined
+        ? base
+        : { ...base, updatedAt: edit.updatedAt }
+    );
+  }
+  return edits;
+};
+
+const parseV3 = (
+  document: unknown,
+  files: Record<string, Uint8Array>
+): Result.Result<ParsedQuestionSet, readonly QuestionSetIssue[]> => {
+  const decoded = Schema.decodeUnknownResult(QuestionSetV3)(document, {
+    errors: "all",
+    onExcessProperty: "error",
+  });
+  if (Result.isFailure(decoded)) {
+    const formatted = SchemaIssue.makeFormatterStandardSchemaV1()(
+      decoded.failure.issue
+    ).issues;
+    const issues = formatted
+      .slice(0, QUESTION_SET_ISSUE_LIMIT)
+      .map((entry) =>
+        questionSetIssue(
+          "FIELD_INVALID",
+          questionSetPath(entry.path),
+          entry.message
+        )
+      );
+    return Result.fail(
+      issues.length === 0
+        ? [
+            questionSetIssue(
+              "FIELD_INVALID",
+              "$",
+              "The question set is not valid."
+            ),
+          ]
+        : issues
+    );
+  }
+
+  const data = decoded.success;
+  const issues: QuestionSetIssue[] = [];
+  const categories = parseV3Categories(data.categories ?? [], issues);
+  const defined = new Set(categories.map((category) => category.id));
+  const drafts = parseV3Questions(data.questions ?? [], defined, files, issues);
+  const edits = parseV3Edits(data.edits ?? [], files, issues);
+  if (drafts.length === 0 && edits.length === 0) {
+    issues.push(
+      questionSetIssue(
+        "SET_EMPTY",
+        "$",
+        "The question set contains no questions or edits."
+      )
+    );
+  }
+  return issues.length === 0
+    ? Result.succeed({ version: 3, categories, drafts, edits })
+    : Result.fail(issues.slice(0, QUESTION_SET_ISSUE_LIMIT));
+};
+
+const parseLegacyDocument = (
+  document: JsonRecord,
+  files: Record<string, Uint8Array>,
+  version: 1 | 2
+): ParsedQuestionSet => {
   if (!Array.isArray(document.questions) || document.questions.length === 0) {
     throw new Error("Question set has no questions");
   }
@@ -418,5 +774,78 @@ export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
   const drafts = document.questions.map((value) =>
     parseQuestion(value, { version, categoryIds, files })
   );
-  return { version, categories, drafts };
+  return { version, categories, drafts, edits: [] };
+};
+
+export const parseQuestionSetZipResult = (
+  bytes: Uint8Array
+): Result.Result<ParsedQuestionSet, readonly QuestionSetIssue[]> => {
+  if (bytes.length > QUESTION_SET_MAX_BYTES) {
+    return Result.fail([
+      questionSetIssue("SET_TOO_LARGE", "$", "Question set is too large"),
+    ]);
+  }
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes);
+  } catch {
+    return Result.fail([
+      questionSetIssue("ARCHIVE_INVALID", "$", "Invalid question set archive"),
+    ]);
+  }
+  const setFile = files[SET_FILE];
+  if (setFile === undefined) {
+    return Result.fail([
+      questionSetIssue("SET_FILE_MISSING", "set.json", "Missing set.json."),
+    ]);
+  }
+  let document: unknown;
+  try {
+    document = JSON.parse(strFromU8(setFile));
+  } catch {
+    return Result.fail([
+      questionSetIssue(
+        "JSON_INVALID",
+        "set.json",
+        "Invalid question set document"
+      ),
+    ]);
+  }
+  if (!isRecord(document) || document.format !== QUESTION_SET_FORMAT) {
+    return Result.fail([
+      questionSetIssue("FORMAT_INVALID", "format", "Unsupported question set"),
+    ]);
+  }
+  if (!isQuestionSetVersion(document.version)) {
+    return Result.fail([
+      questionSetIssue(
+        "VERSION_UNSUPPORTED",
+        "version",
+        "Unsupported question set"
+      ),
+    ]);
+  }
+  const { version } = document;
+  if (version === 3) {
+    return parseV3(document, files);
+  }
+  try {
+    return Result.succeed(parseLegacyDocument(document, files, version));
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Invalid question set";
+    const code =
+      message === "Question set has no questions"
+        ? "SET_EMPTY"
+        : "FIELD_INVALID";
+    return Result.fail([questionSetIssue(code, "$", message)]);
+  }
+};
+
+export const parseQuestionSetZip = (bytes: Uint8Array): ParsedQuestionSet => {
+  const result = parseQuestionSetZipResult(bytes);
+  if (Result.isFailure(result)) {
+    throw new Error(result.failure[0]?.message ?? "Invalid question set");
+  }
+  return result.success;
 };
