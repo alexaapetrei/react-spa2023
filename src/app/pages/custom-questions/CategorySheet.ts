@@ -1,7 +1,7 @@
 import { Subscription, UiSchema } from "@effect/ui";
 import { Drawer } from "@effect/ui-kit";
 import { Html } from "@effect/ui/html";
-import { ChevronDown, X } from "@lucide/icons";
+import { ChevronUp, X } from "@lucide/icons";
 import { Schema, Stream } from "effect";
 
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -92,7 +92,7 @@ const CategorySheetBase = Html.component({
     });
 
     return Drawer(h, {
-      props: { open: h.props.open, swipeDirection: "up" as const },
+      props: { open: h.props.open, swipeDirection: "down" as const },
       onEmit: {
         RequestedOpen: ({ reason }) =>
           CategorySheetMessage.RequestedOpen({ reason }),
@@ -109,12 +109,12 @@ const CategorySheetBase = Html.component({
         const portal = drawer.portal(h.div);
         return h.div.class("contents").children(
           h.div
-            .class("fixed inset-x-0 top-14 z-30 px-2 lg:hidden")
+            .class("fixed inset-x-0 bottom-0 z-50 px-2 lg:hidden")
             .attr("data-slot", "category-peek")
             .children(
               drawer
                 .swipeArea({
-                  swipeDirection: "down" as const,
+                  swipeDirection: "up" as const,
                   element: h.div.class("mx-auto w-full max-w-lg"),
                 })
                 .attr("aria-hidden", "false")
@@ -124,7 +124,7 @@ const CategorySheetBase = Html.component({
                       drawer.trigger(
                         h.button
                           .class(
-                            "bg-popover text-popover-foreground flex w-full flex-col rounded-b-2xl border border-t-0 px-3 pt-1.5 pb-1 text-left shadow-[0_10px_26px_rgb(0_0_0/0.18)]"
+                            "bg-popover text-popover-foreground flex w-full flex-col rounded-t-2xl border border-b-0 px-3 pt-1 pb-1.5 text-left shadow-[0_-10px_26px_rgb(0_0_0/0.18)]"
                           )
                           .attr("type", "button")
                           .attr("aria-label", t("custom.openCategories"))
@@ -139,6 +139,11 @@ const CategorySheetBase = Html.component({
                       )
                     )
                     .children(
+                      h.span
+                        .class("flex w-full justify-center pt-0.5 pb-1")
+                        .children(
+                          h.span.class("bg-border block h-1 w-9 rounded-full")
+                        ),
                       h.span
                         .class("flex w-full items-center gap-2 px-1 py-1.5")
                         .children(
@@ -158,14 +163,9 @@ const CategorySheetBase = Html.component({
                                 .children(peekCount)
                             ),
                           Icon(h, {
-                            icon: ChevronDown,
+                            icon: ChevronUp,
                             class: "size-4 shrink-0 opacity-50",
                           })
-                        ),
-                      h.span
-                        .class("flex w-full justify-center pt-0.5 pb-1")
-                        .children(
-                          h.span.class("bg-border block h-1 w-9 rounded-full")
                         )
                     )
                 )
@@ -177,7 +177,7 @@ const CategorySheetBase = Html.component({
             drawer
               .viewport(
                 h.div.class(
-                  "fixed inset-x-0 top-14 bottom-0 z-50 flex items-start justify-center overflow-hidden lg:hidden"
+                  "fixed inset-x-0 bottom-16 z-50 flex items-end justify-center lg:hidden"
                 )
               )
               .children(
@@ -185,7 +185,7 @@ const CategorySheetBase = Html.component({
                   .popup(
                     h.div
                       .class(
-                        "category-sheet bg-popover text-popover-foreground flex h-[72svh] max-h-full w-full max-w-lg flex-col overflow-hidden rounded-b-2xl border-b outline-none shadow-2xl will-change-transform"
+                        "category-sheet bg-popover text-popover-foreground flex h-[72svh] max-h-[calc(100svh-6rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border-t outline-none shadow-2xl will-change-transform"
                       )
                       .attr("data-slot", "category-sheet")
                   )

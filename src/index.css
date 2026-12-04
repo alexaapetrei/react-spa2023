@@ -293,7 +293,7 @@ html::view-transition-new(action-bar) {
 .category-sheet[data-starting-style]:not([data-swiping]),
 .category-sheet[data-ending-style],
 .category-sheet[data-closed] {
-  transform: translateY(-100%);
+  transform: translateY(100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
