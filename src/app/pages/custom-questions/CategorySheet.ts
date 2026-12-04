@@ -83,12 +83,12 @@ const CategorySheetBase = Html.component({
             .children(
               h.div
                 .class(
-                  "bg-popover text-popover-foreground mx-auto flex w-full max-w-lg flex-col rounded-b-2xl border border-t-0 px-3 pt-1.5 pb-1 shadow-[0_10px_26px_rgb(0_0_0/0.18)]"
+                  "bg-popover text-popover-foreground relative mx-auto flex w-full max-w-lg flex-col rounded-b-2xl border border-t-0 px-3 pt-1.5 pb-1 shadow-[0_10px_26px_rgb(0_0_0/0.18)]"
                 )
                 .children(
                   h.button
                     .class(
-                      "hover:bg-accent/60 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left"
+                      "hover:bg-accent/60 pointer-events-none flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left"
                     )
                     .attr("type", "button")
                     .attr("aria-haspopup", "dialog")
@@ -116,14 +116,15 @@ const CategorySheetBase = Html.component({
                         class: "size-4 shrink-0 opacity-50",
                       })
                     ),
+                  h.div
+                    .class("flex w-full justify-center pt-0.5 pb-1")
+                    .children(h.div.class("bg-border h-1 w-9 rounded-full")),
                   drawer.swipeArea({
                     swipeDirection: "down" as const,
                     element: h.div
-                      .class(
-                        "flex w-full cursor-grab justify-center pt-0.5 pb-1.5 active:cursor-grabbing"
-                      )
-                      .attr("aria-label", t("custom.pullCategories"))
-                      .children(h.div.class("bg-border h-1 w-9 rounded-full")),
+                      .class("absolute inset-0 z-10")
+                      .attr("data-slot", "category-pull")
+                      .on("click", () => CategorySheetMessage.RequestedOpen()),
                   })
                 )
             ),
