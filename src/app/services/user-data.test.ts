@@ -254,8 +254,8 @@ describe("UserData writes", () => {
       Effect.gen(function* exportsEdits() {
         yield* service.saveQuestionEdit(
           draft({
-            id: "a-1",
-            categoria: "a",
+            id: "b-1",
+            categoria: "b",
             primaryLang: "ro",
             q: { text: { ro: "Întrebare editată" } },
             ans: {
@@ -270,8 +270,8 @@ describe("UserData writes", () => {
         const { edits } = parseQuestionSetZip(new Uint8Array(archive));
 
         assert.strictEqual(edits.length, 1);
-        assert.strictEqual(edits[0]?.id, "a-1");
-        assert.strictEqual(edits[0]?.draft.categoria, "a");
+        assert.strictEqual(edits[0]?.id, "b-1");
+        assert.strictEqual(edits[0]?.draft.categoria, "b");
         assert.isTrue((edits[0]?.updatedAt ?? 0) > 0);
       })
     );

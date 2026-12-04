@@ -2,6 +2,7 @@ import { Result, Schema, SchemaIssue } from "effect";
 import { strFromU8, strToU8, unzip, unzipSync, zip } from "fflate";
 
 import type { CategoryLabels } from "../categories.ts";
+import { builtInQuestionCategory } from "./builtin-questions.ts";
 import { isBuiltInCategory } from "./categories.ts";
 import {
   primaryLanguageOfDraft,
@@ -12,7 +13,10 @@ import {
   questionSetIssue,
   questionSetPath,
 } from "./question-set-issues.ts";
-import type { QuestionSetIssue } from "./question-set-issues.ts";
+import type {
+  QuestionSetIssue,
+  QuestionSetIssueCode,
+} from "./question-set-issues.ts";
 import { QuestionSetV3 } from "./question-set-schema.ts";
 import type {
   QuestionSetV3Edit,
@@ -738,6 +742,29 @@ const parseV3Edits = (
       );
       continue;
     }
+    const expected = builtInQuestionCategory(id);
+    if (expected === undefined) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_ID_INVALID",
+          `${path}.id`,
+          `The built-in question "${id}" does not exist.`,
+          { id }
+        )
+      );
+      continue;
+    }
+    if (expected !== categoria) {
+      issues.push(
+        questionSetIssue(
+          "EDIT_CATEGORY_MISMATCH",
+          `${path}.category`,
+          `The question "${id}" does not belong to the category "${categoria}".`,
+          { id, category: categoria }
+        )
+      );
+      continue;
+    }
     const draft = v3Draft(edit, categoria, path, files, issues);
     if (draft === undefined) {
       continue;
@@ -753,6 +780,16 @@ const parseV3Edits = (
   return edits;
 };
 
+const schemaIssueCode = (message: string): QuestionSetIssueCode => {
+  if (message === "UnexpectedKey") {
+    return "FIELD_UNKNOWN";
+  }
+  if (message === "MissingKey") {
+    return "FIELD_REQUIRED";
+  }
+  return "FIELD_INVALID";
+};
+
 const parseV3 = (
   document: unknown,
   files: Record<string, Uint8Array>
@@ -762,14 +799,14 @@ const parseV3 = (
     onExcessProperty: "error",
   });
   if (Result.isFailure(decoded)) {
-    const formatted = SchemaIssue.makeFormatterStandardSchemaV1()(
-      decoded.failure.issue
-    ).issues;
+    const formatted = SchemaIssue.makeFormatterStandardSchemaV1({
+      leafHook: (issue) => issue._tag,
+    })(decoded.failure.issue).issues;
     const issues = formatted
       .slice(0, QUESTION_SET_ISSUE_LIMIT)
       .map((entry) =>
         questionSetIssue(
-          "FIELD_INVALID",
+          schemaIssueCode(entry.message),
           questionSetPath(entry.path),
           entry.message
         )

@@ -152,6 +152,7 @@
     },
     "export": "Exportă + imagini (.zip)",
     "exportHint": "Arhiva ZIP conține set.json și un dosar cu imagini, pentru backup sau transfer pe alt dispozitiv.",
+    "exportError": "Setul nu a putut fi exportat.",
     "importExport": "Import / Export",
     "processingImage": "Se pregătește imaginea…",
     "removeImage": "Șterge imaginea",
@@ -172,6 +173,8 @@
       "SET_EMPTY": "Setul nu conține întrebări sau corectări.",
       "SET_TOO_LARGE": "Setul este prea mare.",
       "FIELD_INVALID": "Valoare invalidă: {{detail}}",
+      "FIELD_REQUIRED": "Acest câmp este obligatoriu.",
+      "FIELD_UNKNOWN": "Acest câmp nu este recunoscut.",
       "CATEGORY_DUPLICATE": "Categoria „{{id}}” este definită de mai multe ori.",
       "CATEGORY_LABELS_EMPTY": "O categorie are nevoie de cel puțin o denumire.",
       "CATEGORY_UNKNOWN": "Categoria „{{id}}” nu este definită în acest set.",
@@ -184,7 +187,8 @@
       "CONTENT_EMPTY": "Acest conținut nu poate fi gol.",
       "PRIMARY_LANGUAGE_INVALID": "Lipsește conținutul în limba principală.",
       "IMAGE_INVALID": "O imagine lipsește sau nu este acceptată.",
-      "IMPORT_FAILED": "Setul nu a putut fi salvat."
+      "IMPORT_FAILED": "Setul nu a putut fi salvat.",
+      "EXPORT_FAILED": "Setul nu a putut fi exportat."
     },
     "importError": "Setul nu a putut fi importat. Alege un fișier ZIP valid exportat din această aplicație.",
     "editQuestion": "Editează întrebarea",

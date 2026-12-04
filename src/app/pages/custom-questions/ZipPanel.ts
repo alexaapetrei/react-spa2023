@@ -29,6 +29,9 @@ export const ZipPanelMessage = UiSchema.TaggedEnum({
   ClickedExport: {},
   ChoseQuestionSet: { files: Schema.Array(Schema.instanceOf(File)) },
   ExportedQuestionSet: {},
+  FailedExportQuestionSet: {
+    issues: Schema.Array(QuestionSetIssueSchema),
+  },
   SucceededImportQuestionSet: {
     count: Schema.Number,
     restored: Schema.Number,
@@ -42,7 +45,13 @@ export const ZipPanelMessage = UiSchema.TaggedEnum({
 
 const ZipPanelModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
-  status: Schema.Literals(["Idle", "Busy", "Imported", "Failed"]),
+  status: Schema.Literals([
+    "Idle",
+    "Busy",
+    "Imported",
+    "Failed",
+    "FailedExport",
+  ]),
   importedCount: Schema.Number,
   restoredCount: Schema.Number,
   importedEdits: Schema.Number,
@@ -64,15 +73,34 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
     Effect.gen(function* buildTransfer() {
       const userData = yield* UserData;
       const exportArchive = () =>
-        userData.exportSet().pipe(
-          Effect.flatMap((blob) => Effect.promise(() => blob.arrayBuffer())),
-          Effect.flatMap((bytes) =>
-            HtmlFiles.download(
-              new File([bytes], EXPORT_FILENAME, { type: "application/zip" })
+        Effect.gen(function* exportArchiveEffect() {
+          const exported = yield* Effect.exit(
+            userData.exportSet().pipe(
+              Effect.flatMap((blob) =>
+                Effect.promise(() => blob.arrayBuffer())
+              ),
+              Effect.flatMap((bytes) =>
+                HtmlFiles.download(
+                  new File([bytes], EXPORT_FILENAME, {
+                    type: "application/zip",
+                  })
+                )
+              ),
+              Effect.as(ZipPanelMessage.ExportedQuestionSet())
             )
-          ),
-          Effect.as(ZipPanelMessage.ExportedQuestionSet())
-        );
+          );
+          return Exit.isFailure(exported)
+            ? ZipPanelMessage.FailedExportQuestionSet({
+                issues: [
+                  questionSetIssue(
+                    "EXPORT_FAILED",
+                    "$",
+                    "The set could not be exported."
+                  ),
+                ],
+              })
+            : exported.value;
+        });
       const importArchive = (file: File, language: Language) =>
         Effect.gen(function* importArchiveEffect() {
           const bytes = yield* Effect.exit(HtmlFiles.readAsBytes(file));
@@ -192,6 +220,15 @@ const ZipPanelBase = Html.component({
           issues: [],
         }),
       ExportedQuestionSet: () => $.evolve({ status: "Idle" }),
+      FailedExportQuestionSet: ({ issues }) =>
+        $.evolve({
+          status: "FailedExport",
+          importedCount: 0,
+          restoredCount: 0,
+          importedEdits: 0,
+          createdCategories: 0,
+          issues,
+        }),
       FailedImportQuestionSet: ({ issues }) =>
         $.evolve({
           status: "Failed",
@@ -296,14 +333,21 @@ const ZipPanelBase = Html.component({
                   : null
               )
           : null,
-        model.status === "Failed"
+        model.status === "Failed" || model.status === "FailedExport"
           ? h.div
               .class("flex flex-col gap-2")
               .attr("role", "alert")
               .children(
                 h.p
                   .class("text-destructive text-xs")
-                  .children(translate(model.language, "custom.importError")),
+                  .children(
+                    translate(
+                      model.language,
+                      model.status === "Failed"
+                        ? "custom.importError"
+                        : "custom.exportError"
+                    )
+                  ),
                 model.issues.length === 0
                   ? null
                   : h.ul

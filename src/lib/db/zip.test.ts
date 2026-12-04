@@ -163,8 +163,8 @@ const v3Question = (overrides: V3QuestionOverrides = {}) => ({
 });
 
 const v3Edit = (overrides: V3EditOverrides = {}) => ({
-  id: "a-1",
-  category: "a",
+  id: "b-1",
+  category: "b",
   updatedAt: 1_760_000_000_000,
   primaryLanguage: "en",
   correct: ["a"],
@@ -776,11 +776,11 @@ describe(parseQuestionSetZip, () => {
     ]);
     expect(result.success.edits).toStrictEqual([
       {
-        id: "a-1",
+        id: "b-1",
         updatedAt: 1_760_000_000_000,
         draft: {
-          id: "a-1",
-          categoria: "a",
+          id: "b-1",
+          categoria: "b",
           primaryLang: "en",
           correct: ["a"],
           q: { text: { en: "Edited question" } },
@@ -845,7 +845,7 @@ describe(parseQuestionSetZip, () => {
       return;
     }
     expect(result.failure[0]?.path).toBe("questions[0].question.text.fr");
-    expect(result.failure[0]?.code).toBe("FIELD_INVALID");
+    expect(result.failure[0]?.code).toBe("FIELD_UNKNOWN");
   });
 
   it("reports a v3 unknown category", () => {
@@ -874,6 +874,36 @@ describe(parseQuestionSetZip, () => {
     }
     expect(result.failure[0]).toMatchObject({
       code: "EDIT_CATEGORY_INVALID",
+      path: "edits[0].category",
+    });
+  });
+
+  it("rejects an edit for an unknown built-in question", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([], [v3Edit({ id: "z-1" })])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "EDIT_ID_INVALID",
+      path: "edits[0].id",
+    });
+  });
+
+  it("rejects an edit whose category does not match its id", () => {
+    const result = parseQuestionSetZipResult(
+      encodeV3([], [v3Edit({ id: "b-1", category: "a" })])
+    );
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    if (Result.isSuccess(result)) {
+      return;
+    }
+    expect(result.failure[0]).toMatchObject({
+      code: "EDIT_CATEGORY_MISMATCH",
       path: "edits[0].category",
     });
   });

@@ -152,6 +152,7 @@
     },
     "export": "Export + images (.zip)",
     "exportHint": "The ZIP contains set.json and an images folder, ready to back up or move to another device.",
+    "exportError": "The question set could not be exported.",
     "importExport": "Import / Export",
     "processingImage": "Preparing image…",
     "removeImage": "Remove image",
@@ -172,6 +173,8 @@
       "SET_EMPTY": "The set contains no questions or edits.",
       "SET_TOO_LARGE": "The set is too large.",
       "FIELD_INVALID": "Invalid value: {{detail}}",
+      "FIELD_REQUIRED": "This field is required.",
+      "FIELD_UNKNOWN": "This field is not recognized.",
       "CATEGORY_DUPLICATE": "The category \"{{id}}\" is defined more than once.",
       "CATEGORY_LABELS_EMPTY": "A category needs at least one name.",
       "CATEGORY_UNKNOWN": "The category \"{{id}}\" is not defined in this set.",
@@ -184,7 +187,8 @@
       "CONTENT_EMPTY": "This content cannot be empty.",
       "PRIMARY_LANGUAGE_INVALID": "The primary language content is missing.",
       "IMAGE_INVALID": "An image is missing or not supported.",
-      "IMPORT_FAILED": "The set could not be saved."
+      "IMPORT_FAILED": "The set could not be saved.",
+      "EXPORT_FAILED": "The question set could not be exported."
     },
     "importError": "Could not import this set. Choose a valid question-set ZIP exported from this app.",
     "editQuestion": "Edit question",

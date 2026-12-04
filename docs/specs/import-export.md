@@ -1,6 +1,6 @@
 # Spec Delta: Export everything and explain import mistakes
 
-Status: proposed. Extends section 10 of `docs/specs/custom-categories.md`.
+Status: implemented. Extends section 10 of `docs/specs/custom-categories.md`.
 
 ## Objective
 
@@ -88,8 +88,10 @@ Today the export button is disabled with zero custom questions, and the file con
 
 ```ts
 interface QuestionSetIssue {
+  readonly code: QuestionSetIssueCode;
   readonly path: string;
   readonly message: string;
+  readonly params?: Readonly<Record<string, string | number>>;
 }
 ```
 

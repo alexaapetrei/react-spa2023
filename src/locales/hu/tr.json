@@ -152,6 +152,7 @@
     },
     "export": "Export + képek (.zip)",
     "exportHint": "A ZIP tartalmazza a set.json fájlt és egy képmappát biztonsági mentéshez vagy másik eszközre költöztetéshez.",
+    "exportError": "A készletet nem sikerült exportálni.",
     "importExport": "Import / Export",
     "processingImage": "Kép előkészítése…",
     "removeImage": "Kép eltávolítása",
@@ -172,6 +173,8 @@
       "SET_EMPTY": "A készlet nem tartalmaz kérdést vagy javítást.",
       "SET_TOO_LARGE": "A készlet túl nagy.",
       "FIELD_INVALID": "Érvénytelen érték: {{detail}}",
+      "FIELD_REQUIRED": "Ez a mező kötelező.",
+      "FIELD_UNKNOWN": "Ez a mező nem ismert.",
       "CATEGORY_DUPLICATE": "A(z) „{{id}}” kategória többször szerepel.",
       "CATEGORY_LABELS_EMPTY": "Egy kategóriának legalább egy neve kell legyen.",
       "CATEGORY_UNKNOWN": "A(z) „{{id}}” kategória nincs definiálva ebben a készletben.",
@@ -184,7 +187,8 @@
       "CONTENT_EMPTY": "Ez a tartalom nem lehet üres.",
       "PRIMARY_LANGUAGE_INVALID": "Hiányzik a fő nyelvű tartalom.",
       "IMAGE_INVALID": "Egy kép hiányzik vagy nem támogatott.",
-      "IMPORT_FAILED": "A készletet nem sikerült menteni."
+      "IMPORT_FAILED": "A készletet nem sikerült menteni.",
+      "EXPORT_FAILED": "A készletet nem sikerült exportálni."
     },
     "importError": "A készlet importálása nem sikerült. Válassz egy ebből az alkalmazásból exportált, érvényes ZIP-fájlt.",
     "editQuestion": "Kérdés szerkesztése",

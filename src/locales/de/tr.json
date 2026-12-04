@@ -152,6 +152,7 @@
     },
     "export": "Export + Bilder (.zip)",
     "exportHint": "Die ZIP-Datei enthält set.json und einen Bilderordner für die Sicherung oder Übertragung auf ein anderes Gerät.",
+    "exportError": "Der Fragensatz konnte nicht exportiert werden.",
     "importExport": "Import / Export",
     "processingImage": "Bild wird vorbereitet…",
     "removeImage": "Bild entfernen",
@@ -172,6 +173,8 @@
       "SET_EMPTY": "Der Satz enthält keine Fragen oder Korrekturen.",
       "SET_TOO_LARGE": "Der Satz ist zu groß.",
       "FIELD_INVALID": "Ungültiger Wert: {{detail}}",
+      "FIELD_REQUIRED": "Dieses Feld ist erforderlich.",
+      "FIELD_UNKNOWN": "Dieses Feld wird nicht erkannt.",
       "CATEGORY_DUPLICATE": "Die Kategorie „{{id}}“ ist mehrfach definiert.",
       "CATEGORY_LABELS_EMPTY": "Eine Kategorie braucht mindestens einen Namen.",
       "CATEGORY_UNKNOWN": "Die Kategorie „{{id}}“ ist in diesem Satz nicht definiert.",
@@ -184,7 +187,8 @@
       "CONTENT_EMPTY": "Dieser Inhalt darf nicht leer sein.",
       "PRIMARY_LANGUAGE_INVALID": "Der Inhalt in der Hauptsprache fehlt.",
       "IMAGE_INVALID": "Ein Bild fehlt oder wird nicht unterstützt.",
-      "IMPORT_FAILED": "Der Satz konnte nicht gespeichert werden."
+      "IMPORT_FAILED": "Der Satz konnte nicht gespeichert werden.",
+      "EXPORT_FAILED": "Der Fragensatz konnte nicht exportiert werden."
     },
     "importError": "Dieses Set konnte nicht importiert werden. Wähle eine gültige, von dieser App exportierte ZIP-Datei.",
     "editQuestion": "Frage bearbeiten",
