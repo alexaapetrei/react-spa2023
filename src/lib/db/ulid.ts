@@ -1,3 +1,4 @@
+/* eslint-disable no-bitwise */
 const ENCODING = "0123456789abcdefghjkmnpqrstvwxyz";
 
 const TIME_CHARS = 10;
@@ -8,7 +9,7 @@ const TIME_BASE = 32n;
 
 const encodeTime = (time: number): string => {
   let value = BigInt(Math.max(0, Math.trunc(time)));
-  const chars: string[] = new Array(TIME_CHARS).fill("0");
+  const chars: string[] = Array.from({ length: TIME_CHARS }, () => "0");
   for (let index = TIME_CHARS - 1; index >= 0; index -= 1) {
     chars[index] = ENCODING[Number(value % TIME_BASE)] ?? "0";
     value /= TIME_BASE;
@@ -22,7 +23,7 @@ const encodeRandom = (): string => {
   for (const byte of bytes) {
     bits = (bits << 8n) | BigInt(byte);
   }
-  const chars: string[] = new Array(RANDOM_CHARS).fill("0");
+  const chars: string[] = Array.from({ length: RANDOM_CHARS }, () => "0");
   for (let index = RANDOM_CHARS - 1; index >= 0; index -= 1) {
     chars[index] = ENCODING[Number(bits & 31n)] ?? "0";
     bits >>= 5n;

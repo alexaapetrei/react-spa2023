@@ -20,7 +20,7 @@ describe(hideCategory, () => {
 
     expect(hideCategory("A", store, { now: 1234 })).toBeTruthy();
 
-    expect(store.getRow("hiddenCategories", "a")).toEqual({
+    expect({ ...store.getRow("hiddenCategories", "a") }).toStrictEqual({
       hiddenAt: 1234,
     });
   });
@@ -34,7 +34,7 @@ describe(hideCategory, () => {
 
     expect(hideCategory("missing", store)).toBeFalsy();
     expect(hideCategory("custom", store)).toBeFalsy();
-    expect(store.getTable("hiddenCategories")).toEqual({});
+    expect({ ...store.getTable("hiddenCategories") }).toStrictEqual({});
   });
 
   it("leaves questions, content, progress and media untouched", () => {

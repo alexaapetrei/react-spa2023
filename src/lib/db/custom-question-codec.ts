@@ -159,6 +159,7 @@ const assertContent = (value: unknown, label: string): void => {
   }
 };
 
+// eslint-disable-next-line complexity
 export const validateDraft = (draft: CustomQuestionDraft): void => {
   if (!isRecord(draft)) {
     throw new Error("A custom question must be an object.");
@@ -331,9 +332,7 @@ export const metaFromRow = (row: Row): StoredQuestionMeta | undefined => {
   const createdAt = typeof row.createdAt === "number" ? row.createdAt : 0;
   const updatedAt =
     typeof row.updatedAt === "number" ? row.updatedAt : createdAt;
-  const primaryLang = isLanguage(row.primaryLang)
-    ? row.primaryLang
-    : undefined;
+  const primaryLang = isLanguage(row.primaryLang) ? row.primaryLang : undefined;
   return primaryLang === undefined
     ? { categoria: row.categoria, v: row.correct, createdAt, updatedAt }
     : {
@@ -428,7 +427,8 @@ export const primaryLanguageOfContent = (
     if (
       entry !== undefined &&
       Object.values(entry.ans).some(
-        (answer) => answer.text.trim().length > 0 || answer.imageId !== undefined
+        (answer) =>
+          answer.text.trim().length > 0 || answer.imageId !== undefined
       )
     ) {
       return lang;
@@ -487,10 +487,7 @@ export const toQuizQuestion = (
   const effective = effectiveLanguage(question, lang);
   const entry = question.content[effective];
   const ans = Object.fromEntries(
-    answerKeysOf(question).map((key) => [
-      key,
-      localizedFrom(entry, key, lang),
-    ])
+    answerKeysOf(question).map((key) => [key, localizedFrom(entry, key, lang)])
   );
   return {
     id: question.id,

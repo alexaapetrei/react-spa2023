@@ -37,6 +37,18 @@ const pngBlob = (): Blob =>
     type: "image/png",
   });
 
+const legacyContentRow = (lang: "ro" | "en", text: string) => ({
+  questionId: "a-custom-legacy",
+  lang,
+  text,
+  answers: {
+    a: { text: `${lang}-a`, imageId: null },
+    b: { text: `${lang}-b`, imageId: null },
+  },
+  search: "",
+  imageId: null,
+});
+
 const baseDraft = (
   overrides: Partial<CustomQuestionDraft> = {}
 ): CustomQuestionDraft => ({
@@ -228,7 +240,7 @@ describe("custom questions integration", () => {
       });
     });
 
-    it("infers the primary language for rows stored before it existed", async () => {
+    it("infers the primary language for rows stored before it existed", () => {
       const store = createUserStore();
       const legacyRow = {
         categoria: "a",
@@ -236,23 +248,12 @@ describe("custom questions integration", () => {
         createdAt: 1,
         updatedAt: 1,
       };
-      const content = (lang: "ro" | "en", text: string) => ({
-        questionId: "a-custom-legacy",
-        lang,
-        text,
-        answers: {
-          a: { text: `${lang}-a`, imageId: null },
-          b: { text: `${lang}-b`, imageId: null },
-        },
-        search: "",
-        imageId: null,
-      });
 
       store.setRow("customQuestions", "a-custom-legacy", legacyRow);
       store.setRow(
         "customContent",
         customContentRowId("a-custom-legacy", "en"),
-        content("en", "English only")
+        legacyContentRow("en", "English only")
       );
 
       expect(customQuestionsSnapshot(store)[0]?.primaryLang).toBe("en");
@@ -260,7 +261,7 @@ describe("custom questions integration", () => {
       store.setRow(
         "customContent",
         customContentRowId("a-custom-legacy", "ro"),
-        content("ro", "Doar română")
+        legacyContentRow("ro", "Doar română")
       );
 
       expect(customQuestionsSnapshot(store)[0]?.primaryLang).toBe("ro");
@@ -352,6 +353,7 @@ describe("custom questions integration", () => {
 
       expect(created).toMatchObject({
         id: "a-custom-pinned",
+        primaryLang: "ro",
         createdAt: 1_700_000_000_000,
         updatedAt: 1_700_000_000_000,
       });
@@ -362,12 +364,17 @@ describe("custom questions integration", () => {
         createdAt: 1_700_000_000_000,
         updatedAt: 1_700_000_000_000,
       });
-      expect(created.primaryLang).toBe("ro");
       expect(
-        store.hasRow("customContent", customContentRowId("a-custom-pinned", "ro"))
+        store.hasRow(
+          "customContent",
+          customContentRowId("a-custom-pinned", "ro")
+        )
       ).toBeTruthy();
       expect(
-        store.hasRow("customContent", customContentRowId("a-custom-pinned", "en"))
+        store.hasRow(
+          "customContent",
+          customContentRowId("a-custom-pinned", "en")
+        )
       ).toBeFalsy();
       expect(customQuestionsSnapshot(store)[0]).toStrictEqual(created);
     });

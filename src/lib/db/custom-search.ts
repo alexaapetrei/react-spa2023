@@ -85,8 +85,12 @@ export const searchCustom = (
     const primaryLang = isLanguage(storedPrimary)
       ? storedPrimary
       : decoded.lang;
-    const preference =
-      decoded.lang === activeLang ? 0 : decoded.lang === primaryLang ? 1 : 2;
+    let preference = 2;
+    if (decoded.lang === activeLang) {
+      preference = 0;
+    } else if (decoded.lang === primaryLang) {
+      preference = 1;
+    }
     const existing = best.get(decoded.questionId);
     if (
       existing === undefined ||
