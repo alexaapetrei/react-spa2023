@@ -137,6 +137,7 @@ export const CustomQuestionsPage = Html.component({
         },
         onEmit: {
           Selected: ({ id }) => CustomQuestionsMessage.SelectedCategory({ id }),
+          RequestedClose: () => CustomQuestionsMessage.ClosedCategorySheet(),
         },
       });
 

@@ -1,6 +1,6 @@
 import { Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { ChevronDown, ChevronUp, X } from "@lucide/icons";
+import { ChevronDown, ChevronUp } from "@lucide/icons";
 import { Effect, Queue, Schema, Stream } from "effect";
 
 import { velocityOver } from "@/app/components/swipe.ts";
@@ -276,21 +276,6 @@ const CategorySheetBase = Html.component({
             .children(
               expanded
                 ? h.div.class("px-4 pt-4 pb-2").children(
-                    h.div
-                      .class("flex items-center justify-between gap-3 pb-3")
-                      .children(
-                        h.h2
-                          .class("text-sm font-semibold")
-                          .children(t("categories.title")),
-                        h.button
-                          .class(
-                            "hover:bg-accent grid size-8 place-items-center rounded-md"
-                          )
-                          .attr("type", "button")
-                          .attr("aria-label", t("custom.closeCategories"))
-                          .on("click", CategorySheetMessage.RequestedClose())
-                          .children(Icon(h, { icon: X }))
-                      ),
                     CategoryPanel(h, {
                       key: "sheet-categories",
                       props: {
@@ -300,6 +285,8 @@ const CategorySheetBase = Html.component({
                       onEmit: {
                         Selected: ({ id }) =>
                           CategorySheetMessage.Selected({ id }),
+                        RequestedClose: () =>
+                          CategorySheetMessage.RequestedClose(),
                       },
                     }),
                     h.div

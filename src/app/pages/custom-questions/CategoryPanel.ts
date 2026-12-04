@@ -1,7 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { MoreVertical, Pencil, Plus, Trash2 } from "@lucide/icons";
+import { MoreVertical, Pencil, Plus, Trash2, X } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 
@@ -66,11 +66,13 @@ const CategoryCounts = Schema.Struct({
 
 const CategoryPanelEvents = UiSchema.TaggedEnum({
   Selected: { id: Schema.String },
+  RequestedClose: {},
 });
 
 const CategoryPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedCreate: {},
+  RequestedClose: {},
   SelectedCategory: { id: Schema.String },
   UpdatedLabel: {
     language: Schema.Literals(LANGUAGES),
@@ -302,6 +304,7 @@ const CategoryPanelBase = Html.component({
           labels: emptyLabels(),
           status: "idle",
         }),
+      RequestedClose: () => $.emit(CategoryPanelEvents.RequestedClose()),
       SelectedCategory: ({ id }) =>
         $.emit(CategoryPanelEvents.Selected({ id })),
       UpdatedLabel: ({ language, value }) =>
@@ -595,18 +598,41 @@ const CategoryPanelBase = Html.component({
       .class("flex flex-col gap-4")
       .attr("data-slot", "category-manager")
       .children(
-        h.div.class("flex items-center justify-between gap-2").children(
-          sheet
-            ? undefined
-            : h.h2
-                .class("text-base font-semibold")
-                .children(t("categories.title")),
-          Button(h, {
-            variant: "outline",
-            size: "sm",
-            onPress: CategoryPanelMessage.RequestedCreate(),
-          }).children(Icon(h, { icon: Plus }), t("categories.new"))
-        ),
+        h.div
+          .class(
+            cn(
+              "flex items-center justify-between gap-2",
+              sheet && "bg-popover sticky top-0 z-10 -mx-4 px-4 py-2"
+            )
+          )
+          .children(
+            ...(sheet
+              ? [
+                  Button(h, {
+                    variant: "outline",
+                    size: "sm",
+                    onPress: CategoryPanelMessage.RequestedCreate(),
+                  }).children(Icon(h, { icon: Plus }), t("categories.new")),
+                  Button(h, {
+                    variant: "ghost",
+                    size: "icon-sm",
+                    onPress: CategoryPanelMessage.RequestedClose(),
+                  })
+                    .attr("aria-label", t("custom.closeCategories"))
+                    .attr("title", t("custom.closeCategories"))
+                    .children(Icon(h, { icon: X })),
+                ]
+              : [
+                  h.h2
+                    .class("text-base font-semibold")
+                    .children(t("categories.title")),
+                  Button(h, {
+                    variant: "outline",
+                    size: "sm",
+                    onPress: CategoryPanelMessage.RequestedCreate(),
+                  }).children(Icon(h, { icon: Plus }), t("categories.new")),
+                ])
+          ),
         sheet
           ? undefined
           : h.p
