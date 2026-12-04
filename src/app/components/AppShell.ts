@@ -30,6 +30,7 @@ import { ChangeTheme } from "./ChangeTheme.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
 import {
   SWIPE_THRESHOLD,
+  blocksDrawerSwipe,
   isClosingSwipe,
   isMobileViewport,
   openSideOf,
@@ -411,6 +412,11 @@ const drawerOverlayOf = (
   }
 };
 
+const elementAt = (x: number, y: number): Element | null =>
+  typeof document.elementFromPoint === "function"
+    ? document.elementFromPoint(x, y)
+    : null;
+
 const AppShellBase = Html.component({
   name: "AppShell",
   props: Schema.Struct({ route: AppRoute }),
@@ -767,13 +773,15 @@ const AppShellBase = Html.component({
           .attr("data-glow-edge", glowEdge)
           .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-            AppShellMessage.PressedSwipe({
-              pointerId,
-              x,
-              y,
-              pointerType,
-              t: Date.now(),
-            })
+            blocksDrawerSwipe(elementAt(x, y))
+              ? undefined
+              : AppShellMessage.PressedSwipe({
+                  pointerId,
+                  x,
+                  y,
+                  pointerType,
+                  t: Date.now(),
+                })
           )
           .on("pointermove", ({ pointerId, x, y }) =>
             AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
