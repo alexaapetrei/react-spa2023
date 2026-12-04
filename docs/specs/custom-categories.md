@@ -209,7 +209,7 @@ Sets, routes, the question form, search, and import consume this registry. No ca
 
 Winning structure: one My Questions page with a page-level selected category.
 
-- **Mobile:** the app header splits into two parts: the page title on the left, and a category control on the right showing the selected label, its question count, and a grip. Tap the control to open the category drawer; drag it down to pull the drawer open with the finger. The drawer opens downward from under the header, has no shadow while closed, and is dismissed by tapping the control, the backdrop, or pressing Escape.
+- **Mobile:** the app header splits into two parts: the page title on the left, and a category control on the right showing the selected label, its question count, and a grip. Tap the control to open the category drawer; drag it down to pull the drawer from offscreen above the top bar. The drawer slides in over the header, ends above the bottom edge with a grab handle, has no shadow while closed, and locks the page behind it. Dismiss it with the handle, the backdrop, or Escape.
 - **Desktop:** the same content as a left rail.
 - **No card-in-card containers:** sections sit on the page, separated by spacing and a rule. Inputs and the bottom sheet are the only surfaces.
 - The form and the question list inherit the selected category; no category dropdown inside the form on mobile.

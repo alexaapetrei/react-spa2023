@@ -280,9 +280,9 @@ html::view-transition-new(action-bar) {
   }
 }
 
-/* Mobile category drawer: the panel height drives the reveal. */
+/* Mobile category drawer: the panel's offset drives the reveal. */
 .category-sheet {
-  transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .category-sheet[data-dragging] {
