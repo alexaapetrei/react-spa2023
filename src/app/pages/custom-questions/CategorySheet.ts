@@ -10,7 +10,7 @@ import { LANGUAGES } from "@/lib/db/types";
 import { CategoryPanel } from "./CategoryPanel.ts";
 import { ZipPanel } from "./ZipPanel.ts";
 
-const BAR_HEIGHT = 56;
+const BAR_HEIGHT = 72;
 const OPEN_RATIO = 0.72;
 const DRAG_SLOP = 6;
 
@@ -266,7 +266,7 @@ const CategorySheetBase = Html.component({
             ),
           h.button
             .class(
-              "bg-popover text-popover-foreground flex w-full flex-none touch-none flex-col rounded-b-2xl px-3 pt-1 pb-1.5 text-left"
+              "bg-popover text-popover-foreground flex h-[72px] w-full flex-none touch-none flex-col justify-center rounded-b-2xl px-3 py-1 text-left"
             )
             .attr("data-slot", "category-peek")
             .attr("type", "button")
