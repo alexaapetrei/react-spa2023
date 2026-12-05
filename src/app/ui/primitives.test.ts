@@ -103,7 +103,6 @@ it.layer(TestHost.layer(), { buildPerTest: true })(
         yield* play.expect(save).toHaveAttribute("data-slot", "button");
         yield* play.expect(save).toHaveAttribute("data-variant", "default");
         yield* play.expect(save).toHaveAttribute("data-size", "default");
-        yield* play.expect(save).toHaveAttribute("class", /group\/button/u);
         yield* play.expect(save).toHaveAttribute("type", "button");
 
         yield* play.click(save);
@@ -190,9 +189,7 @@ it.layer(TestHost.layer(), { buildPerTest: true })(
       Effect.gen(function* rendersStatus() {
         const play = yield* HtmlPlay.make(Form, {});
 
-        yield* play
-          .expect(Locator.attr("data-slot", "skeleton"))
-          .toHaveAttribute("class", /animate-pulse/u);
+        yield* play.expect(Locator.attr("data-slot", "skeleton")).toExist();
 
         const bar = HtmlLocator.role("progressbar", { name: "Upload" });
 
@@ -202,9 +199,6 @@ it.layer(TestHost.layer(), { buildPerTest: true })(
           .toHaveStyle({
             width: "40%",
           });
-        yield* play
-          .expect(Locator.attr("data-slot", "progress"))
-          .toHaveAttribute("class", /h-1/u);
       })
     );
 

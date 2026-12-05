@@ -29,6 +29,23 @@ const contentParts = (content: QuizContent): ContentParts => {
 export const correctKeysOf = (question: Category): readonly string[] =>
   question.v.replaceAll(",", "").split("");
 
+const answerStateOf = (
+  checked: boolean,
+  isCorrect: boolean,
+  isSelected: boolean
+): string => {
+  if (!checked) {
+    return "idle";
+  }
+  if (isCorrect && isSelected) {
+    return "correct-selected";
+  }
+  if (isCorrect) {
+    return "correct";
+  }
+  return isSelected ? "wrong" : "muted";
+};
+
 const answerStateClass = (
   checked: boolean,
   isCorrect: boolean,
@@ -106,10 +123,12 @@ export const TestView = <Msg>(
       const answerContent = contentParts(question.ans[answer]);
       const isSelected = selected.includes(answer);
       const stateClass = answerStateClass(checked, isCorrect, isSelected);
+      const answerState = answerStateOf(checked, isCorrect, isSelected);
       const marker = checked && (isCorrect || isSelected);
 
       return h.button
         .class(cn(answerClass, stateClass))
+        .attr("data-answer-state", answerState)
         .attr("type", "button")
         .attr("aria-pressed", isSelected ? "true" : "false")
         .disabled(checked)

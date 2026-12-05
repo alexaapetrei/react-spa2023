@@ -3,9 +3,11 @@ import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
 import { Effect, Layer, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { StoredMediaImageReveal } from "@/app/components/StoredMediaImage.ts";
 import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -241,6 +243,7 @@ describe(QuestionList, () => {
         const play = yield* HtmlPlay.make(QuestionList, {});
 
         yield* play.expect(Locator.text("With image")).toExist();
+        yield* play.mounted(StoredMediaImageReveal, true);
         yield* play
           .expect(Locator.attr("src", mediaUrl))
           .toHaveAttribute("alt", "");
@@ -289,6 +292,7 @@ describe(QuestionList, () => {
         );
         yield* play.expect(filterField()).toBeFocused();
         yield* play.type(filterField(), "second");
+        yield* TestClock.adjust("250 millis");
 
         yield* play.expect(Locator.text("Second prompt")).toExist();
         yield* play.expect(Locator.text("Original prompt")).toBeAbsent();

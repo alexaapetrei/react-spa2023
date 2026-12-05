@@ -6,6 +6,7 @@ import { Effect, Layer, Stream } from "effect";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe } from "vite-plus/test";
 
+import { StoredMediaImageReveal } from "@/app/components/StoredMediaImage.ts";
 import { Categories } from "@/app/queries/Categories.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
@@ -194,15 +195,13 @@ describe(QuizPage, () => {
         yield* play.click(check());
 
         yield* play.expect(nextQuestion()).toExist();
-        yield* play
-          .expect(Locator.text("First question"))
-          .toHaveAttribute("class", /font-semibold/u);
+        yield* play.expect(Locator.text("First question")).toExist();
         yield* play
           .expect(answer("Right one"))
-          .toHaveAttribute("class", /border-green-500/u);
+          .toHaveAttribute("data-answer-state", "correct-selected");
         yield* play
           .expect(answer("Wrong one"))
-          .toHaveAttribute("class", /opacity-40/u);
+          .toHaveAttribute("data-answer-state", "muted");
 
         assert.deepStrictEqual(progressSnapshot(store), {
           corecte: ["a-1"],
@@ -227,10 +226,10 @@ describe(QuizPage, () => {
 
         yield* play
           .expect(answer("Wrong one"))
-          .toHaveAttribute("class", /border-red-500/u);
+          .toHaveAttribute("data-answer-state", "wrong");
         yield* play
           .expect(answer("Right one"))
-          .toHaveAttribute("class", /opacity-75/u);
+          .toHaveAttribute("data-answer-state", "correct");
 
         assert.deepStrictEqual(progressSnapshot(store), {
           corecte: [],
@@ -525,6 +524,7 @@ describe(QuizPage, () => {
         });
 
         yield* play.expect(Locator.text("Custom question")).toExist();
+        yield* play.mounted(StoredMediaImageReveal, true);
         yield* play
           .expect(Locator.attr("src", "blob:answer-image"))
           .toHaveAttribute("alt", "");

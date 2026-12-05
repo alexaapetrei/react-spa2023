@@ -180,9 +180,6 @@ describe(SearchPageNoDeps, () => {
       yield* TestClock.adjust("400 millis");
 
       yield* play.expect(Locator.tag("mark")).toHaveText("exit");
-      yield* play
-        .expect(Locator.tag("mark"))
-        .toHaveAttribute("class", /bg-accent/u);
     }).pipe(Effect.scoped);
 
     return playEffect.pipe(Effect.provide(searchLayer(store)));

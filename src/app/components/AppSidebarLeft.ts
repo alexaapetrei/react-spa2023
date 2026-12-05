@@ -219,6 +219,7 @@ export const AppSidebarLeft = Html.component({
       )
       .attr("data-side", "left")
       .attr("data-state", collapsed ? "collapsed" : "expanded")
+      .attr("data-mobile-open", mobileOpen ? "true" : "false")
       .children(
         h.div.class("flex h-full min-h-0 flex-col").children(
           h.div.class("flex shrink-0 flex-col gap-2 p-2").children(

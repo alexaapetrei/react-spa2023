@@ -75,6 +75,7 @@ describe("App shell", () => {
   beforeEach(() => {
     localStorage.clear();
     defineMatchMedia(false);
+    Reflect.deleteProperty(document, "elementFromPoint");
   });
 
   afterEach(() => {
@@ -181,7 +182,9 @@ describe("App shell", () => {
         yield* play.fire(inset, "pointerdown", touch(10, 200));
         yield* play.expectIgnored();
         yield* play.fire(inset, "pointermove", touch(260, 206));
+        yield* play.expectIgnored();
         yield* play.fire(inset, "pointerup", touch(260, 206));
+        yield* play.expectIgnored();
 
         yield* play.expect(closed).toExist();
       } finally {
@@ -201,7 +204,7 @@ describe("App shell", () => {
 
       yield* play
         .expect(Locator.attr("data-side", "left"))
-        .toHaveAttribute("class", / visible/u);
+        .toHaveAttribute("data-mobile-open", "true");
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
@@ -292,7 +295,7 @@ describe("App shell", () => {
       yield* play.expect(openLeft).toExist();
 
       const left = Locator.attr("data-side", "left");
-      yield* play.expect(left).toHaveAttribute("class", / visible/u);
+      yield* play.expect(left).toHaveAttribute("data-mobile-open", "true");
 
       yield* play.fire(left, "pointerdown", touch(120, 620));
       yield* play.fire(inset, "pointerup", touch(120, 620));
@@ -347,8 +350,11 @@ describe("App shell", () => {
         ...touch(10, 200),
         pointerType: "mouse",
       });
+      yield* play.expectIgnored();
       yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.expectIgnored();
       yield* play.fire(inset, "pointerup", touch(250, 206));
+      yield* play.expectIgnored();
 
       yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))

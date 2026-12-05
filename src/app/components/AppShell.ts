@@ -3,7 +3,6 @@ import { Html, HtmlSubscription } from "@effect/ui/html";
 import { PanelLeft, PanelRight } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
-import type * as Cause from "effect/Cause";
 
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
@@ -112,53 +111,6 @@ export const AppShellMessage = UiSchema.TaggedEnum({
 
 type ShellMessage = typeof AppShellMessage.Type;
 
-type ShellQueue = Queue.Queue<ShellMessage, Cause.Done>;
-
-const offerMove = (queue: ShellQueue, event: PointerEvent): void => {
-  Queue.offerUnsafe(
-    queue,
-    AppShellMessage.MovedSwipe({
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      t: Date.now(),
-    })
-  );
-};
-
-const offerEnd = (queue: ShellQueue, event: PointerEvent): void => {
-  Queue.offerUnsafe(
-    queue,
-    AppShellMessage.EndedSwipe({
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      t: Date.now(),
-    })
-  );
-};
-
-const offerCancel = (queue: ShellQueue, event: PointerEvent): void => {
-  Queue.offerUnsafe(
-    queue,
-    AppShellMessage.CancelledSwipe({ pointerId: event.pointerId })
-  );
-};
-
-const pointerHandlerFor =
-  (queue: ShellQueue) =>
-  (event: PointerEvent): void => {
-    if (event.type === "pointermove") {
-      offerMove(queue, event);
-      return;
-    }
-    if (event.type === "pointerup") {
-      offerEnd(queue, event);
-      return;
-    }
-    offerCancel(queue, event);
-  };
-
 const settleEvents = (ms: number): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
     Effect.gen(function* settleAfterTransition() {
@@ -250,25 +202,6 @@ const drawerProgressOf = (
   }
   return mobileOpen ? 1 : 0;
 };
-
-const swipePointerEvents = (): Stream.Stream<ShellMessage> =>
-  Stream.callback<ShellMessage>((queue) =>
-    Effect.gen(function* listenForPointer() {
-      const onPointer = pointerHandlerFor(queue);
-
-      window.addEventListener("pointermove", onPointer);
-      window.addEventListener("pointerup", onPointer);
-      window.addEventListener("pointercancel", onPointer);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          window.removeEventListener("pointermove", onPointer);
-          window.removeEventListener("pointerup", onPointer);
-          window.removeEventListener("pointercancel", onPointer);
-        })
-      );
-      yield* Effect.never;
-    })
-  );
 
 const categoryDragPointerEvents = (): Stream.Stream<ShellMessage> =>
   Stream.callback<ShellMessage>((queue) =>
@@ -501,7 +434,8 @@ const ShellHeader = (
 const MobileOverlay = (
   h: Html.H<ShellMessage>,
   leftOpen: boolean,
-  progress: number
+  progress: number,
+  dragActive: boolean
 ) =>
   h.div
     .class(
@@ -518,22 +452,28 @@ const MobileOverlay = (
     })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-      AppShellMessage.PressedSwipe({
-        pointerId,
-        x,
-        y,
-        pointerType,
-        t: Date.now(),
-      })
+      pointerType === "touch"
+        ? AppShellMessage.PressedSwipe({
+            pointerId,
+            x,
+            y,
+            pointerType,
+            t: Date.now(),
+          })
+        : undefined
     )
     .on("pointermove", ({ pointerId, x, y }) =>
-      AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
+      dragActive
+        ? AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
+        : undefined
     )
     .on("pointerup", ({ pointerId, x, y }) =>
-      AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
+      dragActive
+        ? AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
+        : undefined
     )
     .on("pointercancel", ({ pointerId }) =>
-      AppShellMessage.CancelledSwipe({ pointerId })
+      dragActive ? AppShellMessage.CancelledSwipe({ pointerId }) : undefined
     )
     .on("click", () =>
       leftOpen
@@ -584,12 +524,18 @@ const drawerOverlayOf = (
   h: Html.H<ShellMessage>,
   swipe: SwipeState | null,
   mobileOpenLeft: boolean,
-  mobileOpenRight: boolean
+  mobileOpenRight: boolean,
+  dragActive: boolean
 ) => {
   const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
   const overlay =
     progress > 0 || swipe !== null
-      ? MobileOverlay(h, mobileOpenLeft || swipe?.side === "left", progress)
+      ? MobileOverlay(
+          h,
+          mobileOpenLeft || swipe?.side === "left",
+          progress,
+          dragActive
+        )
       : undefined;
   return overlay;
 };
@@ -981,9 +927,6 @@ const AppShellBase = Html.component({
         ),
     }),
   subscriptions: ({ model }) => [
-    ...(model.drag === null
-      ? []
-      : [Subscription.make("swipe", swipePointerEvents())]),
     ...(model.categoryDrag === null
       ? []
       : [Subscription.make("categoryDrag", categoryDragPointerEvents())]),
@@ -1112,24 +1055,30 @@ const AppShellBase = Html.component({
           .attr("data-glow-edge", glowEdge)
           .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
-            blocksDrawerSwipe(elementAt(x, y))
-              ? undefined
-              : AppShellMessage.PressedSwipe({
+            pointerType === "touch" && !blocksDrawerSwipe(elementAt(x, y))
+              ? AppShellMessage.PressedSwipe({
                   pointerId,
                   x,
                   y,
                   pointerType,
                   t: Date.now(),
                 })
+              : undefined
           )
           .on("pointermove", ({ pointerId, x, y }) =>
-            AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
+            model.drag === null
+              ? undefined
+              : AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
           )
           .on("pointerup", ({ pointerId, x, y }) =>
-            AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
+            model.drag === null
+              ? undefined
+              : AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
           )
           .on("pointercancel", ({ pointerId }) =>
-            AppShellMessage.CancelledSwipe({ pointerId })
+            model.drag === null
+              ? undefined
+              : AppShellMessage.CancelledSwipe({ pointerId })
           )
           .style({
             paddingInline:
@@ -1200,7 +1149,13 @@ const AppShellBase = Html.component({
         categoryExpanded
           ? h.div.class("hidden").onMount(LockPageScroll({}))
           : undefined,
-        drawerOverlayOf(h, swipe, mobileOpenLeft, mobileOpenRight),
+        drawerOverlayOf(
+          h,
+          swipe,
+          mobileOpenLeft,
+          mobileOpenRight,
+          model.drag !== null
+        ),
         question === undefined
           ? undefined
           : AppSidebarRight(h, {

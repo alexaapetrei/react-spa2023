@@ -9,7 +9,10 @@ import { mediaIdFromHash } from "@/lib/db/keys";
 import { createUserStore } from "@/lib/db/store";
 import type { MediaId } from "@/lib/db/types";
 
-import { StoredMediaImage } from "./StoredMediaImage.ts";
+import {
+  StoredMediaImage,
+  StoredMediaImageReveal,
+} from "./StoredMediaImage.ts";
 
 const mediaId = (value: string): MediaId => mediaIdFromHash(value);
 
@@ -33,6 +36,8 @@ describe("Stored media image", () => {
         class: "thumb",
       });
 
+      yield* play.mounted(StoredMediaImageReveal, true);
+
       const image = Locator.tag("img");
 
       yield* play.expect(image).toHaveAttribute("src", "blob:media-1");
@@ -49,6 +54,8 @@ describe("Stored media image", () => {
       const play = yield* HtmlPlay.make(StoredMediaImage, {
         imageId: mediaId("media-2"),
       });
+
+      yield* play.mounted(StoredMediaImageReveal, true);
 
       yield* play.expect(Locator.tag("img")).toHaveAttribute("alt", "");
     }).pipe(

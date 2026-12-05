@@ -50,6 +50,7 @@ const UndoState = Schema.Struct({
 const QuestionListModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   filter: Schema.String,
+  appliedFilter: Schema.String,
   searching: Schema.Boolean,
   shown: Schema.Number,
   undo: Schema.NullOr(UndoState),
@@ -66,6 +67,7 @@ const QuestionListMessage = UiSchema.TaggedEnum({
   PressedDelete: { id: Schema.String },
   PressedReset: { id: Schema.String },
   UpdatedFilter: { value: Schema.String },
+  AppliedFilter: { value: Schema.String },
   OpenedSearch: {},
   ClosedSearch: {},
   PressedCreate: {},
@@ -343,6 +345,7 @@ const QuestionListBase = Html.component({
   init: () => ({
     language: currentLanguage(),
     filter: "",
+    appliedFilter: "",
     searching: false,
     shown: PAGE_SIZE,
     undo: null,
@@ -378,9 +381,18 @@ const QuestionListBase = Html.component({
           HtmlCommand.focus(SearchControl, () => Component.noop)
         ),
       ClosedSearch: () =>
-        $.evolve({ searching: false, filter: "", shown: PAGE_SIZE }),
+        $.evolve({
+          searching: false,
+          filter: "",
+          appliedFilter: "",
+          shown: PAGE_SIZE,
+        }),
       UpdatedFilter: ({ value }) =>
         $.evolve({ filter: value, shown: PAGE_SIZE }),
+      AppliedFilter: ({ value }) =>
+        $.model.appliedFilter === value
+          ? $.model
+          : $.evolve({ appliedFilter: value, shown: PAGE_SIZE }),
       ShownMore: () => $.evolve({ shown: $.model.shown + PAGE_SIZE }),
       Undone: () => {
         const { undo } = $.model;
@@ -400,6 +412,15 @@ const QuestionListBase = Html.component({
         )
       )
     ),
+    ...(model.filter === model.appliedFilter
+      ? []
+      : [
+          Subscription.make("filter", model.filter, (value) =>
+            Stream.fromEffect(Effect.sleep("200 millis")).pipe(
+              Stream.map(() => QuestionListMessage.AppliedFilter({ value }))
+            )
+          ),
+        ]),
     ...(model.undo === null
       ? []
       : [
@@ -435,7 +456,7 @@ const QuestionListBase = Html.component({
             onFailure: () => [],
             onSuccess: ({ value }) => value[category] ?? [],
           });
-    const needle = normalizeSearchText(model.filter);
+    const needle = normalizeSearchText(model.appliedFilter);
     const customMatches = questions.filter(
       (question) =>
         needle.length === 0 || storedSearch(question, language).includes(needle)
