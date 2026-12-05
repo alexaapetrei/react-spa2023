@@ -11,6 +11,7 @@
     "prepare": "vp config",
     "test": "vp test run",
     "test:watch": "vp test",
+    "bench:export": "vpx ./bench/export-fixture.ts",
     "typecheck": "vp check --no-fmt --no-lint",
     "check": "ultracite check && vp check --no-fmt --no-lint",
     "fix": "ultracite fix"
