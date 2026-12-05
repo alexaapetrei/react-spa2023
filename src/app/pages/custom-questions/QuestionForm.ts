@@ -94,7 +94,7 @@ type SaveQuestionArgs = typeof SaveQuestionArgs.Type;
 export { QuestionFormMessage } from "./messages.ts";
 
 const QuestionFormEvents = UiSchema.TaggedEnum({
-  Saved: { id: Schema.String },
+  Saved: { id: Schema.String, label: Schema.String },
   Cancelled: {},
 });
 
@@ -318,7 +318,10 @@ const saveQuestion = (
     }
     const outcome = yield* Effect.exit(userData.saveCustomQuestion(draft));
     return Exit.isSuccess(outcome)
-      ? QuestionFormMessage.SucceededSaveQuestion({ id: outcome.value.id })
+      ? QuestionFormMessage.SucceededSaveQuestion({
+          id: outcome.value.id,
+          label: args.question.text[args.primaryLang] ?? "",
+        })
       : QuestionFormMessage.FailedSaveQuestion({
           reason: "custom.errors.storage",
         });
@@ -336,7 +339,10 @@ const saveEditedQuestion = (
     }
     const outcome = yield* Effect.exit(userData.saveQuestionEdit(draft));
     return Exit.isSuccess(outcome)
-      ? QuestionFormMessage.SucceededSaveQuestion({ id: outcome.value.id })
+      ? QuestionFormMessage.SucceededSaveQuestion({
+          id: outcome.value.id,
+          label: args.question.text[args.primaryLang] ?? "",
+        })
       : QuestionFormMessage.FailedSaveQuestion({
           reason: "custom.errors.storage",
         });
@@ -1005,14 +1011,14 @@ const QuestionFormBase = Html.component({
           SaveQuestion.make(args)
         );
       },
-      SucceededSaveQuestion: ({ id }) =>
+      SucceededSaveQuestion: ({ id, label }) =>
         $.evolve({
           ...resetFields(),
           categoria:
             $.props.category?.trim().toLowerCase() || $.model.categoria,
           primaryLang: $.model.uiLanguage,
           status: "saved",
-        }).emit(QuestionFormEvents.Saved({ id })),
+        }).emit(QuestionFormEvents.Saved({ id, label })),
       FailedSaveQuestion: ({ reason }) => {
         const failed = $.evolve({ status: "idle", error: reason });
         const field = invalidFieldOf(reason);
@@ -1349,6 +1355,7 @@ const QuestionFormBase = Html.component({
                 .class(
                   "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                 )
+                .attr("data-slot", "question-actions")
                 .children(
                   editing
                     ? Button(h, {

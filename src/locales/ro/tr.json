@@ -193,6 +193,7 @@
     },
     "importError": "Setul nu a putut fi importat. Alege un fișier ZIP valid exportat din această aplicație.",
     "editQuestion": "Editează întrebarea",
+    "closeEditQuestion": "Închide editorul întrebării",
     "update": "Actualizează întrebarea",
     "cancelEdit": "Anulează editarea",
     "builtIn": "Inclusă",

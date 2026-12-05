@@ -155,6 +155,7 @@ describe("Question form", () => {
       assert.deepStrictEqual(play.root.emitted.at(-1), {
         _tag: "Saved",
         id: question.id,
+        label: "Capitala Franței?",
       });
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });

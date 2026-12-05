@@ -53,12 +53,12 @@ const QuestionListModel = Schema.Struct({
 });
 
 const QuestionListEvents = UiSchema.TaggedEnum({
-  RequestedEdit: { id: Schema.String },
+  RequestedEdit: { id: Schema.String, label: Schema.String },
 });
 
 const QuestionListMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  PressedEdit: { id: Schema.String },
+  PressedEdit: { id: Schema.String, label: Schema.String },
   PressedDelete: { id: Schema.String },
   PressedReset: { id: Schema.String },
   UpdatedFilter: { value: Schema.String },
@@ -136,7 +136,7 @@ interface QuestionRowOptions<Msg> {
   readonly editLabel: string;
   readonly deleteLabel: string;
   readonly showCategory: boolean;
-  readonly onEdit: Msg;
+  readonly onEdit: (label: string) => Msg;
   readonly onDelete: Msg;
 }
 
@@ -165,7 +165,7 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
           Button(h, {
             variant: "ghost",
             size: "icon-sm",
-            onPress: options.onEdit,
+            onPress: options.onEdit(content.text),
           })
             .attr("aria-label", options.editLabel)
             .attr("title", options.editLabel)
@@ -203,7 +203,7 @@ interface BuiltInRowOptions<Msg> {
   readonly answersLabel: string;
   readonly editLabel: string;
   readonly resetLabel: string;
-  readonly onEdit: Msg;
+  readonly onEdit: (label: string) => Msg;
   readonly onReset: Msg;
 }
 
@@ -237,7 +237,7 @@ const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
           Button(h, {
             variant: "ghost",
             size: "icon-sm",
-            onPress: options.onEdit,
+            onPress: options.onEdit(content.text),
           })
             .attr("aria-label", options.editLabel)
             .attr("title", options.editLabel)
@@ -292,7 +292,8 @@ const QuestionListBase = Html.component({
   update: ($, message) =>
     QuestionListMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      PressedEdit: ({ id }) => $.emit(QuestionListEvents.RequestedEdit({ id })),
+      PressedEdit: ({ id, label }) =>
+        $.emit(QuestionListEvents.RequestedEdit({ id, label })),
       PressedDelete: ({ id }) => {
         const question = customQuestionsOf($.queries.customQuestions).find(
           (candidate) => candidate.id === id
@@ -426,9 +427,11 @@ const QuestionListBase = Html.component({
                       editLabel,
                       deleteLabel,
                       showCategory: category === undefined,
-                      onEdit: QuestionListMessage.PressedEdit({
-                        id: question.id,
-                      }),
+                      onEdit: (label) =>
+                        QuestionListMessage.PressedEdit({
+                          id: question.id,
+                          label,
+                        }),
                       onDelete: QuestionListMessage.PressedDelete({
                         id: question.id,
                       }),
@@ -449,9 +452,11 @@ const QuestionListBase = Html.component({
                       answersLabel,
                       editLabel,
                       resetLabel: translate(language, "custom.reset"),
-                      onEdit: QuestionListMessage.PressedEdit({
-                        id: question.id,
-                      }),
+                      onEdit: (label) =>
+                        QuestionListMessage.PressedEdit({
+                          id: question.id,
+                          label,
+                        }),
                       onReset: QuestionListMessage.PressedReset({
                         id: question.id,
                       }),

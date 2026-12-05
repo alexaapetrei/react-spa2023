@@ -14,14 +14,18 @@ import { LANGUAGES } from "@/lib/db/types";
 import { CategoryPanel } from "./CategoryPanel.ts";
 import { QuestionForm } from "./QuestionForm.ts";
 import { QuestionList } from "./QuestionList.ts";
+import { QuestionSheet } from "./QuestionSheet.ts";
 import { ZipPanel } from "./ZipPanel.ts";
 
 const CustomQuestionsMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedEdit: { id: Schema.String },
+  RequestedEdit: { id: Schema.String, label: Schema.String },
   SelectedTab: { tab: Schema.Literals(["form", "saved", "transfer"]) },
+  ClosedEditSheet: {},
+  RevealedEditSheet: { reveal: Schema.Literals(["half", "full"]) },
   CancelledEdit: {},
-  SavedQuestion: {},
+  SavedQuestion: { id: Schema.String, label: Schema.String },
+  CreatedQuestion: {},
   SelectedCategory: { id: Schema.String },
   ClosedCategorySheet: {},
 });
@@ -29,6 +33,9 @@ const CustomQuestionsMessage = UiSchema.TaggedEnum({
 const CustomQuestionsModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   editingId: Schema.NullOr(Schema.String),
+  editingLabel: Schema.String,
+  editorOpen: Schema.Boolean,
+  editorReveal: Schema.Literals(["half", "full"]),
   tab: Schema.Literals(["form", "saved", "transfer"]),
 });
 
@@ -47,15 +54,33 @@ export const CustomQuestionsPage = Html.component({
   init: () => ({
     language: currentLanguage(),
     editingId: null,
+    editingLabel: "",
+    editorOpen: false,
+    editorReveal: "half",
     tab: "form",
   }),
   update: ($, message) =>
     CustomQuestionsMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      RequestedEdit: ({ id }) => $.evolve({ editingId: id, tab: "form" }),
+      RequestedEdit: ({ id, label }) =>
+        $.evolve({
+          editingId: id,
+          editingLabel: label,
+          editorOpen: true,
+          editorReveal: "half",
+        }),
       SelectedTab: ({ tab }) => $.evolve({ tab }),
-      CancelledEdit: () => $.evolve({ editingId: null, tab: "saved" }),
-      SavedQuestion: () => $.evolve({ editingId: null, tab: "saved" }),
+      ClosedEditSheet: () => $.evolve({ editorOpen: false }),
+      RevealedEditSheet: ({ reveal }) => $.evolve({ editorReveal: reveal }),
+      CancelledEdit: () => $.evolve({ editorOpen: false }),
+      SavedQuestion: ({ id, label }) =>
+        $.evolve({
+          editingId: id,
+          editingLabel: label,
+          editorOpen: false,
+          tab: "saved",
+        }),
+      CreatedQuestion: () => $.evolve({ tab: "saved" }),
       SelectedCategory: ({ id }) =>
         $.run(
           Router.patchSearch(
@@ -143,12 +168,7 @@ export const CustomQuestionsPage = Html.component({
         .attr("role", "tablist")
         .attr("aria-label", translate(language, "custom.tabsLabel"))
         .children(
-          tab(
-            "form",
-            editingId === null
-              ? translate(language, "custom.newQuestion")
-              : translate(language, "custom.editQuestion")
-          ),
+          tab("form", translate(language, "custom.newQuestion")),
           tab("saved", translate(language, "custom.savedTitle")),
           tab("transfer", translate(language, "custom.importExport"))
         );
@@ -165,13 +185,12 @@ export const CustomQuestionsPage = Html.component({
             category === undefined
               ? renderNoCategories()
               : QuestionForm(h, {
-                  key: editingId ?? "new",
+                  key: "new",
                   props: {
-                    questionId: editingId ?? undefined,
                     category: category.id,
                   },
                   onEmit: {
-                    Saved: () => CustomQuestionsMessage.SavedQuestion(),
+                    Saved: () => CustomQuestionsMessage.CreatedQuestion(),
                     Cancelled: () => CustomQuestionsMessage.CancelledEdit(),
                   },
                 })
@@ -188,8 +207,8 @@ export const CustomQuestionsPage = Html.component({
                   key: "list",
                   props: { category: category.id },
                   onEmit: {
-                    RequestedEdit: ({ id }) =>
-                      CustomQuestionsMessage.RequestedEdit({ id }),
+                    RequestedEdit: ({ id, label }) =>
+                      CustomQuestionsMessage.RequestedEdit({ id, label }),
                   },
                 })
           ),
@@ -228,7 +247,29 @@ export const CustomQuestionsPage = Html.component({
     return h.div
       .class("mx-auto flex max-w-6xl flex-col gap-8")
       .attr("data-slot", "custom-questions-page")
-      .children(renderBody());
+      .children(
+        renderBody(),
+        selected === undefined
+          ? undefined
+          : QuestionSheet(h, {
+              key: "question-sheet",
+              props: {
+                open: model.editorOpen,
+                reveal: model.editorReveal,
+                questionId: editingId ?? "",
+                label: model.editingLabel,
+                category: selected.id,
+              },
+              onEmit: {
+                RequestedClose: () => CustomQuestionsMessage.ClosedEditSheet(),
+                RequestedReveal: ({ reveal }) =>
+                  CustomQuestionsMessage.RevealedEditSheet({ reveal }),
+                Saved: ({ id, label }) =>
+                  CustomQuestionsMessage.SavedQuestion({ id, label }),
+                Cancelled: () => CustomQuestionsMessage.CancelledEdit(),
+              },
+            })
+      );
   },
 });
 

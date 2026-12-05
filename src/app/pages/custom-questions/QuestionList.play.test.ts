@@ -183,6 +183,7 @@ describe(QuestionList, () => {
       assert.deepStrictEqual(play.root.emitted.at(-1), {
         _tag: "RequestedEdit",
         id: "to-edit",
+        label: "Edit me",
       });
     }).pipe(Effect.scoped, Effect.provide(listLayer(store)));
   });

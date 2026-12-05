@@ -193,6 +193,7 @@
     },
     "importError": "Could not import this set. Choose a valid question-set ZIP exported from this app.",
     "editQuestion": "Edit question",
+    "closeEditQuestion": "Close question editor",
     "update": "Update question",
     "cancelEdit": "Cancel editing",
     "builtIn": "Built-in",
