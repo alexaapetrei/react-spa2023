@@ -8,6 +8,7 @@ import {
   primaryLanguageOfDraft,
   validateDraft,
 } from "./custom-question-codec.ts";
+import { hashContentBytes } from "./media.ts";
 import {
   QUESTION_SET_ISSUE_LIMIT,
   questionSetIssue,
@@ -118,10 +119,81 @@ export interface QuestionSetCategory {
   readonly labels: CategoryLabels;
 }
 
-interface PlannedImage {
+interface RegisteredImage {
   filename: string;
-  blob: Blob;
+  bytes: Uint8Array;
 }
+
+interface CollectedImage {
+  blob: Blob;
+  extension: string;
+}
+
+interface ImageRegistry {
+  reference: (blob: Blob) => string;
+  settle: () => Promise<void>;
+  entries: () => readonly RegisteredImage[];
+}
+
+const sameBytes = (left: Uint8Array, right: Uint8Array): boolean => {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (const [index, byte] of left.entries()) {
+    if (byte !== right[index]) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const createImageRegistry = (): ImageRegistry => {
+  const collected: CollectedImage[] = [];
+  const collectedBlobs = new Set<Blob>();
+  const filenameByBlob = new WeakMap<Blob, string>();
+  const registered: RegisteredImage[] = [];
+  let settled = false;
+
+  const reference = (blob: Blob): string => {
+    if (!collectedBlobs.has(blob)) {
+      collectedBlobs.add(blob);
+      collected.push({ blob, extension: extensionFor(blob) });
+    }
+    return settled ? (filenameByBlob.get(blob) ?? "") : "";
+  };
+
+  const settle = async (): Promise<void> => {
+    const identified = await Promise.all(
+      collected.map(async ({ blob, extension }) => {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        return { blob, bytes, extension, hash: await hashContentBytes(bytes) };
+      })
+    );
+    const byHash = new Map<string, RegisteredImage[]>();
+    for (const { blob, bytes, extension, hash } of identified) {
+      const bucket = byHash.get(hash);
+      const match = bucket?.find((image) => sameBytes(image.bytes, bytes));
+      if (match !== undefined) {
+        filenameByBlob.set(blob, match.filename);
+        continue;
+      }
+      const image: RegisteredImage = {
+        filename: `${IMAGE_DIRECTORY}${registered.length + 1}.${extension}`,
+        bytes,
+      };
+      registered.push(image);
+      if (bucket === undefined) {
+        byHash.set(hash, [image]);
+      } else {
+        bucket.push(image);
+      }
+      filenameByBlob.set(blob, image.filename);
+    }
+    settled = true;
+  };
+
+  return { reference, settle, entries: () => registered };
+};
 
 export interface ParsedQuestionSet {
   readonly version: QuestionSetVersion;
@@ -218,14 +290,11 @@ const exportedLabels = (labels: CategoryLabels): CategoryLabels => {
 
 const planContent = (
   content: CustomQuestionContent,
-  slot: string,
-  images: PlannedImage[]
+  images: ImageRegistry
 ): ExportedContent => {
   const exported: ExportedContent = { text: exportedText(content.text) };
   if (content.image) {
-    const filename = `${IMAGE_DIRECTORY}${slot}.${extensionFor(content.image)}`;
-    images.push({ filename, blob: content.image });
-    exported.image = filename;
+    exported.image = images.reference(content.image);
   }
   return exported;
 };
@@ -289,33 +358,27 @@ const correctKeys = (value: string): string[] =>
 
 const planQuestion = (
   draft: CustomQuestionDraft,
-  slot: string,
-  images: PlannedImage[]
-): ExportedQuestion => {
-  const q = planContent(draft.q, `${slot}-q`, images);
-  const ans = Object.fromEntries(
+  images: ImageRegistry
+): ExportedQuestion => ({
+  category: draft.categoria,
+  primaryLanguage: primaryLanguageOfDraft(draft),
+  correct: draft.correct,
+  question: planContent(draft.q, images),
+  answers: Object.fromEntries(
     Object.entries(draft.ans).map(([key, content]) => [
       key,
-      planContent(content, `${slot}-ans-${key}`, images),
+      planContent(content, images),
     ])
-  );
-  return {
-    category: draft.categoria,
-    primaryLanguage: primaryLanguageOfDraft(draft),
-    correct: draft.correct,
-    question: q,
-    answers: ans,
-  };
-};
+  ),
+});
 
 const planEdit = (
   edit: ExportableEdit,
-  index: number,
-  images: PlannedImage[]
+  images: ImageRegistry
 ): ExportedEdit => {
   const exported = {
     id: edit.id,
-    ...planQuestion(edit.draft, `edit-${index + 1}`, images),
+    ...planQuestion(edit.draft, images),
   };
   return edit.updatedAt === undefined
     ? exported
@@ -324,41 +387,37 @@ const planEdit = (
 
 const planBuiltin = (
   builtin: ExportableBuiltin,
-  images: PlannedImage[]
+  images: ImageRegistry
 ): ExportedBuiltin => {
-  const image = planContent(
-    { text: {}, image: builtin.image },
-    `builtin-${builtin.id}-image`,
-    images
-  );
+  const image = planContent({ text: {}, image: builtin.image }, images);
   const languages: Partial<Record<Language, ExportedBuiltinLanguage>> = {};
   for (const [language, content] of Object.entries(builtin.languages) as [
     Language,
     ExportableBuiltinLanguage,
   ][]) {
-    const slot = `builtin-${builtin.id}-${language}`;
-    const question = planContent(content.question, `${slot}-q`, images);
+    const question = planContent(content.question, images);
     const questionEntry: ExportedBuiltinLanguage["question"] = {
       text: question.text[language] ?? "",
     };
     if (question.image !== undefined) {
       questionEntry.image = question.image;
     }
+    const answers: Record<string, ExportedBuiltinLanguage["answers"][string]> =
+      {};
+    for (const [key, answer] of Object.entries(content.answers)) {
+      const planned = planContent(answer, images);
+      const answerEntry: ExportedBuiltinLanguage["answers"][string] = {
+        text: planned.text[language] ?? "",
+      };
+      if (planned.image !== undefined) {
+        answerEntry.image = planned.image;
+      }
+      answers[key] = answerEntry;
+    }
     languages[language] = {
       correct: content.correct,
       question: questionEntry,
-      answers: Object.fromEntries(
-        Object.entries(content.answers).map(([key, answer]) => {
-          const planned = planContent(answer, `${slot}-ans-${key}`, images);
-          const answerEntry: ExportedBuiltinLanguage["answers"][string] = {
-            text: planned.text[language] ?? "",
-          };
-          if (planned.image !== undefined) {
-            answerEntry.image = planned.image;
-          }
-          return [key, answerEntry];
-        })
-      ),
+      answers,
     };
   }
   const result: ExportedBuiltin = {
@@ -398,24 +457,31 @@ export const buildQuestionSetZip = async (
   ) {
     throw new Error("Question set has no questions or edits");
   }
-  const planned: PlannedImage[] = [];
-  const questions = drafts.map((draft, index) =>
-    planQuestion(draft, String(index + 1), planned)
-  );
-  const edits = editList.map((edit, index) => planEdit(edit, index, planned));
-  const builtins = builtinList.map((builtin) => planBuiltin(builtin, planned));
+  const images = createImageRegistry();
+  for (const draft of drafts) {
+    planQuestion(draft, images);
+  }
+  for (const edit of editList) {
+    planEdit(edit, images);
+  }
+  for (const builtin of builtinList) {
+    planBuiltin(builtin, images);
+  }
+  await images.settle();
+  const questions = drafts.map((draft) => planQuestion(draft, images));
+  const edits = editList.map((edit) => planEdit(edit, images));
+  const builtins = builtinList.map((builtin) => planBuiltin(builtin, images));
   const exportedCategories = categories.map((category) => ({
     id: category.id,
     labels: exportedLabels(category.labels),
   }));
-  const buffers = await Promise.all(
-    planned.map(({ blob }) => blob.arrayBuffer())
-  );
   const imageEntries = Object.fromEntries(
-    planned.map(({ filename }, index) => [
-      filename,
-      [new Uint8Array(buffers[index]), { level: 0 }] as const,
-    ])
+    images
+      .entries()
+      .map(
+        ({ filename, bytes }) =>
+          [filename, [bytes, { level: 6 }] as const] as const
+      )
   );
   const document = {
     format: QUESTION_SET_FORMAT,

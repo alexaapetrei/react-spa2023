@@ -266,12 +266,12 @@ describe(buildQuestionSetZip, () => {
               de: "Frage",
               hu: "Kérdés",
             },
-            image: "images/1-q.png",
+            image: "images/1.png",
           },
           answers: {
             a: {
               text: { ro: "Da", en: "Yes", de: "Ja", hu: "Igen" },
-              image: "images/1-ans-a.png",
+              image: "images/1.png",
             },
             b: { text: { ro: "Nu", en: "No", de: "Nein", hu: "Nem" } },
           },
@@ -370,8 +370,7 @@ describe(buildQuestionSetZip, () => {
     const second = await zipBytes([makeDraft()]);
 
     expect(Object.keys(unzipSync(first)).toSorted()).toStrictEqual([
-      "images/1-ans-a.png",
-      "images/1-q.png",
+      "images/1.png",
       "set.json",
     ]);
     expect(Object.keys(unzipSync(second)).toSorted()).toStrictEqual(
@@ -405,7 +404,7 @@ describe(buildQuestionSetZip, () => {
       })
     );
     const mismatches = checked.filter(
-      ({ extension, files }) => !files.includes(`images/1-q.${extension}`)
+      ({ extension, files }) => !files.includes(`images/1.${extension}`)
     );
 
     expect(mismatches).toStrictEqual([]);
@@ -416,6 +415,113 @@ describe(buildQuestionSetZip, () => {
     draft.q = { text: { en: "Question" }, image: png("image/bmp") };
     await expect(buildQuestionSetZip([draft])).rejects.toThrow(
       "Unsupported image format"
+    );
+  });
+
+  it("writes identical bytes once across questions, answers, and built-ins", async () => {
+    const draft = makeDraft();
+    draft.ans = {
+      a: { text: { en: "Yes" }, image: png() },
+      b: { text: { en: "No" } },
+    };
+    const archive = await buildQuestionSetZip(
+      [draft],
+      [],
+      [],
+      [
+        {
+          id: "b-1",
+          categoria: "b",
+          image: png(),
+          languages: {
+            en: {
+              correct: ["a"],
+              question: { text: { en: "Question" } },
+              answers: {
+                a: { text: { en: "Yes" }, image: png() },
+                b: { text: { en: "No" } },
+              },
+            },
+          },
+        },
+      ]
+    );
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const files = unzipSync(bytes);
+    const set = readSet(bytes);
+    const imageEntries = Object.keys(files).filter((name) =>
+      name.startsWith("images/")
+    );
+
+    expect(imageEntries).toStrictEqual(["images/1.png"]);
+    expect(set.questions[0]?.question?.image).toBe("images/1.png");
+    expect(set.questions[0]?.answers?.a?.image).toBe("images/1.png");
+    expect(set.builtins?.[0]).toMatchObject({ image: "images/1.png" });
+    expect(files["images/1.png"]).toStrictEqual(pngBytes);
+  });
+
+  it("keeps different bytes in separate entries and preserves each payload", async () => {
+    const otherBytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x01, 0x02]);
+    const draft = makeDraft();
+    draft.q = {
+      text: { en: "Question" },
+      image: new Blob([pngBytes], { type: "image/png" }),
+    };
+    draft.ans = {
+      a: {
+        text: { en: "Yes" },
+        image: new Blob([otherBytes], { type: "image/jpeg" }),
+      },
+      b: { text: { en: "No" } },
+    };
+    const archive = await buildQuestionSetZip([draft]);
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const files = unzipSync(bytes);
+    const set = readSet(bytes);
+
+    expect(
+      Object.keys(files)
+        .filter((name) => name.startsWith("images/"))
+        .toSorted()
+    ).toStrictEqual(["images/1.png", "images/2.jpg"]);
+    expect(set.questions[0]?.question?.image).toBe("images/1.png");
+    expect(set.questions[0]?.answers?.a?.image).toBe("images/2.jpg");
+    expect(files["images/1.png"]).toStrictEqual(pngBytes);
+    expect(files["images/2.jpg"]).toStrictEqual(otherBytes);
+  });
+
+  it("reads each blob once when it is referenced more than once", async () => {
+    const shared = png();
+    const original = shared.arrayBuffer.bind(shared);
+    let reads = 0;
+    shared.arrayBuffer = () => {
+      reads += 1;
+      return original();
+    };
+    const draft = makeDraft();
+    draft.q = { text: { en: "Question" }, image: shared };
+    draft.ans = {
+      a: { text: { en: "Yes" }, image: shared },
+      b: { text: { en: "No" }, image: shared },
+    };
+
+    await buildQuestionSetZip([draft]);
+
+    expect(reads).toBe(1);
+  });
+
+  it("round-trips a shared image with identical bytes", async () => {
+    const archive = await buildQuestionSetZip([makeDraft()]);
+    const parsed = parseQuestionSetZip(
+      new Uint8Array(await archive.arrayBuffer())
+    );
+    const [draft] = parsed.drafts;
+
+    await expect(bytesOf(draft.q.image as Blob)).resolves.toStrictEqual(
+      pngBytes
+    );
+    await expect(bytesOf(draft.ans.a.image as Blob)).resolves.toStrictEqual(
+      pngBytes
     );
   });
 });
@@ -873,6 +979,35 @@ describe(parseQuestionSetZip, () => {
     expect(result.success.drafts[0]?.q.image?.type).toBe("image/png");
   });
 
+  it("imports a v3 archive whose references share one image path", () => {
+    const path = "images/1.png";
+    const result = parseQuestionSetZipResult(
+      encodeV3(
+        [
+          v3Question({
+            question: { text: { en: "Question" }, image: path },
+            answers: {
+              a: { text: { en: "Yes" }, image: path },
+              b: { text: { en: "No" }, image: path },
+            },
+          }),
+        ],
+        [],
+        [],
+        { [path]: pngBytes }
+      )
+    );
+
+    expect(Result.isSuccess(result)).toBeTruthy();
+    if (Result.isFailure(result)) {
+      return;
+    }
+    const [draft] = result.success.drafts;
+    expect(draft?.q.image?.type).toBe("image/png");
+    expect(draft?.ans.a.image?.type).toBe("image/png");
+    expect(draft?.ans.b.image?.type).toBe("image/png");
+  });
+
   it("parses v3 built-in questions with per-language content", () => {
     const result = parseQuestionSetZipResult(encodeV3Builtins([v3Builtin()]));
 
@@ -999,10 +1134,10 @@ describe(parseQuestionSetZip, () => {
     expect(set.builtins).toStrictEqual([
       expect.objectContaining({
         id: "b-1",
-        image: "images/builtin-b-1-image.png",
+        image: "images/1.png",
       }),
     ]);
-    expect(unzipSync(bytes)["images/builtin-b-1-image.png"]).toBeDefined();
+    expect(unzipSync(bytes)["images/1.png"]).toBeDefined();
   });
 
   it("parses a built-in image", () => {
