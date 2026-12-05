@@ -150,8 +150,9 @@
       "translation": "Complete the question and every answer in this language, or clear the translation.",
       "storage": "Could not save to browser storage. Check available space and try again."
     },
-    "export": "Export + images (.zip)",
-    "exportHint": "The ZIP contains set.json and an images folder, ready to back up or move to another device.",
+    "export": "Export all + images (.zip)",
+    "exportCustom": "Export custom (.zip)",
+    "exportHint": "The full ZIP contains set.json and every image. The custom ZIP contains only your questions and categories.",
     "exportError": "The question set could not be exported.",
     "importExport": "Import / Export",
     "processingImage": "Preparing image…",

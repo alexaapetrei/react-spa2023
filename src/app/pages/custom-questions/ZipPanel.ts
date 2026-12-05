@@ -28,6 +28,7 @@ const EXPORT_FILENAME = "question-set.zip";
 export const ZipPanelMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   ClickedExport: {},
+  ClickedExportCustom: {},
   ChoseQuestionSet: { files: Schema.Array(Schema.instanceOf(File)) },
   ExportedQuestionSet: {},
   FailedExportQuestionSet: {
@@ -62,6 +63,7 @@ const ZipPanelModel = Schema.Struct({
 
 const TransferArgs = Schema.Struct({
   kind: Schema.Literals(["Export", "Import"]),
+  scope: Schema.optional(Schema.Literals(["all", "custom"])),
   file: Schema.optional(Schema.instanceOf(File)),
   language: Schema.optional(Schema.Literals(LANGUAGES)),
 });
@@ -73,10 +75,10 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* buildTransfer() {
       const userData = yield* UserData;
-      const exportArchive = () =>
+      const exportArchive = (scope: "all" | "custom") =>
         Effect.gen(function* exportArchiveEffect() {
           const exported = yield* Effect.exit(
-            userData.exportSet().pipe(
+            userData.exportSet({ scope }).pipe(
               Effect.flatMap((blob) =>
                 Effect.promise(() => blob.arrayBuffer())
               ),
@@ -146,9 +148,9 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
             categories: typeof result === "number" ? 0 : result.categories,
           });
         });
-      return ({ kind, file, language }) => {
+      return ({ kind, scope, file, language }) => {
         if (kind === "Export") {
-          return exportArchive();
+          return exportArchive(scope ?? "all");
         }
         return file === undefined
           ? Effect.succeed(
@@ -199,7 +201,13 @@ const ZipPanelBase = Html.component({
         questionEditsOf($.queries.questionEdits).length === 0
           ? $.model
           : $.evolve({ status: "Busy", issues: [] }).run(
-              TransferQuestionSet.make({ kind: "Export" })
+              TransferQuestionSet.make({ kind: "Export", scope: "all" })
+            ),
+      ClickedExportCustom: () =>
+        customQuestionsOf($.queries.customQuestions).length === 0
+          ? $.model
+          : $.evolve({ status: "Busy", issues: [] }).run(
+              TransferQuestionSet.make({ kind: "Export", scope: "custom" })
             ),
       ChoseQuestionSet: ({ files: [file] }) =>
         file === undefined
@@ -257,10 +265,11 @@ const ZipPanelBase = Html.component({
     ),
   ],
   view: (h, model) => {
+    const customCount = customQuestionsOf(h.queries.customQuestions).length;
     const exportableCount =
       categoriesOf(h.queries.categories).filter((category) => category.builtIn)
         .length +
-      customQuestionsOf(h.queries.customQuestions).length +
+      customCount +
       questionEditsOf(h.queries.questionEdits).length;
     const busy = model.status === "Busy";
     const issueText = (issue: QuestionSetIssue): string =>
@@ -306,6 +315,17 @@ const ZipPanelBase = Html.component({
             h.span
               .class("truncate")
               .children(translate(model.language, "custom.export"))
+          ),
+          Button(h, {
+            variant: "outline",
+            class: "h-12 w-full px-4 text-base",
+            props: { disabled: customCount === 0 || busy },
+            onPress: ZipPanelMessage.ClickedExportCustom(),
+          }).children(
+            Icon(h, { icon: Download }),
+            h.span
+              .class("truncate")
+              .children(translate(model.language, "custom.exportCustom"))
           )
         ),
         h.p

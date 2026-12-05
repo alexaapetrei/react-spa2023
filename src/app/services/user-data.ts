@@ -102,8 +102,12 @@ export interface UserDataShape {
   readonly importSet: (
     input: readonly CustomQuestionDraft[] | QuestionSetImport
   ) => Effect.Effect<ImportResult>;
-  readonly exportSet: () => Effect.Effect<Blob>;
+  readonly exportSet: (options?: {
+    readonly scope?: QuestionSetExportScope;
+  }) => Effect.Effect<Blob>;
 }
+
+export type QuestionSetExportScope = "all" | "custom";
 
 const exportContent = async (
   content: StoredAnswerContent,
@@ -298,11 +302,18 @@ const createUserData = (store: Store): UserDataShape => ({
         language: input.language,
       });
     }),
-  exportSet: () =>
+  exportSet: (options) =>
     Effect.promise(async () => {
       const storedQuestions = customQuestionsSnapshot(store);
-      const storedEdits = questionEditsSnapshot(store);
       const categories = categoriesSnapshot(store);
+      if ((options?.scope ?? "all") === "custom") {
+        const drafts = await Promise.all(storedQuestions.map(draftFromStored));
+        const customCategories = categories.filter(
+          (category) => !category.builtIn
+        );
+        return await buildQuestionSetZip(drafts, customCategories, [], []);
+      }
+      const storedEdits = questionEditsSnapshot(store);
       const visible = new Set(categories.map((category) => category.id));
       const drafts = await Promise.all(
         storedQuestions

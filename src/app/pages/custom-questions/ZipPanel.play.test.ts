@@ -19,7 +19,11 @@ import {
 import { hideCategory } from "@/lib/db/hidden-categories";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
-import { buildQuestionSetZip, QUESTION_SET_FORMAT } from "@/lib/db/zip";
+import {
+  buildQuestionSetZip,
+  parseQuestionSetZip,
+  QUESTION_SET_FORMAT,
+} from "@/lib/db/zip";
 
 import { ZipPanel } from "./ZipPanel.ts";
 
@@ -100,6 +104,7 @@ const waitForDownloads = () =>
 const labels = () => ({
   import: translate("ro", "custom.import"),
   export: translate("ro", "custom.export"),
+  exportCustom: translate("ro", "custom.exportCustom"),
   importError: translate("ro", "custom.importError"),
   imported: (count: number) => translate("ro", "custom.imported", { count }),
   restored: (count: number) =>
@@ -160,8 +165,39 @@ describe(ZipPanel, () => {
       const label = labels();
       const play = yield* HtmlPlay.make(ZipPanel, {});
       const exportButton = HtmlLocator.role("button", { name: label.export });
+      const customButton = HtmlLocator.role("button", {
+        name: label.exportCustom,
+      });
 
       yield* play.expect(exportButton).toHaveAttribute("disabled", false);
+      yield* play.expect(customButton).toHaveAttribute("disabled", "");
+    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("exports only custom content from the custom export button", () => {
+    const store = createUserStore();
+    const category = addCategory({ ro: "Doar a mea" }, store);
+    return Effect.gen(function* exportsCustomArchive() {
+      const label = labels();
+      yield* Effect.promise(() =>
+        addCustomQuestion({ ...textDraft(), categoria: category.id }, store)
+      );
+
+      const play = yield* HtmlPlay.make(ZipPanel, {});
+      yield* play.click(
+        HtmlLocator.role("button", { name: label.exportCustom })
+      );
+      const downloads = yield* waitForDownloads();
+      const archive = downloads[0] as File;
+      const bytes = yield* Effect.promise(() => archive.arrayBuffer());
+      const parsed = parseQuestionSetZip(new Uint8Array(bytes));
+
+      assert.strictEqual(parsed.drafts.length, 1);
+      assert.strictEqual(parsed.builtins.length, 0);
+      assert.deepStrictEqual(
+        parsed.categories.map((entry) => entry.id),
+        [category.id]
+      );
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
   });
 

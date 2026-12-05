@@ -150,8 +150,9 @@
       "translation": "Egészítsd ki a kérdést és minden választ ezen a nyelven, vagy töröld a fordítást.",
       "storage": "Nem sikerült a böngésző tárhelyére menteni. Ellenőrizd a szabad tárhelyet, majd próbáld újra."
     },
-    "export": "Export + képek (.zip)",
-    "exportHint": "A ZIP tartalmazza a set.json fájlt és egy képmappát biztonsági mentéshez vagy másik eszközre költöztetéshez.",
+    "export": "Összes exportálása + képek (.zip)",
+    "exportCustom": "Egyéni exportálása (.zip)",
+    "exportHint": "A teljes ZIP a set.json fájlt és az összes képet tartalmazza. Az egyéni ZIP csak a saját kérdéseidet és kategóriáidat tartalmazza.",
     "exportError": "A készletet nem sikerült exportálni.",
     "importExport": "Import / Export",
     "processingImage": "Kép előkészítése…",

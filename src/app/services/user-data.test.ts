@@ -283,6 +283,43 @@ describe("UserData writes", () => {
     );
   });
 
+  it.effect("exports only custom content for the custom scope", () => {
+    const store = createUserStore();
+    const category = addCategory({ ro: "Doar a mea" }, store);
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsCustomContent() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            draft({
+              categoria: category.id,
+              q: { text: { ro: "Întrebarea mea" } },
+            }),
+            store
+          )
+        );
+        yield* service.saveQuestionEdit(
+          draft({
+            id: "b-1",
+            categoria: "b",
+            q: { text: { ro: "Editat" } },
+          })
+        );
+
+        const blob = yield* service.exportSet({ scope: "custom" });
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const parsed = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.strictEqual(parsed.drafts.length, 1);
+        assert.strictEqual(parsed.builtins.length, 0);
+        assert.deepStrictEqual(
+          parsed.categories.map((entry) => entry.id),
+          [category.id]
+        );
+      })
+    );
+  });
+
   it.effect("excludes hidden built-in categories from export", () => {
     const store = createUserStore();
 

@@ -150,8 +150,9 @@
       "translation": "Completează întrebarea și fiecare variantă în această limbă sau șterge traducerea.",
       "storage": "Nu s-a putut salva în spațiul browserului. Verifică spațiul disponibil și încearcă din nou."
     },
-    "export": "Exportă + imagini (.zip)",
-    "exportHint": "Arhiva ZIP conține set.json și un dosar cu imagini, pentru backup sau transfer pe alt dispozitiv.",
+    "export": "Exportă tot + imagini (.zip)",
+    "exportCustom": "Exportă personalizate (.zip)",
+    "exportHint": "Arhiva completă conține set.json și toate imaginile. Exportul personalizat conține doar întrebările și categoriile tale.",
     "exportError": "Setul nu a putut fi exportat.",
     "importExport": "Import / Export",
     "processingImage": "Se pregătește imaginea…",
