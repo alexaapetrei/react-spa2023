@@ -1,4 +1,4 @@
-import { Subscription, UiSchema } from "@effect/ui";
+import { Component, Mount, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { X } from "@lucide/icons";
 import { cn } from "cn";
@@ -171,6 +171,19 @@ const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
         .children(Icon(h, { icon: X, class: "size-6" }))
     );
 
+const ResetSheetScroll = Mount.make(
+  "ResetSheetScroll",
+  { args: { open: Schema.Boolean } },
+  (node: HTMLElement, _args, changes) =>
+    Stream.runForEach(changes, ({ open }) =>
+      Effect.sync(() => {
+        if (open) {
+          node.scrollTop = 0;
+        }
+      })
+    ).pipe(Effect.as(Component.noop))
+);
+
 interface ContentOptions<Msg> {
   readonly open: boolean;
   readonly showing: boolean;
@@ -184,6 +197,7 @@ const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
   h.div
     .class("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4")
     .attr("id", "question-sheet-content")
+    .onMount(ResetSheetScroll({ open: options.open }))
     .attr("hidden", options.open ? undefined : "")
     .attr("aria-hidden", options.open ? undefined : "true")
     .attr("inert", options.open ? undefined : "")

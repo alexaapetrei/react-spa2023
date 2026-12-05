@@ -15,6 +15,8 @@ Editing a saved question happens in a bottom sheet that starts completely off-sc
 
 The edit trigger on a question row opens the sheet at `half`. The sheet is mounted once a question is chosen, so closing can animate down to height 0 and keep the chosen question for the next open.
 
+Every open resets the content to the top and focuses the question text field with the caret at the end, so the current text is visible and ready to update.
+
 ## Triggers
 
 - Pencil on a custom or built-in row: choose the question and open at `half`.
