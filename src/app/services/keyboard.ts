@@ -40,7 +40,61 @@ const scrollDelta = (rect: DOMRect, band: VisibleBand): number => {
   return 0;
 };
 
+const fixedAncestorOf = (element: HTMLElement): HTMLElement | null => {
+  let node = element.parentElement;
+  while (node !== null && node !== document.body) {
+    if (getComputedStyle(node).position === "fixed") {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+};
+
+const scrollableAncestorOf = (element: HTMLElement): HTMLElement | null => {
+  let node = element.parentElement;
+  while (node !== null && node !== document.body) {
+    const { overflowY } = getComputedStyle(node);
+    if (
+      (overflowY === "auto" ||
+        overflowY === "scroll" ||
+        overflowY === "overlay") &&
+      node.scrollHeight > node.clientHeight
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+};
+
+const revealWithinFixed = (field: HTMLElement): void => {
+  if (typeof field.scrollIntoView === "function") {
+    field.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const scroller = scrollableAncestorOf(field);
+  if (scroller === null) {
+    return;
+  }
+  const rect = field.getBoundingClientRect();
+  const bounds = scroller.getBoundingClientRect();
+  let delta = 0;
+  if (rect.bottom > bounds.bottom) {
+    delta = rect.bottom - bounds.bottom;
+  } else if (rect.top < bounds.top) {
+    delta = rect.top - bounds.top;
+  }
+  if (Math.abs(delta) >= 1) {
+    scroller.scrollTop += delta;
+  }
+};
+
 const reveal = (field: HTMLElement): void => {
+  if (fixedAncestorOf(field) !== null) {
+    revealWithinFixed(field);
+    return;
+  }
   const delta = scrollDelta(field.getBoundingClientRect(), visibleBand());
   if (Math.abs(delta) < 1) {
     return;

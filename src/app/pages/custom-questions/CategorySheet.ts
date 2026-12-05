@@ -1,5 +1,5 @@
 import { Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
@@ -7,6 +7,13 @@ import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
+
+export const CATEGORY_RAIL_QUERY = "(min-width: 1024px)";
+
+export const categoryRailMatches = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(CATEGORY_RAIL_QUERY).matches;
 
 const CategorySheetEvents = UiSchema.TaggedEnum({
   RequestedClose: {},
@@ -32,6 +39,7 @@ const CategorySheetEvents = UiSchema.TaggedEnum({
 
 const CategorySheetMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  ChangedViewport: { wide: Schema.Boolean },
   RequestedClose: {},
   Selected: { id: Schema.String },
   PressedHandle: {
@@ -63,16 +71,19 @@ const CategorySheetBase = Html.component({
   }),
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
+    wide: Schema.Boolean,
   }),
   message: CategorySheetMessage,
   events: CategorySheetEvents,
 }).make({
   init: () => ({
     language: currentLanguage(),
+    wide: categoryRailMatches(),
   }),
   update: ($, message) =>
     CategorySheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ChangedViewport: ({ wide }) => $.evolve({ wide }),
       RequestedClose: () => $.emit(CategorySheetEvents.RequestedClose()),
       Selected: ({ id }) => $.emit(CategorySheetEvents.Selected({ id })),
       PressedHandle: ({ pointerId, y, t }) =>
@@ -95,6 +106,9 @@ const CategorySheetBase = Html.component({
           CategorySheetMessage.ChangedLanguage({ language })
         )
       )
+    ),
+    HtmlSubscription.onMediaQuery(CATEGORY_RAIL_QUERY, (wide) =>
+      CategorySheetMessage.ChangedViewport({ wide })
     ),
   ],
   view: (h, model) => {
@@ -130,9 +144,10 @@ const CategorySheetBase = Html.component({
               "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             )
             .children(
-              expanded
-                ? h.div.class("px-4 pt-4 pb-2").children(
-                    CategoryPanel(h, {
+              h.div.class(expanded ? "px-4 pt-4 pb-2" : "hidden").children(
+                model.wide
+                  ? undefined
+                  : CategoryPanel(h, {
                       key: "sheet-categories",
                       props: {
                         variant: "sheet" as const,
@@ -145,8 +160,7 @@ const CategorySheetBase = Html.component({
                           CategorySheetMessage.RequestedClose(),
                       },
                     })
-                  )
-                : undefined
+              )
             ),
           h.button
             .class(

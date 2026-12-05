@@ -278,6 +278,15 @@ const rowKeyClass =
 
 const CategoryNameControl = Html.ref("CategoryPanelName", "input");
 
+const focusName = (caret: number) => [
+  HtmlCommand.focus(CategoryNameControl, () => Component.noop, {
+    preventScroll: true,
+  }),
+  HtmlCommand.select(CategoryNameControl, () => Component.noop, {
+    start: caret,
+  }),
+];
+
 const CategoryPanelBase = Html.component({
   name: "CategoryPanel",
   props: Schema.Struct({
@@ -349,7 +358,7 @@ const CategoryPanelBase = Html.component({
           addingLanguage: false,
           labels: emptyLabels(),
           status: "idle",
-        }),
+        }).run(...focusName(0)),
       RequestedClose: () => $.emit(CategoryPanelEvents.RequestedClose()),
       SelectedCategory: ({ id }) =>
         $.emit(CategoryPanelEvents.Selected({ id })),
@@ -403,12 +412,7 @@ const CategoryPanelBase = Html.component({
             hu: labels.hu,
           },
           status: "idle",
-        }).run(
-          HtmlCommand.focus(CategoryNameControl, () => Component.noop),
-          HtmlCommand.select(CategoryNameControl, () => Component.noop, {
-            start: labels[language].length,
-          })
-        );
+        }).run(...focusName(labels[language].length));
       },
       CancelledEdit: () =>
         $.evolve({
@@ -765,7 +769,7 @@ const CategoryPanelBase = Html.component({
           : h.p
               .class("text-muted-foreground text-sm")
               .children(t("categories.subtitle")),
-        editor,
+        model.creating && model.editingId !== null ? undefined : editor,
         h.nav
           .class("flex flex-col gap-0.5")
           .attr("aria-label", t("categories.title"))
@@ -781,7 +785,12 @@ const CategoryPanelBase = Html.component({
               : h.p
                   .class(groupLabelClass)
                   .children(t("categories.yourCategories")),
-            ...customCategories.map((category) => row(category)),
+            ...customCategories.flatMap((category) => [
+              row(category),
+              model.creating && model.editingId === category.id
+                ? editor
+                : undefined,
+            ]),
             hidden.length === 0
               ? undefined
               : h.section

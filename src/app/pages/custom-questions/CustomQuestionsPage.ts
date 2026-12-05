@@ -1,5 +1,5 @@
 import { Command, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
@@ -12,12 +12,14 @@ import type { Language } from "@/lib/db/types";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
+import { CATEGORY_RAIL_QUERY, categoryRailMatches } from "./CategorySheet.ts";
 import { QuestionList } from "./QuestionList.ts";
 import { QuestionSheet } from "./QuestionSheet.ts";
 import { ZipPanel } from "./ZipPanel.ts";
 
 const CustomQuestionsMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
+  ChangedViewport: { wide: Schema.Boolean },
   RequestedEdit: { id: Schema.String, label: Schema.String },
   RequestedCreate: {},
   SelectedTab: { tab: Schema.Literals(["saved", "transfer"]) },
@@ -31,6 +33,7 @@ const CustomQuestionsMessage = UiSchema.TaggedEnum({
 
 const CustomQuestionsModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
+  wide: Schema.Boolean,
   editingId: Schema.NullOr(Schema.String),
   editingLabel: Schema.String,
   editorOpen: Schema.Boolean,
@@ -52,6 +55,7 @@ export const CustomQuestionsPage = Html.component({
 }).make({
   init: () => ({
     language: currentLanguage(),
+    wide: categoryRailMatches(),
     editingId: null,
     editingLabel: "",
     editorOpen: false,
@@ -61,6 +65,7 @@ export const CustomQuestionsPage = Html.component({
   update: ($, message) =>
     CustomQuestionsMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
+      ChangedViewport: ({ wide }) => $.evolve({ wide }),
       RequestedEdit: ({ id, label }) =>
         $.evolve({
           editingId: id,
@@ -100,6 +105,9 @@ export const CustomQuestionsPage = Html.component({
           CustomQuestionsMessage.ChangedLanguage({ language })
         )
       )
+    ),
+    HtmlSubscription.onMediaQuery(CATEGORY_RAIL_QUERY, (wide) =>
+      CustomQuestionsMessage.ChangedViewport({ wide })
     ),
   ],
   view: (h, model) => {
@@ -216,7 +224,9 @@ export const CustomQuestionsPage = Html.component({
             .attr("data-slot", "category-rail")
             .attr("aria-label", translate(language, "categories.title"))
             .attr("tabindex", "0")
-            .children(categoryManager("categories-rail")),
+            .children(
+              model.wide ? categoryManager("categories-rail") : undefined
+            ),
           panels(selected)
         );
     };
