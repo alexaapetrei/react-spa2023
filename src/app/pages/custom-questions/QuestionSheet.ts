@@ -18,6 +18,7 @@ const TOP_GAP = 16;
 const HALF_RATIO = 0.5;
 const DRAG_SLOP = 10;
 const FLING_VELOCITY = 0.5;
+const SETTLE_MS = 220;
 
 const Reveal = Schema.Literals(["half", "full"]);
 
@@ -59,6 +60,7 @@ const QuestionSheetMessage = UiSchema.TaggedEnum({
   CancelledHandle: { pointerId: Schema.Number },
   Saved: { id: Schema.String, label: Schema.String },
   Cancelled: {},
+  SettledClose: {},
 });
 
 const viewportHeight = (): number => globalThis.innerHeight || 800;
@@ -84,6 +86,14 @@ const heightOf = (
     return drag.height;
   }
   return open ? revealHeight(reveal) : CLOSED_HEIGHT;
+};
+
+const sheetOffsetOf = (height: number): number =>
+  Math.max(0, fullHeight() - height);
+
+const sheetProgressOf = (height: number): number => {
+  const full = fullHeight();
+  return full === 0 ? 0 : clamp(height / full, 0, 1);
 };
 
 const targetLevel = (
@@ -173,7 +183,7 @@ const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
 
 interface ContentOptions<Msg> {
   readonly open: boolean;
-  readonly showing: boolean;
+  readonly visible: boolean;
   readonly questionId: string;
   readonly category: string | undefined;
   readonly onSaved: (input: { id: string; label: string }) => Msg;
@@ -184,11 +194,11 @@ const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
   h.div
     .class("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4")
     .attr("id", "question-sheet-content")
-    .attr("hidden", options.open ? undefined : "")
+    .attr("hidden", options.visible ? undefined : "")
     .attr("aria-hidden", options.open ? undefined : "true")
     .attr("inert", options.open ? undefined : "")
     .children(
-      options.showing
+      options.visible
         ? QuestionForm(h, {
             key: options.questionId,
             props: {
@@ -250,6 +260,15 @@ const dragPointerEvents = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
     })
   );
 
+const closeSettled = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
+  Stream.callback((queue) =>
+    Effect.gen(function* settleClose() {
+      yield* Effect.sleep(`${SETTLE_MS} millis`);
+      Queue.offerUnsafe(queue, QuestionSheetMessage.SettledClose());
+      yield* Effect.never;
+    })
+  );
+
 const QuestionSheetBase = Html.component({
   name: "QuestionSheet",
   props: Schema.Struct({
@@ -262,6 +281,7 @@ const QuestionSheetBase = Html.component({
   model: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
     drag: Schema.NullOr(DragState),
+    closing: Schema.Boolean,
   }),
   message: QuestionSheetMessage,
   events: QuestionSheetEvents,
@@ -269,11 +289,13 @@ const QuestionSheetBase = Html.component({
   init: () => ({
     language: currentLanguage(),
     drag: null,
+    closing: false,
   }),
   update: ($, message) =>
     QuestionSheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
-      RequestedClose: () => $.emit(QuestionSheetEvents.RequestedClose()),
+      RequestedClose: () =>
+        $.evolve({ closing: true }).emit(QuestionSheetEvents.RequestedClose()),
       PressedHandle: ({ pointerId, y, t }) => {
         if ($.model.drag !== null) {
           return $.model;
@@ -283,6 +305,7 @@ const QuestionSheetBase = Html.component({
           ? revealHeight($.props.reveal)
           : CLOSED_HEIGHT;
         return $.evolve({
+          closing: false,
           drag: {
             pointerId,
             startY: y,
@@ -318,9 +341,8 @@ const QuestionSheetBase = Html.component({
         if (drag === null || drag.pointerId !== pointerId) {
           return $.model;
         }
-        const settled = $.evolve({ drag: null });
         if (!drag.moved) {
-          return settled;
+          return $.evolve({ drag: null });
         }
         const velocity = velocityOver(
           drag.samples.map((sample) => ({ t: sample.t, x: sample.y })),
@@ -332,6 +354,10 @@ const QuestionSheetBase = Html.component({
           drag.maxHeight
         );
         const target = targetLevel(finalHeight, velocity);
+        const settled = $.evolve({
+          drag: null,
+          closing: target === "closed",
+        });
         if (target === "closed") {
           return settled.emit(QuestionSheetEvents.RequestedClose());
         }
@@ -344,8 +370,13 @@ const QuestionSheetBase = Html.component({
           ? $.evolve({ drag: null })
           : $.model,
       Saved: ({ id, label }) =>
-        $.emit(QuestionSheetEvents.Saved({ id, label })),
-      Cancelled: () => $.emit(QuestionSheetEvents.Cancelled()),
+        $.evolve({ closing: true }).emit(
+          QuestionSheetEvents.Saved({ id, label })
+        ),
+      Cancelled: () =>
+        $.evolve({ closing: true }).emit(QuestionSheetEvents.Cancelled()),
+      SettledClose: () =>
+        $.model.closing ? $.evolve({ closing: false }) : $.model,
     }),
   subscriptions: ({ model, props }) => [
     Subscription.make(
@@ -366,31 +397,42 @@ const QuestionSheetBase = Html.component({
           ),
         ]
       : []),
-    Subscription.make("drag", dragPointerEvents()),
+    ...(model.drag === null
+      ? []
+      : [Subscription.make("drag", dragPointerEvents())]),
+    ...(model.closing ? [Subscription.make("close", closeSettled())] : []),
   ],
   view: (h, model) => {
     const t = (key: string): string => translate(model.language, key);
     const { open, reveal } = h.props;
     const dragging = model.drag !== null;
-    const showing = open || dragging;
+    const visible = open || dragging || model.closing;
     const height = heightOf(open, reveal, model.drag);
+    const progress = sheetProgressOf(height);
     const title = t(
       h.props.questionId ? "custom.editQuestion" : "custom.newQuestion"
     );
 
     return h.div.class("contents").children(
-      showing
+      visible
         ? h.div
-            .class("fixed inset-0 z-30 bg-black/50")
+            .class(
+              cn(
+                "fixed inset-0 z-30 bg-black/50",
+                progress > 0 ? "pointer-events-auto" : "pointer-events-none"
+              )
+            )
             .attr("data-slot", "question-sheet-backdrop")
+            .attr("data-dragging", dragging ? "" : undefined)
             .attr("aria-hidden", "true")
+            .style({ opacity: String(progress) })
             .on("click", QuestionSheetMessage.RequestedClose())
         : undefined,
       h.section
         .class(
           cn(
             "question-sheet bg-popover text-popover-foreground fixed inset-x-0 bottom-0 z-40 mx-auto flex w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-b-0",
-            open ? "shadow-[0_-18px_40px_rgb(0_0_0/0.24)]" : "shadow-none"
+            visible ? "shadow-[0_-18px_40px_rgb(0_0_0/0.24)]" : "shadow-none"
           )
         )
         .attr("data-slot", "question-sheet")
@@ -403,7 +445,10 @@ const QuestionSheetBase = Html.component({
         .attr("aria-labelledby", open ? "question-sheet-title" : undefined)
         .attr("aria-hidden", open ? undefined : "true")
         .attr("inert", open ? undefined : "")
-        .style({ height: `${height}px` })
+        .style({
+          height: `${fullHeight()}px`,
+          "--sheet-y": `${sheetOffsetOf(height)}px`,
+        })
         .children(
           Handle(h, {
             title,
@@ -416,7 +461,7 @@ const QuestionSheetBase = Html.component({
           }),
           Content(h, {
             open,
-            showing,
+            visible,
             questionId: h.props.questionId,
             category: h.props.category,
             onSaved: QuestionSheetMessage.Saved,
