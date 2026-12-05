@@ -971,8 +971,8 @@ const QuestionFormBase = Html.component({
           imageErrorSlot: slot,
           imageErrorReason: "file",
         }),
-      LoadedSource: ({ fields }) =>
-        $.evolve({
+      LoadedSource: ({ fields }) => {
+        const loaded = $.evolve({
           editingId: fields.editingId,
           editingBuiltIn: fields.builtIn,
           categoria: fields.categoria,
@@ -991,7 +991,19 @@ const QuestionFormBase = Html.component({
           error: null,
           status: "idle",
           sourceLoaded: true,
-        }),
+        });
+        if (fields.editingId === null) {
+          return loaded;
+        }
+        return loaded.run(
+          HtmlCommand.focus(QuestionControl, () => Component.noop, {
+            preventScroll: true,
+          }),
+          HtmlCommand.select(QuestionControl, () => Component.noop, {
+            start: (fields.question.text[fields.primaryLang] ?? "").length,
+          })
+        );
+      },
       FailedLoadSource: ({ reason }) =>
         $.evolve({ status: "idle", error: reason, sourceLoaded: true }),
       SubmittedForm: () => {
