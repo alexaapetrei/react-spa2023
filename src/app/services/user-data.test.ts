@@ -18,11 +18,12 @@ import {
   addCustomQuestion,
 } from "@/lib/db/custom-questions";
 import { hideCategory } from "@/lib/db/hidden-categories";
+import { mediaIdFromHash } from "@/lib/db/keys";
 import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot } from "@/lib/db/progress";
 import { questionEditsSnapshot } from "@/lib/db/question-edits";
 import { createUserStore, userStore } from "@/lib/db/store";
-import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
+import type { CustomQuestionDraft } from "@/lib/db/types";
 import { parseQuestionSetZip } from "@/lib/db/zip";
 
 const withUserData = <A, E, R>(
@@ -110,11 +111,16 @@ describe("UserData reads", () => {
 
         return withUserData(store, (service) =>
           Effect.gen(function* readsMediaUrl() {
+            const nodeBuffer = yield* Effect.promise(
+              async () =>
+                await vi.importActual<{ Blob: typeof Blob }>("node:buffer")
+            );
+            vi.stubGlobal("Blob", nodeBuffer.Blob);
             const blob = new Blob([Uint8Array.from([137, 80, 78, 71])], {
               type: "image/png",
             });
-            const id = yield* Effect.promise(() =>
-              createMediaStore(store).put(blob)
+            const id = yield* Effect.promise(
+              async () => await createMediaStore(store).put(blob)
             );
 
             const urls = yield* service
@@ -136,7 +142,7 @@ describe("UserData reads", () => {
       return withUserData(store, (service) =>
         Effect.gen(function* readsMissingMedia() {
           const urls = yield* service
-            .mediaUrl("missing-media-id" as MediaId)
+            .mediaUrl(mediaIdFromHash("missing-media-id"))
             .pipe(Stream.take(1), Stream.runCollect);
 
           assert.deepStrictEqual(urls, [undefined]);
@@ -217,8 +223,8 @@ describe("UserData writes", () => {
           const imageId = question?.content.ro?.q.imageId;
 
           assert.isDefined(imageId);
-          assert.isTrue(store.hasRow("media", imageId!));
-          assert.isFalse(global.hasRow("media", imageId!));
+          assert.isTrue(store.hasRow("media", imageId));
+          assert.isFalse(global.hasRow("media", imageId));
         })
       );
     }
@@ -240,7 +246,9 @@ describe("UserData writes", () => {
         assert.strictEqual(imported, 2);
 
         const blob = yield* service.exportSet();
-        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const archive = yield* Effect.promise(
+          async () => await blob.arrayBuffer()
+        );
         const { drafts } = parseQuestionSetZip(new Uint8Array(archive));
 
         assert.deepStrictEqual(
@@ -270,7 +278,9 @@ describe("UserData writes", () => {
         );
 
         const blob = yield* service.exportSet();
-        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const archive = yield* Effect.promise(
+          async () => await blob.arrayBuffer()
+        );
         const { builtins } = parseQuestionSetZip(new Uint8Array(archive));
         const edited = builtins.find((builtin) => builtin.id === "b-1");
 
@@ -289,14 +299,15 @@ describe("UserData writes", () => {
 
     return withUserData(store, (service) =>
       Effect.gen(function* exportsCustomContent() {
-        yield* Effect.promise(() =>
-          addCustomQuestion(
-            draft({
-              categoria: category.id,
-              q: { text: { ro: "Întrebarea mea" } },
-            }),
-            store
-          )
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestion(
+              draft({
+                categoria: category.id,
+                q: { text: { ro: "Întrebarea mea" } },
+              }),
+              store
+            )
         );
         yield* service.saveQuestionEdit(
           draft({
@@ -307,7 +318,9 @@ describe("UserData writes", () => {
         );
 
         const blob = yield* service.exportSet({ scope: "custom" });
-        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const archive = yield* Effect.promise(
+          async () => await blob.arrayBuffer()
+        );
         const parsed = parseQuestionSetZip(new Uint8Array(archive));
 
         assert.strictEqual(parsed.drafts.length, 1);
@@ -325,19 +338,22 @@ describe("UserData writes", () => {
 
     return withUserData(store, (service) =>
       Effect.gen(function* exportsVisibleContent() {
-        yield* Effect.promise(() =>
-          addCustomQuestion(
-            draft({
-              categoria: "a",
-              q: { text: { ro: "Întrebare ascunsă" } },
-            }),
-            store
-          )
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestion(
+              draft({
+                categoria: "a",
+                q: { text: { ro: "Întrebare ascunsă" } },
+              }),
+              store
+            )
         );
         hideCategory("a", store);
 
         const blob = yield* service.exportSet();
-        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const archive = yield* Effect.promise(
+          async () => await blob.arrayBuffer()
+        );
         const parsed = parseQuestionSetZip(new Uint8Array(archive));
 
         assert.isAbove(parsed.builtins.length, 0);
@@ -369,7 +385,9 @@ describe("UserData writes", () => {
             })
           );
           const blob = yield* service.exportSet();
-          const archive = yield* Effect.promise(() => blob.arrayBuffer());
+          const archive = yield* Effect.promise(
+            async () => await blob.arrayBuffer()
+          );
           return parseQuestionSetZip(new Uint8Array(archive));
         })
       );
@@ -409,7 +427,9 @@ describe("UserData writes", () => {
               })
             );
             const blob = yield* service.exportSet();
-            const archive = yield* Effect.promise(() => blob.arrayBuffer());
+            const archive = yield* Effect.promise(
+              async () => await blob.arrayBuffer()
+            );
             return parseQuestionSetZip(new Uint8Array(archive));
           })
         );

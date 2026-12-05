@@ -30,8 +30,10 @@ const writeLegacyDrafts = async (
 
 const migrate = (store: MergeableStore): Effect.Effect<void, BootError> =>
   Effect.tryPromise({
-    try: () =>
-      migrateLegacy((drafts) => writeLegacyDrafts(store, drafts), store),
+    try: async () =>
+      await migrateLegacy(async (drafts) => {
+        await writeLegacyDrafts(store, drafts);
+      }, store),
     catch: (reason) => new BootError({ reason }),
   }).pipe(Effect.asVoid);
 

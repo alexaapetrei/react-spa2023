@@ -17,7 +17,7 @@ const layerFor = (store: MergeableStore) =>
   Layer.merge(CustomQuestions.layerFor(store), Query.layer());
 
 const values = <A, R>(
-  stream: Stream.Stream<AsyncResult<A, never>, never, R>
+  stream: Stream.Stream<AsyncResult<A>, never, R>
 ): Stream.Stream<A, never, R> =>
   stream.pipe(
     Stream.filterMap((result) =>
@@ -48,7 +48,9 @@ describe(CustomQuestions, () => {
         Stream.tap((questions) => {
           seen.push(questions);
           return seen.length === 1
-            ? Effect.promise(() => addCustomQuestion(draft(), store))
+            ? Effect.promise(
+                async () => await addCustomQuestion(draft(), store)
+              )
             : Effect.void;
         }),
         Stream.take(2),

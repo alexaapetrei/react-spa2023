@@ -47,20 +47,21 @@ describe(CategoryPanel, () => {
 
     return Effect.gen(function* deletesCategory() {
       addCategory({ ro: "Categoria mea" }, store, { id: "mycat" });
-      const question = yield* Effect.promise(() =>
-        addCustomQuestion(
-          {
-            categoria: "mycat",
-            correct: ["a"],
-            q: { text: { ro: "Întrebare" } },
-            ans: {
-              a: { text: { ro: "A" } },
-              b: { text: { ro: "B" } },
+      const question = yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(
+            {
+              categoria: "mycat",
+              correct: ["a"],
+              q: { text: { ro: "Întrebare" } },
+              ans: {
+                a: { text: { ro: "A" } },
+                b: { text: { ro: "B" } },
+              },
+              id: "mycat-custom-1",
             },
-            id: "mycat-custom-1",
-          },
-          store
-        )
+            store
+          )
       );
       recordAnswer(question.id, true, store);
       recordAnswer(question.id, false, store);
@@ -123,6 +124,28 @@ describe(CategoryPanel, () => {
         "Nou"
       );
       assert.isTrue(store.hasRow("categories", "renamecat"));
+    }).pipe(Effect.scoped, Effect.provide(panelLayer(store)));
+  });
+
+  it.effect("submits a rename with Enter in the name field", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* submitsOnEnter() {
+      addCategory({ ro: "Vechi" }, store, { id: "renamecat" });
+
+      const play = yield* HtmlPlay.make(CategoryPanel, {});
+
+      const name = HtmlLocator.role("textbox", { name: "Nume" });
+
+      yield* play.click(HtmlLocator.role("button", { name: "Editează" }));
+      yield* play.type(name, "Nou");
+      yield* play.keydown(name, "Enter");
+
+      assert.strictEqual(
+        store.getCell("categories", "renamecat", "labelRo"),
+        "Nou"
+      );
+      yield* play.expect(Locator.text("Categorie actualizată.")).toExist();
     }).pipe(Effect.scoped, Effect.provide(panelLayer(store)));
   });
 

@@ -123,8 +123,12 @@ export const documentTitle = (
     case "Search": {
       return `${titled(translate(language, "search.title"))} · UrsSur`;
     }
-    default: {
+    case "NotFound": {
       return `${titled(translate(language, "errorPage.heading"))} · UrsSur`;
+    }
+    default: {
+      const exhaustive: never = route;
+      return exhaustive;
     }
   }
 };

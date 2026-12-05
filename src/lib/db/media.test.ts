@@ -8,6 +8,7 @@ import {
   vi,
 } from "vite-plus/test";
 
+import { mediaIdFromHash } from "./keys.ts";
 import { MEDIA_DB_NAME, createMediaStore } from "./media.ts";
 import { createUserStore } from "./store.ts";
 import type { MediaId } from "./types.ts";
@@ -15,20 +16,20 @@ import type { MediaId } from "./types.ts";
 const store = createUserStore();
 const mediaStore = createMediaStore(store);
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
-const nodeEvents = (await vi.importActual("node:events")) as {
+const nodeEvents = await vi.importActual<{
   once: (target: EventTarget, eventName: string) => Promise<unknown[]>;
-};
+}>("node:events");
 
-const nodeCrypto = (await vi.importActual("node:crypto")) as {
+const nodeCrypto = await vi.importActual<{
   webcrypto: Crypto;
   createHash: (algorithm: string) => {
     update: (value: Uint8Array) => { digest: (encoding: "hex") => string };
   };
-};
+}>("node:crypto");
 
 const PNG_A =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -89,6 +90,8 @@ const setStorage = (value: unknown): void => {
   });
 };
 
+const anyNumber = (): unknown => expect.any(Number);
+
 describe("media store", () => {
   beforeEach(async () => {
     await mediaStore.sweep([]);
@@ -121,7 +124,7 @@ describe("media store", () => {
         bytes: source.size,
         width: 0,
         height: 0,
-        createdAt: expect.any(Number),
+        createdAt: anyNumber(),
       },
       has: true,
     });
@@ -286,10 +289,36 @@ describe("media store", () => {
     }).toStrictEqual({ width: 640, height: 480, closed: 1 });
   });
 
+  it("rejects with a plain Error when IndexedDB is unavailable", async () => {
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", undefined);
+    const fresh = await import("./media.ts");
+    const cause = await fresh
+      .getMedia(mediaIdFromHash("missing"))
+      .catch((error: unknown) => error);
+
+    expect(cause).toBeInstanceOf(Error);
+    expect(cause).not.toBeInstanceOf(TypeError);
+    expect(cause).toMatchObject({ message: "IndexedDB is unavailable." });
+  });
+
+  it("shares one connection across concurrent reads", async () => {
+    vi.resetModules();
+    const fresh = await import("./media.ts");
+    const media = fresh.createMediaStore(store);
+    const id = mediaIdFromHash("missing");
+
+    const [first, second] = await Promise.all([media.get(id), media.get(id)]);
+
+    expect([first, second]).toStrictEqual([undefined, undefined]);
+  });
+
   it("requests persistent storage once per session", async () => {
     vi.resetModules();
     const fresh = await import("./media.ts");
-    const persist = vi.fn<() => Promise<boolean>>(() => Promise.resolve(true));
+    const persist = vi.fn<() => Promise<boolean>>(
+      async () => await Promise.resolve(true)
+    );
     setStorage({ persist });
 
     const freshMedia = fresh.createMediaStore(store);

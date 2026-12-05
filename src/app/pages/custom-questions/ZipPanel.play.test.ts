@@ -35,7 +35,7 @@ const PNG_ANSWER =
 const bytesOfBase64 = (value: string): Uint8Array<ArrayBuffer> => {
   const decoded = atob(value);
   const bytes = new Uint8Array(decoded.length);
-  for (const [index, character] of [...decoded].entries()) {
+  for (const [index, character] of decoded.split("").entries()) {
     bytes[index] = character.codePointAt(0) ?? 0;
   }
   return bytes;
@@ -63,28 +63,31 @@ if (typeof Blob.prototype.stream !== "function") {
   Blob.prototype.stream = streamBlob;
 }
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
 vi.stubGlobal("Blob", nodeBuffer.Blob);
 
-const sleep = (ms: number): Promise<void> =>
+const sleep = async (ms: number): Promise<void> => {
   // oxlint-disable-next-line promise/avoid-new
-  new Promise((resolve) => {
+  await new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+};
 
 const waitFor = (
   check: () => Effect.Effect<void, unknown>
 ): Effect.Effect<void, unknown> =>
   Effect.gen(function* waitsForText() {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
       const result = yield* Effect.exit(check());
       if (Exit.isSuccess(result)) {
         return;
       }
-      yield* Effect.promise(() => sleep(25));
+      yield* Effect.promise(async () => {
+        await sleep(25);
+      });
     }
     yield* check();
   });
@@ -96,7 +99,9 @@ const waitForDownloads = () =>
       if (files.length > 0) {
         return files;
       }
-      yield* Effect.promise(() => sleep(20));
+      yield* Effect.promise(async () => {
+        await sleep(20);
+      });
     }
     return yield* TestFiles.downloads;
   });
@@ -179,8 +184,12 @@ describe(ZipPanel, () => {
     const category = addCategory({ ro: "Doar a mea" }, store);
     return Effect.gen(function* exportsCustomArchive() {
       const label = labels();
-      yield* Effect.promise(() =>
-        addCustomQuestion({ ...textDraft(), categoria: category.id }, store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(
+            { ...textDraft(), categoria: category.id },
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(ZipPanel, {});
@@ -188,8 +197,10 @@ describe(ZipPanel, () => {
         HtmlLocator.role("button", { name: label.exportCustom })
       );
       const downloads = yield* waitForDownloads();
-      const archive = downloads[0] as File;
-      const bytes = yield* Effect.promise(() => archive.arrayBuffer());
+      const [archive] = downloads;
+      const bytes = yield* Effect.promise(
+        async () => await archive.arrayBuffer()
+      );
       const parsed = parseQuestionSetZip(new Uint8Array(bytes));
 
       assert.strictEqual(parsed.drafts.length, 1);
@@ -206,7 +217,9 @@ describe(ZipPanel, () => {
     const target = createUserStore();
     return Effect.gen(function* roundTrips() {
       const label = labels();
-      yield* Effect.promise(() => addCustomQuestion(imageDraft(), source));
+      yield* Effect.promise(
+        async () => await addCustomQuestion(imageDraft(), source)
+      );
 
       const archive = yield* Effect.scoped(
         Effect.gen(function* exportsArchive() {
@@ -215,7 +228,7 @@ describe(ZipPanel, () => {
           const downloads = yield* waitForDownloads();
           assert.strictEqual(downloads.length, 1);
           assert.strictEqual(downloads[0]?.name, "question-set.zip");
-          return downloads[0] as File;
+          return downloads[0];
         }).pipe(Effect.provide(layerFor(source)))
       );
 
@@ -231,10 +244,10 @@ describe(ZipPanel, () => {
 
           const questions = customQuestionsSnapshot(target);
           assert.strictEqual(questions.length, 1);
-          const [draft] = yield* Effect.promise(() =>
-            Promise.all(questions.map(draftFromStored))
+          const [draft] = yield* Effect.promise(
+            async () => await Promise.all(questions.map(draftFromStored))
           );
-          assert.ok(draft);
+          assert.ok(draft !== undefined);
 
           assert.strictEqual(draft.categoria, "a");
           assert.deepStrictEqual(draft.correct, ["a"]);
@@ -243,11 +256,11 @@ describe(ZipPanel, () => {
           assert.strictEqual(draft.ans.a?.text.ro, "50 km/h");
           assert.strictEqual(draft.ans.b?.text.ro, "90 km/h");
 
-          const questionImage = yield* Effect.promise(() =>
-            bytesOf(draft.q.image)
+          const questionImage = yield* Effect.promise(
+            async () => await bytesOf(draft.q.image)
           );
-          const answerImage = yield* Effect.promise(() =>
-            bytesOf(draft.ans.a?.image)
+          const answerImage = yield* Effect.promise(
+            async () => await bytesOf(draft.ans.a?.image)
           );
           assert.deepStrictEqual(questionImage, [
             ...bytesOfBase64(PNG_QUESTION),
@@ -327,8 +340,9 @@ describe(ZipPanel, () => {
     return Effect.gen(function* reportsImportedCount() {
       const label = labels();
       const play = yield* HtmlPlay.make(ZipPanel, {});
-      const archive = yield* Effect.promise(() =>
-        archiveOf([textDraft(), textDraft("Cine are prioritate?")])
+      const archive = yield* Effect.promise(
+        async () =>
+          await archiveOf([textDraft(), textDraft("Cine are prioritate?")])
       );
 
       yield* play.change(HtmlLocator.label(label.import), {
@@ -346,15 +360,16 @@ describe(ZipPanel, () => {
     const category = addCategory({ ro: "Semne noi", en: "New signs" }, source);
     return Effect.gen(function* roundTripsCategory() {
       const label = labels();
-      yield* Effect.promise(() =>
-        addCustomQuestion(
-          {
-            ...textDraft(),
-            categoria: category.id,
-            primaryLang: "ro",
-          },
-          source
-        )
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(
+            {
+              ...textDraft(),
+              categoria: category.id,
+              primaryLang: "ro",
+            },
+            source
+          )
       );
 
       const archive = yield* Effect.scoped(
@@ -362,7 +377,7 @@ describe(ZipPanel, () => {
           const play = yield* HtmlPlay.make(ZipPanel, {});
           yield* play.click(HtmlLocator.role("button", { name: label.export }));
           const downloads = yield* waitForDownloads();
-          return downloads[0] as File;
+          return downloads[0];
         }).pipe(Effect.provide(layerFor(source)))
       );
 
@@ -394,7 +409,9 @@ describe(ZipPanel, () => {
     hideCategory("a", target);
     return Effect.gen(function* restoresHiddenCategory() {
       const label = labels();
-      const archive = yield* Effect.promise(() => archiveOf([textDraft()]));
+      const archive = yield* Effect.promise(
+        async () => await archiveOf([textDraft()])
+      );
 
       yield* Effect.scoped(
         Effect.gen(function* importsArchive() {

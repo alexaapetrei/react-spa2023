@@ -126,7 +126,7 @@ export class SearchQuestions extends Query.Service<SearchQuestions>()(
       Effect.gen(function* search() {
         const store = yield* UserStore;
         return yield* Effect.tryPromise({
-          try: () => searchAll(query, language, store),
+          try: async () => await searchAll(query, language, store),
           catch: (cause) =>
             cause instanceof Error ? cause.message : String(cause),
         });

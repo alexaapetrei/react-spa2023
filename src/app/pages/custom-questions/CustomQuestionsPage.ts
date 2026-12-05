@@ -12,7 +12,6 @@ import type { Language } from "@/lib/db/types";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { CategoryPanel } from "./CategoryPanel.ts";
-import { QuestionForm } from "./QuestionForm.ts";
 import { QuestionList } from "./QuestionList.ts";
 import { QuestionSheet } from "./QuestionSheet.ts";
 import { ZipPanel } from "./ZipPanel.ts";
@@ -20,12 +19,12 @@ import { ZipPanel } from "./ZipPanel.ts";
 const CustomQuestionsMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedEdit: { id: Schema.String, label: Schema.String },
-  SelectedTab: { tab: Schema.Literals(["form", "saved", "transfer"]) },
+  RequestedCreate: {},
+  SelectedTab: { tab: Schema.Literals(["saved", "transfer"]) },
   ClosedEditSheet: {},
   RevealedEditSheet: { reveal: Schema.Literals(["half", "full"]) },
   CancelledEdit: {},
   SavedQuestion: { id: Schema.String, label: Schema.String },
-  CreatedQuestion: {},
   SelectedCategory: { id: Schema.String },
   ClosedCategorySheet: {},
 });
@@ -36,7 +35,7 @@ const CustomQuestionsModel = Schema.Struct({
   editingLabel: Schema.String,
   editorOpen: Schema.Boolean,
   editorReveal: Schema.Literals(["half", "full"]),
-  tab: Schema.Literals(["form", "saved", "transfer"]),
+  tab: Schema.Literals(["saved", "transfer"]),
 });
 
 export const CustomQuestionsPage = Html.component({
@@ -57,7 +56,7 @@ export const CustomQuestionsPage = Html.component({
     editingLabel: "",
     editorOpen: false,
     editorReveal: "half",
-    tab: "form",
+    tab: "saved",
   }),
   update: ($, message) =>
     CustomQuestionsMessage.match(message, {
@@ -69,6 +68,8 @@ export const CustomQuestionsPage = Html.component({
           editorOpen: true,
           editorReveal: "half",
         }),
+      RequestedCreate: () =>
+        $.evolve({ editingId: null, editorOpen: true, editorReveal: "half" }),
       SelectedTab: ({ tab }) => $.evolve({ tab }),
       ClosedEditSheet: () => $.evolve({ editorOpen: false }),
       RevealedEditSheet: ({ reveal }) => $.evolve({ editorReveal: reveal }),
@@ -80,7 +81,6 @@ export const CustomQuestionsPage = Html.component({
           editorOpen: false,
           tab: "saved",
         }),
-      CreatedQuestion: () => $.evolve({ tab: "saved" }),
       SelectedCategory: ({ id }) =>
         $.run(
           Router.patchSearch(
@@ -144,7 +144,7 @@ export const CustomQuestionsPage = Html.component({
           categoryManager("categories-empty")
         );
 
-    const tab = (value: "form" | "saved" | "transfer", label: string) =>
+    const tab = (value: "saved" | "transfer", label: string) =>
       h.button
         .class(
           cn(
@@ -168,7 +168,6 @@ export const CustomQuestionsPage = Html.component({
         .attr("role", "tablist")
         .attr("aria-label", translate(language, "custom.tabsLabel"))
         .children(
-          tab("form", translate(language, "custom.newQuestion")),
           tab("saved", translate(language, "custom.savedTitle")),
           tab("transfer", translate(language, "custom.importExport"))
         );
@@ -177,36 +176,19 @@ export const CustomQuestionsPage = Html.component({
       h.div.class("flex min-w-0 flex-col gap-6").children(
         tabRow(),
         h.div
-          .attr("id", "custom-questions-form")
-          .attr("role", "tabpanel")
-          .attr("aria-labelledby", "custom-questions-tab-form")
-          .attr("hidden", model.tab === "form" ? undefined : "")
-          .children(
-            category === undefined
-              ? renderNoCategories()
-              : QuestionForm(h, {
-                  key: "new",
-                  props: {
-                    category: category.id,
-                  },
-                  onEmit: {
-                    Saved: () => CustomQuestionsMessage.CreatedQuestion(),
-                    Cancelled: () => CustomQuestionsMessage.CancelledEdit(),
-                  },
-                })
-          ),
-        h.div
           .attr("id", "custom-questions-saved")
           .attr("role", "tabpanel")
           .attr("aria-labelledby", "custom-questions-tab-saved")
           .attr("hidden", model.tab === "saved" ? undefined : "")
           .children(
             category === undefined
-              ? undefined
+              ? renderNoCategories()
               : QuestionList(h, {
                   key: "list",
                   props: { category: category.id },
                   onEmit: {
+                    RequestedCreate: () =>
+                      CustomQuestionsMessage.RequestedCreate(),
                     RequestedEdit: ({ id, label }) =>
                       CustomQuestionsMessage.RequestedEdit({ id, label }),
                   },
@@ -229,9 +211,11 @@ export const CustomQuestionsPage = Html.component({
         .children(
           h.aside
             .class(
-              "border-border/60 hidden lg:flex lg:flex-col lg:gap-4 lg:border-r lg:pr-6"
+              "border-border/60 hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-4 lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:pr-6"
             )
             .attr("data-slot", "category-rail")
+            .attr("aria-label", translate(language, "categories.title"))
+            .attr("tabindex", "0")
             .children(categoryManager("categories-rail")),
           panels(selected)
         );

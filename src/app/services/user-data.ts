@@ -129,10 +129,10 @@ const builtinLanguageExport = async (
   question: await exportContent(content.q, language),
   answers: Object.fromEntries(
     await Promise.all(
-      Object.entries(content.ans).map(async ([key, answer]) => [
-        key,
-        await exportContent(answer, language),
-      ])
+      Object.entries(content.ans).map(
+        async ([key, answer]) =>
+          [key, await exportContent(answer, language)] as const
+      )
     )
   ),
 });
@@ -142,34 +142,40 @@ const builtinLanguages = async (
   edit: StoredQuestionEdit | undefined
 ): Promise<Partial<Record<Language, ExportableBuiltinLanguage>>> => {
   const entries = await Promise.all(
-    LANGUAGES.map(async (language) => {
-      const content = edit?.content[language];
-      if (content !== undefined && edit !== undefined) {
-        const value = await builtinLanguageExport(
-          content,
-          content.correct ?? edit.v,
-          language
-        );
-        return [language, value] as const;
+    LANGUAGES.map(
+      async (
+        language
+      ): Promise<
+        readonly [Language, ExportableBuiltinLanguage] | undefined
+      > => {
+        const content = edit?.content[language];
+        if (content !== undefined && edit !== undefined) {
+          const value = await builtinLanguageExport(
+            content,
+            content.correct ?? edit.v,
+            language
+          );
+          return [language, value] as const;
+        }
+        const corpus = builtin.languages[language];
+        if (corpus === undefined) {
+          return undefined;
+        }
+        return [
+          language,
+          {
+            correct: corpus.correct,
+            question: { text: { [language]: corpus.text } },
+            answers: Object.fromEntries(
+              Object.entries(corpus.answers).map(([key, text]) => [
+                key,
+                { text: { [language]: text } },
+              ])
+            ),
+          },
+        ] as const;
       }
-      const corpus = builtin.languages[language];
-      if (corpus === undefined) {
-        return;
-      }
-      return [
-        language,
-        {
-          correct: corpus.correct,
-          question: { text: { [language]: corpus.text } },
-          answers: Object.fromEntries(
-            Object.entries(corpus.answers).map(([key, text]) => [
-              key,
-              { text: { [language]: text } },
-            ])
-          ),
-        },
-      ] as const;
-    })
+    )
   );
   return Object.fromEntries(
     entries.filter(
@@ -188,13 +194,13 @@ const builtinExports = async (
   const exported = await mapConcurrent(
     builtins.filter((builtin) => visible.has(builtin.categoria)),
     8,
-    async (builtin) => {
+    async (builtin): Promise<ExportableBuiltin | undefined> => {
       const languages = await builtinLanguages(
         builtin,
         editById.get(builtin.id)
       );
       if (Object.keys(languages).length === 0) {
-        return;
+        return undefined;
       }
       const image = await loadBuiltinImage(
         builtin.categoria,
@@ -257,7 +263,7 @@ const isQuestionSetImport = (
   input: readonly CustomQuestionDraft[] | QuestionSetImport
 ): input is QuestionSetImport => !Array.isArray(input);
 
-const createUserData = (store: Store): UserDataShape => ({
+export const createUserData = (store: Store): UserDataShape => ({
   mediaUrl: createMediaUrl,
   uploadImage: (blob) => Effect.promise(() => putMedia(blob, store)),
   recordAnswer: (input) =>
@@ -280,7 +286,7 @@ const createUserData = (store: Store): UserDataShape => ({
       restoreCustomQuestion(question, store);
     }),
   saveQuestionEdit: (draft) =>
-    Effect.promise(() => saveQuestionEdit(draft, store)),
+    Effect.promise(async () => await saveQuestionEdit(draft, store)),
   deleteQuestionEdit: (id) =>
     Effect.sync(() => {
       removeQuestionEdit(id, store);
@@ -291,7 +297,7 @@ const createUserData = (store: Store): UserDataShape => ({
     }),
   categoryDeleteCounts: (id) => Effect.sync(() => countsForCategory(id, store)),
   deleteCategory: (id) =>
-    Effect.promise(() => deleteCategoryCascade(id, store)),
+    Effect.promise(async () => await deleteCategoryCascade(id, store)),
   importSet: (input) =>
     Effect.promise(async () => {
       if (!isQuestionSetImport(input)) {
@@ -328,7 +334,16 @@ const createUserData = (store: Store): UserDataShape => ({
 export class UserData extends Context.Service<UserData, UserDataShape>()(
   "UserData"
 ) {
-  static readonly layer = Layer.mergeAll(
+  static readonly layer: Layer.Layer<
+    | UserData
+    | Progress
+    | CustomQuestions
+    | Categories
+    | CategoryCountsQuery
+    | QuestionEdits,
+    never,
+    UserStore
+  > = Layer.mergeAll(
     Layer.effect(
       UserData,
       Effect.gen(function* createUserDataService() {

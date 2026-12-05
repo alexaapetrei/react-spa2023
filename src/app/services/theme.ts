@@ -30,8 +30,8 @@ const readItem = (key: string): string | null =>
 const writeItem = (key: string, value: string): void => {
   try {
     storage()?.setItem(key, value);
-  } catch (error) {
-    void error;
+  } catch {
+    /* ignore */
   }
 };
 

@@ -57,15 +57,22 @@ const ignore = (): undefined => undefined;
 const hasChanges = ([tables, values]: Changes): boolean =>
   Object.keys(tables).length > 0 || Object.keys(values).length > 0;
 
-const asCrossTabDocument = (value: unknown): CrossTabDocument =>
-  value as CrossTabDocument;
+const isCrossTabDocument = (value: unknown): value is CrossTabDocument =>
+  typeof value === "object" &&
+  value !== null &&
+  "visibilityState" in value &&
+  "addEventListener" in value &&
+  typeof value.addEventListener === "function";
+
+const asCrossTabDocument = (value: unknown): CrossTabDocument | undefined =>
+  isCrossTabDocument(value) ? value : undefined;
 
 const openChannel = (): CrossTabChannel | undefined => {
   if (typeof BroadcastChannel === "undefined") {
     return undefined;
   }
   try {
-    return new BroadcastChannel(CROSS_TAB_CHANNEL_NAME) as CrossTabChannel;
+    return new BroadcastChannel(CROSS_TAB_CHANNEL_NAME);
   } catch {
     return undefined;
   }

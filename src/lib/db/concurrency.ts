@@ -11,7 +11,7 @@ export const mapConcurrent = async <Input, Output>(
     if (index >= items.length) {
       return;
     }
-    results[index] = await mapper(items[index] as Input, index);
+    results[index] = await mapper(items[index], index);
     await worker();
   };
   await Promise.all(

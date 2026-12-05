@@ -65,9 +65,7 @@ const failingLayer = (store: MergeableStore, url = "/") =>
     UserData.layerFor(store),
     UserStore.layerFor(store),
     Query.layer(),
-    LoadCategoria.toLayer(() =>
-      Effect.fail(new Error("The corpus query failed") as never)
-    ),
+    LoadCategoria.toLayer(() => Effect.fail("The corpus query failed")),
     Router.memory({ routes: AppRoute, url })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
@@ -453,7 +451,7 @@ describe(QuizPage, () => {
     };
 
     return Effect.gen(function* joinsCustomQuestions() {
-      yield* Effect.promise(() => addCustomQuestion(draft, store));
+      yield* Effect.promise(async () => await addCustomQuestion(draft, store));
 
       const play = yield* HtmlPlay.make(QuizPage, {
         location: questionAt("a", 1),
@@ -474,21 +472,22 @@ describe(QuizPage, () => {
     const store = createUserStore();
 
     return Effect.gen(function* rendersEdit() {
-      yield* Effect.promise(() =>
-        saveQuestionEdit(
-          {
-            id: "a-1",
-            categoria: "a",
-            primaryLang: "ro",
-            correct: ["a"],
-            q: { text: { ro: "Edited question" } },
-            ans: {
-              a: { text: { ro: "Edited right" } },
-              b: { text: { ro: "Edited wrong" } },
+      yield* Effect.promise(
+        async () =>
+          await saveQuestionEdit(
+            {
+              id: "a-1",
+              categoria: "a",
+              primaryLang: "ro",
+              correct: ["a"],
+              q: { text: { ro: "Edited question" } },
+              ans: {
+                a: { text: { ro: "Edited right" } },
+                b: { text: { ro: "Edited wrong" } },
+              },
             },
-          },
-          store
-        )
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuizPage, {
@@ -517,7 +516,9 @@ describe(QuizPage, () => {
       };
 
       return Effect.gen(function* rendersAnswerImage() {
-        yield* Effect.promise(() => addCustomQuestion(draft, store));
+        yield* Effect.promise(
+          async () => await addCustomQuestion(draft, store)
+        );
 
         const play = yield* HtmlPlay.make(QuizPage, {
           location: questionAt("a", 0),

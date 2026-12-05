@@ -106,8 +106,9 @@ describe(RemovedCategories, () => {
       recordAnswer("a-1", true, store);
 
       return Effect.gen(function* restoresCounts() {
-        yield* Effect.promise(() =>
-          addCustomQuestions([draft("a", "Custom one")], store)
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestions([draft("a", "Custom one")], store)
         );
 
         const removed = yield* HtmlPlay.make(RemovedCategories, {});

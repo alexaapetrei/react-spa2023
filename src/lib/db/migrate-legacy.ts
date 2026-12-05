@@ -43,7 +43,7 @@ const readStorage = (key: string): string | null => {
 
 const parseArray = (raw: string): JsonValue[] | undefined => {
   try {
-    const parsed: JsonValue = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -55,7 +55,7 @@ const parseProgress = (raw: string | null): LegacyProgress => {
     return emptyProgress();
   }
   try {
-    const parsed: JsonValue = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) {
       return emptyProgress();
     }
@@ -65,7 +65,7 @@ const parseProgress = (raw: string | null): LegacyProgress => {
   }
 };
 
-const openLegacyDatabase = (): Promise<IDBDatabase> => {
+const openLegacyDatabase = async (): Promise<IDBDatabase> => {
   const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
   const request = indexedDB.open(LEGACY_DB_NAME);
   let settled = false;
@@ -85,10 +85,10 @@ const openLegacyDatabase = (): Promise<IDBDatabase> => {
     settled = true;
     reject(new Error("Legacy questions are blocked."));
   });
-  return promise;
+  return await promise;
 };
 
-const readLegacyRecord = (database: IDBDatabase): Promise<JsonValue> => {
+const readLegacyRecord = async (database: IDBDatabase): Promise<JsonValue> => {
   const { promise, resolve, reject } = Promise.withResolvers<JsonValue>();
   const transaction = database.transaction(LEGACY_STORE_NAME, "readonly");
   const request = transaction
@@ -96,7 +96,16 @@ const readLegacyRecord = (database: IDBDatabase): Promise<JsonValue> => {
     .get(LEGACY_QUESTIONS_KEY);
   let value: JsonValue = null;
   request.addEventListener("success", () => {
-    value = request.result;
+    const result: unknown = request.result;
+    value =
+      result === null ||
+      typeof result === "string" ||
+      typeof result === "number" ||
+      typeof result === "boolean" ||
+      isRecord(result) ||
+      Array.isArray(result)
+        ? result
+        : null;
   });
   request.addEventListener("error", () => {
     reject(request.error ?? new Error("Could not read legacy questions."));
@@ -112,7 +121,7 @@ const readLegacyRecord = (database: IDBDatabase): Promise<JsonValue> => {
       transaction.error ?? new Error("Reading legacy questions was aborted.")
     );
   });
-  return promise;
+  return await promise;
 };
 
 const readLegacyDatabase = async (): Promise<JsonValue[] | undefined> => {
@@ -275,7 +284,9 @@ const normalizeDrafts = async (
   values: readonly JsonValue[]
 ): Promise<CustomQuestionDraft[]> => {
   const normalized = await Promise.all(
-    values.map((value) => normalizeDraft(value).catch(ignoreFailure))
+    values.map(
+      async (value) => await normalizeDraft(value).catch(ignoreFailure)
+    )
   );
   const drafts: CustomQuestionDraft[] = [];
   const collectedIds = new Set<string>();

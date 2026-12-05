@@ -76,9 +76,6 @@ const questionField = () => HtmlLocator.role("textbox", { name: "Întrebarea" })
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
 
-const primaryLanguageField = () =>
-  HtmlLocator.role("combobox", { name: "Limba principală" });
-
 const languageGroup = () =>
   HtmlLocator.role("group", { name: "Question content language" });
 
@@ -119,7 +116,6 @@ describe("Question form", () => {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
       yield* play.expect(categoryField()).toHaveValue("a");
-      yield* play.expect(primaryLanguageField()).toHaveValue("ro");
       yield* play
         .expect(HtmlLocator.role("textbox", { name: /Varianta A/u }))
         .toExist();
@@ -204,6 +200,26 @@ describe("Question form", () => {
     }
   );
 
+  it.effect("blocks submission while an existing question loads", () =>
+    Effect.gen(function* waitsForQuestion() {
+      const story = yield* Story.make(QuestionForm, { questionId: "saved-id" });
+      story.keepPending("categories");
+      story.keepPending("customQuestions");
+
+      assert.strictEqual(story.model.editingId, "saved-id");
+      story.send(QuestionFormMessage.SubmittedForm());
+      assert.strictEqual(story.model.status, "idle");
+      story.send(
+        QuestionFormMessage.FailedLoadSource({
+          reason: "custom.errors.storage",
+        })
+      );
+      story.send(QuestionFormMessage.SubmittedForm());
+      assert.isTrue(story.model.sourceFailed);
+      assert.strictEqual(story.model.status, "idle");
+    }).pipe(Effect.scoped, Effect.provide(formLayer(createUserStore())))
+  );
+
   it.effect("pre-fills the fields from a stored question", () => {
     const store = createUserStore();
 
@@ -265,7 +281,7 @@ describe("Question form", () => {
         return;
       }
 
-      assert.isTrue(yield* Effect.promise(() => hasMedia(imageId)));
+      assert.isTrue(yield* Effect.promise(async () => await hasMedia(imageId)));
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -460,19 +476,16 @@ describe("Question form", () => {
     return Effect.gen(function* defaultsPrimaryLanguage() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
-      yield* play
-        .expect(HtmlLocator.role("combobox", { name: "Hauptsprache" }))
-        .toHaveValue("de");
+      yield* play.expect(languageButton("Deutsch")).toExist();
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
-  it.effect("saves the primary language chosen in the select", () => {
+  it.effect("infers the primary language from the question", () => {
     const store = createUserStore();
 
     return Effect.gen(function* savesPrimaryLanguage() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
 
-      yield* play.change(primaryLanguageField(), "en");
       yield* play.click(languageButton("English"));
       yield* play.type(questionField(), "Capital of France?");
       yield* play.type(answerField("A"), "Paris");
@@ -606,20 +619,21 @@ describe("Question form", () => {
       const category = addCategory({ ro: "Diverse locale" }, store);
 
       return Effect.gen(function* showsQuestionLanguages() {
-        yield* Effect.promise(() =>
-          addCustomQuestion(
-            {
-              categoria: category.id,
-              primaryLang: "en",
-              correct: ["a"],
-              q: { text: { en: "Question?" } },
-              ans: {
-                a: { text: { en: "Yes" } },
-                b: { text: { en: "No" } },
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestion(
+              {
+                categoria: category.id,
+                primaryLang: "en",
+                correct: ["a"],
+                q: { text: { en: "Question?" } },
+                ans: {
+                  a: { text: { en: "Yes" } },
+                  b: { text: { en: "No" } },
+                },
               },
-            },
-            store
-          )
+              store
+            )
         );
 
         const play = yield* HtmlPlay.make(QuestionForm, {
@@ -637,8 +651,11 @@ describe("Question form", () => {
     const store = createUserStore();
 
     return Effect.gen(function* editsBuiltIn() {
-      yield* Effect.promise(() =>
-        Promise.all(LANGUAGES.map((language) => loadCorpus(language)))
+      yield* Effect.promise(
+        async () =>
+          await Promise.all(
+            LANGUAGES.map(async (language) => await loadCorpus(language))
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionForm, {
@@ -671,21 +688,22 @@ describe("Question form", () => {
     const store = createUserStore();
 
     return Effect.gen(function* loadsStoredEdit() {
-      yield* Effect.promise(() =>
-        saveQuestionEdit(
-          {
-            id: "a-1066",
-            categoria: "a",
-            primaryLang: "ro",
-            correct: ["a"],
-            q: { text: { ro: "Stored edit" } },
-            ans: {
-              a: { text: { ro: "Right" } },
-              b: { text: { ro: "Wrong" } },
+      yield* Effect.promise(
+        async () =>
+          await saveQuestionEdit(
+            {
+              id: "a-1066",
+              categoria: "a",
+              primaryLang: "ro",
+              correct: ["a"],
+              q: { text: { ro: "Stored edit" } },
+              ans: {
+                a: { text: { ro: "Right" } },
+                b: { text: { ro: "Wrong" } },
+              },
             },
-          },
-          store
-        )
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionForm, {

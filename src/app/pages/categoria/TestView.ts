@@ -7,6 +7,7 @@ import { Button } from "@/app/ui/button.ts";
 import { Card, CardContent } from "@/app/ui/card.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Image } from "@/app/ui/image.ts";
+import { builtinAssetOf, builtinAssetPath } from "@/lib/db/builtin-corpus.ts";
 import type { MediaId } from "@/lib/db/types";
 import type { Category, QuizContent } from "@/lib/quiz-types";
 
@@ -75,9 +76,29 @@ export const TestView = <Msg>(
 ) => {
   const { question, categoria, selected, checked } = options;
   const questionContent = contentParts(question.q);
-  const hasImage =
-    questionContent.imageId !== undefined || (question.i ?? 0) > 0;
+  const storedImageId = questionContent.imageId;
+  const builtinAsset = builtinAssetOf(question, categoria);
+  const hasImage = storedImageId !== undefined || builtinAsset !== undefined;
   const correctKeys = correctKeysOf(question);
+  const storedImage =
+    storedImageId === undefined
+      ? undefined
+      : StoredMediaImage(h, {
+          key: `question-image-${storedImageId}`,
+          props: {
+            imageId: storedImageId,
+            alt: "Question",
+            class: "max-h-72 object-contain",
+          },
+        });
+  const builtinImage =
+    builtinAsset === undefined
+      ? undefined
+      : Image(h, {
+          src: builtinAssetPath(builtinAsset),
+          alt: "Question",
+          class: "max-h-72 object-contain",
+        });
 
   const answers = h.div.class("space-y-3").children(
     ...Object.keys(question.ans).map((answer) => {
@@ -148,38 +169,25 @@ export const TestView = <Msg>(
               "mb-0 overflow-hidden rounded-none border-x-0 md:mb-4 md:rounded-xl md:border-x",
           }).children(
             hasImage
-              ? h.div.class("flex flex-col lg:flex-row").children(
-                  h.div
-                    .class(
-                      "bg-muted flex items-center justify-center p-6 lg:w-1/2 lg:rounded-l-xl"
-                    )
-                    .children(
-                      questionContent.imageId === undefined
-                        ? Image(h, {
-                            src: `/img/${categoria}/${question.i ?? 0}.jpg`,
-                            alt: "Question",
-                            class: "max-h-72 object-contain",
-                          })
-                        : StoredMediaImage(h, {
-                            key: `question-image-${questionContent.imageId}`,
-                            props: {
-                              imageId: questionContent.imageId,
-                              alt: "Question",
-                              class: "max-h-72 object-contain",
-                            },
-                          })
-                    ),
-                  h.div
-                    .class("lg:w-1/2")
-                    .children(
-                      CardContent(h, { class: "space-y-4 p-4" }).children(
-                        h.p
-                          .class("text-lg leading-relaxed font-semibold")
-                          .children(questionContent.text),
-                        answers
+              ? h.div
+                  .class("flex flex-col lg:flex-row")
+                  .children(
+                    h.div
+                      .class(
+                        "bg-muted flex items-center justify-center p-6 lg:w-1/2 lg:rounded-l-xl"
                       )
-                    )
-                )
+                      .children(storedImage ?? builtinImage),
+                    h.div
+                      .class("lg:w-1/2")
+                      .children(
+                        CardContent(h, { class: "space-y-4 p-4" }).children(
+                          h.p
+                            .class("text-lg leading-relaxed font-semibold")
+                            .children(questionContent.text),
+                          answers
+                        )
+                      )
+                  )
               : CardContent(h, { class: "space-y-4 p-4" }).children(
                   h.p
                     .class("text-lg leading-relaxed font-semibold")

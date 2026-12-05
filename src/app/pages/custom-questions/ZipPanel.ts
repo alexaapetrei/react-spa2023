@@ -80,7 +80,7 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
           const exported = yield* Effect.exit(
             userData.exportSet({ scope }).pipe(
               Effect.flatMap((blob) =>
-                Effect.promise(() => blob.arrayBuffer())
+                Effect.promise(async () => await blob.arrayBuffer())
               ),
               Effect.flatMap((bytes) =>
                 HtmlFiles.download(
@@ -118,8 +118,8 @@ export class TransferQuestionSet extends Command.Service<TransferQuestionSet>()(
               ],
             });
           }
-          const parsed = yield* Effect.promise(() =>
-            parseQuestionSetZipResultAsync(bytes.value)
+          const parsed = yield* Effect.promise(
+            async () => await parseQuestionSetZipResultAsync(bytes.value)
           );
           if (Result.isFailure(parsed)) {
             return ZipPanelMessage.FailedImportQuestionSet({

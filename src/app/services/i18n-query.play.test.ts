@@ -81,7 +81,9 @@ describe("language to LoadCategoria args", () => {
   it.effect("changes the query args when the language changes", () =>
     Effect.gen(function* wiresLanguage() {
       const i18n = yield* I18n;
-      const roCorpus = yield* Effect.promise(() => loadCategoria("ro"));
+      const roCorpus = yield* Effect.promise(
+        async () => await loadCategoria("ro")
+      );
       const roCount = roCorpus.a?.length ?? 0;
       const play = yield* Play.make(LanguageProbe, {});
 
@@ -95,7 +97,7 @@ describe("language to LoadCategoria args", () => {
         .expect(Locator.text(`${ro.nav.settings} ${roCount}`))
         .toExist();
 
-      yield* Effect.promise(() => loadCategoria("en"));
+      yield* Effect.promise(async () => await loadCategoria("en"));
       yield* i18n.change("en");
       yield* TestHost.settle;
 

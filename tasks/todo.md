@@ -48,15 +48,15 @@ Design and rationale: `tasks/plan.md`. Branch `tinybase-state-layer`, worktree
 ## Phase 5 — Tooling
 
 - [x] **Ultracite v8** — `@cloudflare/oxlint-config` base, React/TanStack/Vitest presets,
-      Oxfmt. Ultracite owns lint/format; Vite+ owns typecheck/test/build.
+      Oxfmt. Ultracite provides rule presets; Vite+ owns lint/format/typecheck/test/build.
 - [x] **653 violations cleared** across source and tests with no rule disabled, no suppression
       comments and no weakened assertions.
 - [x] **Dead weight removed** — sidebar cookie write (nothing reads it), `TESTcatego.js`.
 
 ## Gate
 
-- [x] `ultracite check` — 0 errors
+- [x] `vp check` — 0 errors
 - [x] `vp check --no-fmt --no-lint` — 0 type errors
-- [x] `vp test run` — 14 files, 142 tests
+- [x] `vp test` — 14 files, 142 tests
 - [x] `vp build` — 617 precache entries
 - [ ] Offline matrix in a real browser

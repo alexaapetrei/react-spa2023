@@ -1,6 +1,6 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
-import { Pencil, RotateCcw, Trash2, X } from "@lucide/icons";
+import { Html, HtmlCommand } from "@effect/ui/html";
+import { Pencil, RotateCcw, Search, Trash2, X } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
@@ -37,6 +37,8 @@ import type { Category } from "@/lib/quiz-types";
 import { ResetQuestionEdit } from "./ResetQuestionEdit.ts";
 import { RestoreQuestion } from "./RestoreQuestion.ts";
 
+const SearchControl = Html.ref("QuestionListSearch", "input");
+
 const PAGE_SIZE = 50;
 const UNDO_MS = 8000;
 
@@ -48,12 +50,14 @@ const UndoState = Schema.Struct({
 const QuestionListModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   filter: Schema.String,
+  searching: Schema.Boolean,
   shown: Schema.Number,
   undo: Schema.NullOr(UndoState),
 });
 
 const QuestionListEvents = UiSchema.TaggedEnum({
   RequestedEdit: { id: Schema.String, label: Schema.String },
+  RequestedCreate: {},
 });
 
 const QuestionListMessage = UiSchema.TaggedEnum({
@@ -62,6 +66,9 @@ const QuestionListMessage = UiSchema.TaggedEnum({
   PressedDelete: { id: Schema.String },
   PressedReset: { id: Schema.String },
   UpdatedFilter: { value: Schema.String },
+  OpenedSearch: {},
+  ClosedSearch: {},
+  PressedCreate: {},
   ShownMore: {},
   Undone: {},
   ClearedUndo: {},
@@ -143,10 +150,13 @@ interface QuestionRowOptions<Msg> {
 const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
   const content = questionContent(options.question, options.language);
   return h.article
-    .class("space-y-2")
+    .class("flex items-start gap-2 py-2")
     .attr("data-slot", "question-row")
     .children(
-      h.div.class("flex items-start justify-between gap-2").children(
+      h.div.class("min-w-0 flex-1 space-y-2 py-1").children(
+        h.p
+          .class("text-sm leading-relaxed font-medium break-words")
+          .children(content.text),
         h.div
           .class("flex min-w-0 flex-wrap items-center gap-2")
           .children(
@@ -161,36 +171,37 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
                 `${answerKeysOf(options.question).length} ${options.answersLabel}`
               )
           ),
-        h.div.class("flex shrink-0").children(
-          Button(h, {
-            variant: "ghost",
-            size: "icon-sm",
-            onPress: options.onEdit(content.text),
-          })
-            .attr("aria-label", options.editLabel)
-            .attr("title", options.editLabel)
-            .children(Icon(h, { icon: Pencil })),
-          Button(h, {
-            variant: "ghost",
-            size: "icon-sm",
-            onPress: options.onDelete,
-          })
-            .attr("aria-label", options.deleteLabel)
-            .attr("title", options.deleteLabel)
-            .children(Icon(h, { icon: Trash2 }))
-        )
+        content.imageId === undefined
+          ? undefined
+          : StoredMediaImage(h, {
+              key: `${options.question.id}-image`,
+              props: {
+                imageId: content.imageId,
+                class:
+                  "border-border bg-muted/40 max-h-28 max-w-full rounded border object-contain",
+              },
+            })
       ),
-      h.p.class("text-sm leading-snug font-medium").children(content.text),
-      content.imageId === undefined
-        ? undefined
-        : StoredMediaImage(h, {
-            key: `${options.question.id}-image`,
-            props: {
-              imageId: content.imageId,
-              class:
-                "border-border bg-muted/40 max-h-28 rounded border object-contain",
-            },
-          })
+      h.div.class("flex shrink-0").children(
+        Button(h, {
+          variant: "ghost",
+          size: "icon-lg",
+          class: "size-11 text-muted-foreground",
+          onPress: options.onEdit(content.text),
+        })
+          .attr("aria-label", options.editLabel)
+          .attr("title", options.editLabel)
+          .children(Icon(h, { icon: Pencil })),
+        Button(h, {
+          variant: "ghost",
+          size: "icon-lg",
+          class: "size-11 text-muted-foreground",
+          onPress: options.onDelete,
+        })
+          .attr("aria-label", options.deleteLabel)
+          .attr("title", options.deleteLabel)
+          .children(Icon(h, { icon: Trash2 }))
+      )
     );
 };
 
@@ -214,47 +225,53 @@ const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
     options.language
   );
   return h.article
-    .class("space-y-2")
+    .class("flex items-start gap-2 py-2")
     .attr("data-slot", "built-in-question-row")
     .children(
-      h.div.class("flex items-start justify-between gap-2").children(
-        h.div
-          .class("flex min-w-0 flex-wrap items-center gap-2")
-          .children(
-            Badge(h, { variant: "secondary", class: "shrink-0" }).children(
-              options.builtInLabel
-            ),
-            options.edit === undefined
-              ? undefined
-              : Badge(h, { variant: "outline", class: "shrink-0" }).children(
-                  options.editedLabel
-                ),
-            h.span
-              .class("text-muted-foreground text-xs")
-              .children(`${content.answers} ${options.answersLabel}`)
-          ),
-        h.div.class("flex shrink-0").children(
-          Button(h, {
-            variant: "ghost",
-            size: "icon-sm",
-            onPress: options.onEdit(content.text),
-          })
-            .attr("aria-label", options.editLabel)
-            .attr("title", options.editLabel)
-            .children(Icon(h, { icon: Pencil })),
-          options.edit === undefined
-            ? undefined
-            : Button(h, {
-                variant: "ghost",
-                size: "icon-sm",
-                onPress: options.onReset,
-              })
-                .attr("aria-label", options.resetLabel)
-                .attr("title", options.resetLabel)
-                .children(Icon(h, { icon: RotateCcw }))
-        )
-      ),
-      h.p.class("text-sm leading-snug font-medium").children(content.text)
+      h.div
+        .class("min-w-0 flex-1 space-y-2 py-1")
+        .children(
+          h.p
+            .class("text-sm leading-relaxed font-medium break-words")
+            .children(content.text),
+          h.div
+            .class("flex min-w-0 flex-wrap items-center gap-2")
+            .children(
+              Badge(h, { variant: "secondary", class: "shrink-0" }).children(
+                options.builtInLabel
+              ),
+              options.edit === undefined
+                ? undefined
+                : Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                    options.editedLabel
+                  ),
+              h.span
+                .class("text-muted-foreground text-xs")
+                .children(`${content.answers} ${options.answersLabel}`)
+            )
+        ),
+      h.div.class("flex shrink-0").children(
+        Button(h, {
+          variant: "ghost",
+          size: "icon-lg",
+          class: "size-11 text-muted-foreground",
+          onPress: options.onEdit(content.text),
+        })
+          .attr("aria-label", options.editLabel)
+          .attr("title", options.editLabel)
+          .children(Icon(h, { icon: Pencil })),
+        options.edit === undefined
+          ? undefined
+          : Button(h, {
+              variant: "ghost",
+              size: "icon-lg",
+              class: "size-11 text-muted-foreground",
+              onPress: options.onReset,
+            })
+              .attr("aria-label", options.resetLabel)
+              .attr("title", options.resetLabel)
+              .children(Icon(h, { icon: RotateCcw }))
+      )
     );
 };
 
@@ -286,6 +303,7 @@ const QuestionListBase = Html.component({
   init: () => ({
     language: currentLanguage(),
     filter: "",
+    searching: false,
     shown: PAGE_SIZE,
     undo: null,
   }),
@@ -314,6 +332,13 @@ const QuestionListBase = Html.component({
               undo: { kind: "reset", question },
             }).run(ResetQuestionEdit.make({ id }));
       },
+      PressedCreate: () => $.emit(QuestionListEvents.RequestedCreate()),
+      OpenedSearch: () =>
+        $.evolve({ searching: true }).run(
+          HtmlCommand.focus(SearchControl, () => Component.noop)
+        ),
+      ClosedSearch: () =>
+        $.evolve({ searching: false, filter: "", shown: PAGE_SIZE }),
       UpdatedFilter: ({ value }) =>
         $.evolve({ filter: value, shown: PAGE_SIZE }),
       ShownMore: () => $.evolve({ shown: $.model.shown + PAGE_SIZE }),
@@ -390,14 +415,43 @@ const QuestionListBase = Html.component({
         .class("flex flex-col gap-4")
         .attr("data-slot", "question-list")
         .children(
-          Input(h, {
-            value: model.filter,
-            onUpdate: ({ value }) =>
-              QuestionListMessage.UpdatedFilter({ value }),
-          })
-            .attr("type", "search")
-            .attr("placeholder", translate(language, "custom.filterQuestions"))
-            .attr("aria-label", translate(language, "custom.filterQuestions")),
+          h.div.class("flex items-center gap-2").children(
+            model.searching
+              ? Input(h, {
+                  element: h.input.ref(SearchControl),
+                  value: model.filter,
+                  onUpdate: ({ value }) =>
+                    QuestionListMessage.UpdatedFilter({ value }),
+                })
+                  .attr("type", "search")
+                  .attr(
+                    "placeholder",
+                    translate(language, "custom.filterQuestions")
+                  )
+                  .attr(
+                    "aria-label",
+                    translate(language, "custom.filterQuestions")
+                  )
+              : Button(h, {
+                  class: "flex-1",
+                  onPress: QuestionListMessage.PressedCreate(),
+                }).children(translate(language, "custom.openCreateQuestion")),
+            Button(h, {
+              variant: "outline",
+              size: "icon",
+              onPress: model.searching
+                ? QuestionListMessage.ClosedSearch()
+                : QuestionListMessage.OpenedSearch(),
+            })
+              .attr(
+                "aria-label",
+                translate(
+                  language,
+                  model.searching ? "common.cancel" : "custom.filterQuestions"
+                )
+              )
+              .children(Icon(h, { icon: model.searching ? X : Search }))
+          ),
           ...(empty
             ? [
                 h.p

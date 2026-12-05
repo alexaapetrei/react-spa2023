@@ -177,25 +177,33 @@ class CategoryCommand extends Command.Service<CategoryCommand>()(
       ): Effect.Effect<typeof CategoryPanelMessage.Type> => {
         if (args.action === "save" || args.action === "rename") {
           const { labels, id } = args;
-          if (
-            labels === undefined ||
-            (args.action === "rename" && id === undefined)
-          ) {
+          if (labels === undefined) {
             return Effect.succeed(CategoryPanelMessage.Failed());
           }
+          if (args.action === "rename") {
+            if (id === undefined) {
+              return Effect.succeed(CategoryPanelMessage.Failed());
+            }
+            return Effect.try({
+              try: () => renameCategory(id, labels, store),
+              catch: (cause) => cause,
+            }).pipe(
+              Effect.match({
+                onFailure: () => CategoryPanelMessage.Failed(),
+                onSuccess: (result) =>
+                  result === undefined
+                    ? CategoryPanelMessage.Failed()
+                    : CategoryPanelMessage.Saved(),
+              })
+            );
+          }
           return Effect.try({
-            try: () =>
-              args.action === "rename"
-                ? renameCategory(id as string, labels, store)
-                : addCategory(labels, store),
+            try: () => addCategory(labels, store),
             catch: (cause) => cause,
           }).pipe(
             Effect.match({
               onFailure: () => CategoryPanelMessage.Failed(),
-              onSuccess: (result) =>
-                args.action === "rename" && result === undefined
-                  ? CategoryPanelMessage.Failed()
-                  : CategoryPanelMessage.Saved(),
+              onSuccess: () => CategoryPanelMessage.Saved(),
             })
           );
         }
@@ -675,7 +683,14 @@ const CategoryPanelBase = Html.component({
                     language: model.labelLanguage,
                     value,
                   }),
-              })
+              }).on(
+                "keydown",
+                ({ key, composing }) =>
+                  key === "Enter" && !composing
+                    ? CategoryPanelMessage.Submitted()
+                    : undefined,
+                { preventDefault: true }
+              )
             ),
             h.div
               .class("flex w-full items-center justify-between gap-2")

@@ -96,9 +96,8 @@ const AppBase = Html.component({
     ),
   ],
   head: ({ model, queries }) => {
-    const categories = queries?.categories
-      ? categoriesOf(queries.categories)
-      : [];
+    const categories =
+      queries?.categories === undefined ? [] : categoriesOf(queries.categories);
     const location = model.route;
     const label =
       location._tag === "Categoria" || location._tag === "Retake"

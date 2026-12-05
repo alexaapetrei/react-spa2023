@@ -2,6 +2,7 @@ import { Result } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vite-plus/test";
 
+import { isRecord } from "./types.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 import {
   QUESTION_SET_FORMAT,
@@ -226,8 +227,26 @@ const v3Builtin = (overrides: V3BuiltinOverrides = {}) => ({
   ...overrides,
 });
 
-const readSet = (bytes: Uint8Array): QuestionSetFixture =>
-  JSON.parse(strFromU8(unzipSync(bytes)["set.json"])) as QuestionSetFixture;
+const isQuestionSetFixture = (value: unknown): value is QuestionSetFixture =>
+  isRecord(value) &&
+  typeof value.format === "string" &&
+  typeof value.version === "number" &&
+  Array.isArray(value.questions);
+
+const readSet = (bytes: Uint8Array): QuestionSetFixture => {
+  const parsed: unknown = JSON.parse(strFromU8(unzipSync(bytes)["set.json"]));
+  if (!isQuestionSetFixture(parsed)) {
+    throw new Error("expected a question set in the archive");
+  }
+  return parsed;
+};
+
+const expectedBlob = (value: Blob | undefined): Blob => {
+  if (value === undefined) {
+    throw new Error("expected a stored image");
+  }
+  return value;
+};
 
 const zipBytes = async (
   drafts: readonly CustomQuestionDraft[],
@@ -494,9 +513,9 @@ describe(buildQuestionSetZip, () => {
     const shared = png();
     const original = shared.arrayBuffer.bind(shared);
     let reads = 0;
-    shared.arrayBuffer = () => {
+    shared.arrayBuffer = async () => {
       reads += 1;
-      return original();
+      return await original();
     };
     const draft = makeDraft();
     draft.q = { text: { en: "Question" }, image: shared };
@@ -517,12 +536,12 @@ describe(buildQuestionSetZip, () => {
     );
     const [draft] = parsed.drafts;
 
-    await expect(bytesOf(draft.q.image as Blob)).resolves.toStrictEqual(
+    await expect(bytesOf(expectedBlob(draft.q.image))).resolves.toStrictEqual(
       pngBytes
     );
-    await expect(bytesOf(draft.ans.a.image as Blob)).resolves.toStrictEqual(
-      pngBytes
-    );
+    await expect(
+      bytesOf(expectedBlob(draft.ans.a.image))
+    ).resolves.toStrictEqual(pngBytes);
   });
 });
 
@@ -596,7 +615,7 @@ describe(parseQuestionSetZip, () => {
     ]);
 
     const [first] = parsed.drafts;
-    await expect(bytesOf(first.q.image as Blob)).resolves.toStrictEqual(
+    await expect(bytesOf(expectedBlob(first.q.image))).resolves.toStrictEqual(
       pngBytes
     );
   });

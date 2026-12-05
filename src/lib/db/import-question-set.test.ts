@@ -18,6 +18,13 @@ import type {
 } from "./zip.ts";
 
 const CUSTOM_ID = "01j8z6m8c9x4q2v7w3t5y6b1n0";
+const requiredId = (value: string | undefined): string => {
+  if (value === undefined) {
+    throw new Error("expected an id");
+  }
+  return value;
+};
+
 const OTHER_ID = "01j8z6m8c9x4q2v7w3t5y6b1n1";
 
 const draft = (
@@ -142,7 +149,7 @@ describe(importQuestionSet, () => {
     );
     expect(matching).toHaveLength(2);
     expect(matching.map((entry) => entry.id).toSorted()).toStrictEqual(
-      [existing as string, OTHER_ID].toSorted()
+      [requiredId(existing), OTHER_ID].toSorted()
     );
   });
 
@@ -163,7 +170,7 @@ describe(importQuestionSet, () => {
     const byText = new Map(
       questions.map((question) => [question.content.ro?.q.text, question])
     );
-    const customId = byText.get("A doua")?.categoria as string;
+    const customId = requiredId(byText.get("A doua")?.categoria);
     expect({
       imported: result,
       prima: byText.get("Prima")?.categoria,

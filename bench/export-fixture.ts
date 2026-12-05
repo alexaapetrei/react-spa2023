@@ -5,7 +5,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
 
-import { UserData } from "../src/app/services/user-data.ts";
+import { createUserData } from "../src/app/services/user-data.ts";
 import { addCategory } from "../src/lib/db/category-write.ts";
 import { addCustomQuestion } from "../src/lib/db/custom-questions.ts";
 import { saveQuestionEdit } from "../src/lib/db/question-edits.ts";
@@ -18,8 +18,18 @@ const image = new Blob(
   { type: "image/jpeg" }
 );
 
+const urlOf = (input: RequestInfo | URL): string => {
+  if (typeof input === "string") {
+    return input;
+  }
+  if ("url" in input) {
+    return input.url;
+  }
+  return input.href;
+};
+
 globalThis.fetch = async (input) => {
-  const url = typeof input === "string" ? input : String(input);
+  const url = urlOf(input);
   const file = path.join(process.cwd(), "public", url.replace(/^\//u, ""));
   const bytes = await readFile(file);
   return new Response(bytes, {
@@ -60,12 +70,9 @@ await saveQuestionEdit(
   store
 );
 
+const service = createUserData(store);
 const started = performance.now();
-const program = Effect.gen(function* exportFixture() {
-  const service = yield* UserData;
-  return yield* service.exportSet();
-}).pipe(Effect.provide(UserData.layerFor(store))) as Effect.Effect<Blob>;
-const blob = await Effect.runPromise(program);
+const blob = await Effect.runPromise(service.exportSet());
 const exportMs = Math.round(performance.now() - started);
 const bytes = new Uint8Array(await blob.arrayBuffer());
 const output = path.join("/tmp/opencode", "baseline.zip");

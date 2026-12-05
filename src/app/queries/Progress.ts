@@ -31,6 +31,5 @@ export class Progress extends Query.StreamService<Progress>()("Progress", {
   }
 }
 
-export const progressOf = (
-  result: AsyncResult<QuizProgress, never>
-): QuizProgress => (result._tag === "Success" ? result.value : EMPTY_PROGRESS);
+export const progressOf = (result: AsyncResult<QuizProgress>): QuizProgress =>
+  result._tag === "Success" ? result.value : EMPTY_PROGRESS;

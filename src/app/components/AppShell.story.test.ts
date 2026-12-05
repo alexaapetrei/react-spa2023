@@ -357,7 +357,9 @@ describe("AppShell drawer", () => {
       Story.check(AppShell, props, {
         messages: generatedMessages,
         transition,
-        invariant: (current) => invariant(current.model),
+        invariant: (current) => {
+          invariant(current.model);
+        },
         runs: 100,
         size: 400,
         seed: 0,

@@ -13,6 +13,7 @@ import {
 } from "./custom-questions.ts";
 import { hideCategory } from "./hidden-categories.ts";
 import { importQuestionSet } from "./import-question-set.ts";
+import { mediaIdFromHash } from "./keys.ts";
 import { getMedia } from "./media.ts";
 import { progressSnapshot, recordAnswer } from "./progress.ts";
 import { questionEditsSnapshot, saveQuestionEdit } from "./question-edits.ts";
@@ -22,23 +23,23 @@ import type { CustomQuestionDraft } from "./types.ts";
 import { parseQuestionSetZip } from "./zip.ts";
 import type { ParsedQuestionSet } from "./zip.ts";
 
-const nodeFs = (await vi.importActual("node:fs/promises")) as {
+const nodeFs = await vi.importActual<{
   readFile: (file: string) => Promise<Uint8Array>;
-};
+}>("node:fs/promises");
 
-const nodePath = (await vi.importActual("node:path")) as {
+const nodePath = await vi.importActual<{
   join: (...parts: string[]) => string;
-};
+}>("node:path");
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
-const nodeCrypto = (await vi.importActual("node:crypto")) as {
+const nodeCrypto = await vi.importActual<{
   createHash: (algorithm: string) => {
     update: (value: Uint8Array) => { digest: (encoding: "hex") => string };
   };
-};
+}>("node:crypto");
 
 vi.stubGlobal("Blob", nodeBuffer.Blob);
 
@@ -52,7 +53,7 @@ const PNG_ANSWER =
 const bytesOfBase64 = (value: string): Uint8Array => {
   const decoded = atob(value);
   const bytes = new Uint8Array(decoded.length);
-  for (const [index, character] of [...decoded].entries()) {
+  for (const [index, character] of decoded.split("").entries()) {
     bytes[index] = character.codePointAt(0) ?? 0;
   }
   return bytes;
@@ -75,7 +76,7 @@ const sha = (bytes: Uint8Array): string =>
 
 const hashOf = async (blob: Blob | undefined): Promise<string | undefined> => {
   if (blob === undefined) {
-    return;
+    return undefined;
   }
   return sha(new Uint8Array(await blob.arrayBuffer()));
 };
@@ -90,7 +91,7 @@ const urlOf = (input: string | URL | Request): string => {
   return input.pathname;
 };
 
-globalThis.fetch = (async (input: string | URL | Request) => {
+globalThis.fetch = async (input: string | URL | Request) => {
   const file = nodePath.join(
     PUBLIC_DIRECTORY,
     urlOf(input).replace(/^\//u, "")
@@ -99,7 +100,7 @@ globalThis.fetch = (async (input: string | URL | Request) => {
   return new Response(new Uint8Array(bytes), {
     headers: { "content-type": "image/jpeg" },
   });
-}) as typeof fetch;
+};
 
 const hideAllExcept = (
   store: MergeableStore,
@@ -112,12 +113,12 @@ const hideAllExcept = (
   }
 };
 
-const exportBlob = (store: MergeableStore): Promise<Blob> => {
-  const program = Effect.gen(function* exportStore() {
+const exportBlob = async (store: MergeableStore): Promise<Blob> => {
+  const program: Effect.Effect<Blob> = Effect.gen(function* exportStore() {
     const service = yield* UserData;
     return yield* service.exportSet();
-  }).pipe(Effect.provide(UserData.layerFor(store))) as Effect.Effect<Blob>;
-  return Effect.runPromise(program);
+  }).pipe(Effect.provide(UserData.layerFor(store)));
+  return await Effect.runPromise(program);
 };
 
 const exportSet = async (store: MergeableStore): Promise<ParsedQuestionSet> => {
@@ -324,9 +325,7 @@ describe("question set export acceptance", () => {
       [sha(QUESTION_BYTES), sha(ANSWER_BYTES)].toSorted()
     );
     const [row] = target.getRowIds("media");
-    await expect(
-      getMedia(row as Parameters<typeof getMedia>[0])
-    ).resolves.toBeDefined();
+    await expect(getMedia(mediaIdFromHash(row))).resolves.toBeDefined();
   });
 
   it("keeps built-in edits idempotent across repeated imports", async () => {

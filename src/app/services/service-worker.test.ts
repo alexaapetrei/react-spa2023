@@ -23,7 +23,9 @@ const registration = (
 ) => ({
   active,
   installing,
-  unregister: vi.fn<() => Promise<boolean>>(() => Promise.resolve(true)),
+  unregister: vi.fn<() => Promise<boolean>>(
+    async () => await Promise.resolve(true)
+  ),
   waiting,
 });
 
@@ -44,11 +46,11 @@ const createServiceWorker = (
   controller: FakeWorker | null = null
 ) => ({
   controller,
-  getRegistrations: vi.fn<() => Promise<FakeRegistration[]>>(() =>
-    Promise.resolve(list)
+  getRegistrations: vi.fn<() => Promise<FakeRegistration[]>>(
+    async () => await Promise.resolve(list)
   ),
-  register: vi.fn<(scriptUrl: string) => Promise<FakeRegistration>>(() =>
-    Promise.resolve(registration(null))
+  register: vi.fn<(scriptUrl: string) => Promise<FakeRegistration>>(
+    async () => await Promise.resolve(registration(null))
   ),
 });
 

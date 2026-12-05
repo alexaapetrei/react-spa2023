@@ -2,6 +2,11 @@ import { fileURLToPath, URL } from "node:url";
 
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
+import ultraciteFormatting from "ultracite/oxfmt";
+import ultraciteCore from "ultracite/oxlint/core";
+import ultraciteReact from "ultracite/oxlint/react";
+import ultraciteTanstack from "ultracite/oxlint/tanstack";
+import ultraciteVitest from "ultracite/oxlint/vitest";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vite-plus";
 import type { Plugin } from "vite-plus";
@@ -27,10 +32,55 @@ const disablePwaInDev: Plugin = {
 
 export default defineConfig(({ command, mode }) => ({
   lint: {
+    env: ultraciteCore.env,
+    extends: [
+      ultraciteCore,
+      ultraciteReact,
+      ultraciteTanstack,
+      ultraciteVitest,
+    ],
+    ignorePatterns: [
+      ...ultraciteCore.ignorePatterns,
+      "public/**",
+      "dist/**",
+      "dev-dist/**",
+      "tasks/**",
+    ],
     options: { typeAware: true, typeCheck: true },
+    overrides: [
+      {
+        files: ["**/*.{ts,tsx}"],
+        rules: { "no-redeclare": "off" },
+      },
+      {
+        files: ["src/app/**/[A-Z]*.ts"],
+        rules: { "unicorn/filename-case": "off" },
+      },
+      // These modules forward existing promises. `async` wrappers change
+      // promise identity and scheduling, so keep the original contracts and
+      // await only where try/catch error handling needs it.
+      {
+        files: ["src/lib/db/media.ts"],
+        rules: {
+          "typescript/promise-function-async": "off",
+          "typescript/return-await": ["error", "in-try-catch"],
+        },
+      },
+      {
+        files: [
+          "src/app/services/user-data.ts",
+          "src/lib/db/custom-questions.ts",
+        ],
+        rules: { "typescript/promise-function-async": "off" },
+      },
+    ],
+  },
+  fmt: {
+    ...ultraciteFormatting,
+    ignorePatterns: ["tasks/**", "dist/**", "dev-dist/**", "public/**"],
   },
   staged: {
-    "*": "ultracite fix",
+    "*": "vp check --fix",
   },
   server: {
     host: "0.0.0.0",

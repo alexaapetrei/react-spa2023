@@ -15,7 +15,7 @@ const isStoredQuestionEdits = (
 ): value is readonly StoredQuestionEdit[] =>
   Array.isArray(value) &&
   value.every(
-    (item) =>
+    (item: unknown) =>
       isRecord(item) &&
       typeof item.id === "string" &&
       typeof item.categoria === "string"
@@ -48,6 +48,6 @@ export class QuestionEdits extends Query.StreamService<QuestionEdits>()(
 }
 
 export const questionEditsOf = (
-  result: AsyncResult<readonly StoredQuestionEdit[], never>
+  result: AsyncResult<readonly StoredQuestionEdit[]>
 ): readonly StoredQuestionEdit[] =>
   result._tag === "Success" ? result.value : EMPTY_EDITS;

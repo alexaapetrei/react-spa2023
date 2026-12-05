@@ -4,7 +4,7 @@ Status: implemented.
 
 ## Goal
 
-Editing a saved question happens in a bottom sheet that starts completely off-screen and opens to half height. The new-question tab stays a create form and never enters edit mode.
+Editing a saved question happens in a bottom sheet that starts completely off-screen and opens to half height. The same sheet opens a blank form from the Add question button.
 
 ## Discrete states
 
@@ -38,6 +38,6 @@ The edit trigger on a question row opens the sheet at `half`. The sheet is mount
 
 - Bottom anchored, `max-w-lg`, centred on every width.
 - Rounded top corners, top border, backdrop behind it while open.
-- The header carries a grabber, the question text, and a close button with an X icon.
+- The header carries a grabber, a title, and a close button with an X icon.
 - Content scrolls inside the sheet; the page behind locks scroll while open.
 - Save and cancel form a sticky footer inside the sheet: one row, a top border, and safe-area bottom padding so body content never shows below it.

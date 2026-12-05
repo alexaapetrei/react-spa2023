@@ -264,24 +264,28 @@ const planBuiltinEdits = async (
       bundled.imageIndex
     );
     const languageEntries = await Promise.all(
-      LANGUAGES.map(async (language) => {
-        const incoming = builtin.languages[language];
-        if (incoming === undefined) {
-          return;
+      LANGUAGES.map(
+        async (
+          language
+        ): Promise<readonly [Language, StoredQuestionContent] | undefined> => {
+          const incoming = builtin.languages[language];
+          if (incoming === undefined) {
+            return undefined;
+          }
+          const bundledLanguage = bundled.languages[language];
+          const image = incoming.q.image ?? builtin.image;
+          const sameContent =
+            bundledLanguage !== undefined &&
+            sameBuiltinLanguage(incoming, bundledLanguage, language);
+          if (sameContent && (await sameImage(image, bundledImage))) {
+            return undefined;
+          }
+          return [
+            language,
+            await storedBuiltinContent(incoming, language, store, image),
+          ] as const;
         }
-        const bundledLanguage = bundled.languages[language];
-        const image = incoming.q.image ?? builtin.image;
-        const sameContent =
-          bundledLanguage !== undefined &&
-          sameBuiltinLanguage(incoming, bundledLanguage, language);
-        if (sameContent && (await sameImage(image, bundledImage))) {
-          return;
-        }
-        return [
-          language,
-          await storedBuiltinContent(incoming, language, store, image),
-        ] as const;
-      })
+      )
     );
     const content: Partial<Record<Language, StoredQuestionContent>> = {};
     for (const entry of languageEntries) {
@@ -344,7 +348,7 @@ export const importQuestionSet = async (
       : v2CategoryPlan(set, store);
 
   const drafts = set.drafts.map((draft, index): CustomQuestionDraft => {
-    const categoria = plan.ids[index] as string;
+    const categoria = plan.ids[index];
     const primaryLang = draft.primaryLang ?? primaryLanguageOfDraft(draft);
     for (const key of Object.keys(draft.ans)) {
       if (!ANSWER_KEY.test(key)) {

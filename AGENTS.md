@@ -53,10 +53,17 @@
 ## 6. Verification Gates
 
 - **Subagent Handoff Rule:** Subagents must run scoped checks for their assigned files. Report the exact command and exit code. A scoped run is not the full gate.
+- **Linting architecture:** Vite+ is the primary toolchain and Ultracite is the single primary linting and formatting preset provider. Keep Ultracite core plus the React, TanStack, and Vitest presets. Do not add another independent opinionated lint preset without approval. Do not install standalone Oxlint or Oxfmt without a verified requirement.
+- **Type-aware linting is mandatory:** keep `lint.options.typeAware` and `lint.options.typeCheck` enabled and run `vp check`.
+- **Documented exceptions (do not widen without approval):**
+  - `no-redeclare` is off for `**/*.{ts,tsx}`. Ultracite's base rule does not model TypeScript value/type declaration merging, so it reports legal `const X` + `type X` pairs; TypeScript still catches real redeclarations.
+  - `typescript/promise-function-async` is off in `src/lib/db/media.ts`, `src/app/services/user-data.ts`, and `src/lib/db/custom-questions.ts`. Ultracite's `promise-function-async` plus `require-await` / `return-await: always` can only be satisfied by `async` wrappers and `return await`, which change Promise identity and scheduling. These files intentionally forward existing promises.
+  - `src/lib/db/media.ts` sets `typescript/return-await` to `in-try-catch` so `put` returns its shared pending promise without an extra `await`.
+- **Correctness before style:** Never weaken application type safety, runtime validation, test coverage, or functional correctness to satisfy linting rules. Keep type-aware linting enabled. Resolve genuine conflicts between linting presets through documented, narrowly scoped configuration changes that require approval. Correct application defects rather than suppressing diagnostics. Code correctness takes priority over stylistic linting requirements.
 - **Coordinator Full Gate:** The coordinator owns the full integration gate. A task is complete only when all four checks below pass and report their exact command and exit code:
-  1. `vp run check` (`ultracite check && vp check --no-fmt --no-lint`) exits with code 0 (never disable rules).
-  2. `vp run test` (full Vitest suite via `vp test run`) exits with code 0.
-  3. `vp run build` (`vp build`) exits with code 0.
+  1. `vp check` (format, lint, type check) exits with code 0.
+  2. `vp test` (full Vitest suite) exits with code 0.
+  3. `vp build` exits with code 0.
   4. Bundle audit on `dist`: `rg -l '__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED|react-dom' dist/**/*.js` returns no output (exit code 1 is expected; any match fails the gate; do not rely on `src` import searches).
 - **Browser Verification:**
   - Confirm the dev server serves fresh modules after edits (hard-reload the page or check module timestamps).
@@ -97,9 +104,11 @@ This project uses **Ultracite**, a zero-config preset that enforces strict code 
 
 ## Quick Reference
 
-- **Format code**: `vp exec ultracite fix`
-- **Check for issues**: `vp exec ultracite check`
-- **Diagnose setup**: `vp exec ultracite doctor`
+- **Format code**: `vp fmt`
+- **Check for issues**: `vp check`
+- **Automatic corrections**: `vp check --fix`
+- **Lint only**: `vp lint` / `vp lint --fix`
+- **Format check**: `vp fmt --check`
 
 Oxlint + Oxfmt (the underlying engine) provides robust linting and formatting. Most issues are automatically fixable.
 
@@ -207,4 +216,4 @@ Oxlint + Oxfmt will catch most mechanical issues automatically. Focus your atten
 
 ---
 
-Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `vp exec ultracite fix` before committing to ensure compliance.
+Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run `vp check --fix` before committing to ensure compliance.

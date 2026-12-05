@@ -56,11 +56,11 @@ export class Categories extends Query.StreamService<Categories>()(
 }
 
 export const categoriesOf = (
-  result: AsyncResult<typeof CategoriesSnapshot.Type, never>
+  result: AsyncResult<typeof CategoriesSnapshot.Type>
 ): readonly StoredCategory[] =>
   result._tag === "Success" ? result.value.visible : EMPTY_CATEGORIES;
 
 export const hiddenCategoriesOf = (
-  result: AsyncResult<typeof CategoriesSnapshot.Type, never>
+  result: AsyncResult<typeof CategoriesSnapshot.Type>
 ): readonly StoredCategory[] =>
   result._tag === "Success" ? result.value.hidden : EMPTY_CATEGORIES;

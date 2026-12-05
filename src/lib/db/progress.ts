@@ -91,8 +91,8 @@ export const progressSnapshot = (store: Store): QuizProgress =>
   deriveProgress(store);
 
 export const recordAnswer = (
-  id: string,
-  correct: boolean,
+  id: unknown,
+  correct: unknown,
   store: Store
 ): void => {
   if (

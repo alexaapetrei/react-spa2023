@@ -15,7 +15,7 @@ const isStoredCustomQuestions = (
 ): value is readonly StoredCustomQuestion[] =>
   Array.isArray(value) &&
   value.every(
-    (item) =>
+    (item: unknown) =>
       isRecord(item) &&
       typeof item.id === "string" &&
       typeof item.categoria === "string"
@@ -50,6 +50,6 @@ export class CustomQuestions extends Query.StreamService<CustomQuestions>()(
 }
 
 export const customQuestionsOf = (
-  result: AsyncResult<readonly StoredCustomQuestion[], never>
+  result: AsyncResult<readonly StoredCustomQuestion[]>
 ): readonly StoredCustomQuestion[] =>
   result._tag === "Success" ? result.value : EMPTY_CUSTOM_QUESTIONS;

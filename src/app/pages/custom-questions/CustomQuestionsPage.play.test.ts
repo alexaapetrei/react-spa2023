@@ -31,8 +31,6 @@ const pageLayer = (store: MergeableStore) =>
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
 
-const formPanel = () => Locator.attr("id", "custom-questions-form");
-
 const savedPanel = () => Locator.attr("id", "custom-questions-saved");
 
 const transferPanel = () => Locator.attr("id", "custom-questions-transfer");
@@ -66,6 +64,9 @@ describe(CustomQuestionsPage, () => {
         category: "b",
       });
 
+      yield* play.click(
+        HtmlLocator.role("button", { name: "Adaugă întrebare" })
+      );
       yield* play.expect(categoryField()).toBeAbsent();
 
       yield* play.type(
@@ -96,8 +97,9 @@ describe(CustomQuestionsPage, () => {
       const store = createUserStore();
 
       return Effect.gen(function* editsFromList() {
-        yield* Effect.promise(() =>
-          addCustomQuestion(draft("a", "Prima întrebare"), store)
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestion(draft("a", "Prima întrebare"), store)
         );
 
         const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
@@ -120,10 +122,9 @@ describe(CustomQuestionsPage, () => {
         yield* play
           .expect(Locator.attr("data-slot", "question-sheet"))
           .toHaveAttribute("data-reveal", "half");
-        yield* play.expect(formPanel()).toHaveAttribute("hidden");
         yield* play.expect(savedPanel()).toHaveAttribute("hidden", false);
         yield* play.expect(savedTab()).toHaveAttribute("aria-selected", "true");
-        yield* play.expect(newTab()).toExist();
+        yield* play.expect(newTab()).toBeAbsent();
         yield* play
           .expect(HtmlLocator.role("tab", { name: "Editează întrebarea" }))
           .toBeAbsent();
@@ -140,8 +141,9 @@ describe(CustomQuestionsPage, () => {
     const store = createUserStore();
 
     return Effect.gen(function* closesSheet() {
-      yield* Effect.promise(() =>
-        addCustomQuestion(draft("a", "Prima întrebare"), store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(draft("a", "Prima întrebare"), store)
       );
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
@@ -171,8 +173,9 @@ describe(CustomQuestionsPage, () => {
     const store = createUserStore();
 
     return Effect.gen(function* pullsSheetClosed() {
-      yield* Effect.promise(() =>
-        addCustomQuestion(draft("a", "Prima întrebare"), store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(draft("a", "Prima întrebare"), store)
       );
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
@@ -214,8 +217,9 @@ describe(CustomQuestionsPage, () => {
     const store = createUserStore();
 
     return Effect.gen(function* pullsSheetOpen() {
-      yield* Effect.promise(() =>
-        addCustomQuestion(draft("a", "Prima întrebare"), store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(draft("a", "Prima întrebare"), store)
       );
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
@@ -259,8 +263,9 @@ describe(CustomQuestionsPage, () => {
     const store = createUserStore();
 
     return Effect.gen(function* savesFromSheet() {
-      yield* Effect.promise(() =>
-        addCustomQuestion(draft("a", "Prima întrebare"), store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(draft("a", "Prima întrebare"), store)
       );
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
@@ -289,27 +294,6 @@ describe(CustomQuestionsPage, () => {
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 
-  it.effect("switches between the form and the questions", () => {
-    const store = createUserStore();
-
-    return Effect.gen(function* switchesTabs() {
-      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
-
-      yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
-      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
-
-      yield* play.click(savedTab());
-
-      yield* play.expect(formPanel()).toHaveAttribute("hidden");
-      yield* play.expect(savedPanel()).toHaveAttribute("hidden", false);
-
-      yield* play.click(newTab());
-
-      yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
-      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
-    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
-  });
-
   it.effect("puts import and export in their own tab", () => {
     const store = createUserStore();
 
@@ -320,7 +304,6 @@ describe(CustomQuestionsPage, () => {
 
       yield* play.click(transferTab());
 
-      yield* play.expect(formPanel()).toHaveAttribute("hidden");
       yield* play.expect(savedPanel()).toHaveAttribute("hidden");
       yield* play.expect(transferPanel()).toHaveAttribute("hidden", false);
       yield* play

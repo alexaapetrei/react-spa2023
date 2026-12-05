@@ -18,7 +18,7 @@ import { languageLabels, translate } from "@/app/services/i18n.ts";
 import { THEMES } from "@/app/services/theme.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Separator } from "@/app/ui/separator.ts";
-import { LANGUAGES } from "@/lib/db/types";
+import { LANGUAGES, isLanguage } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
 import { Modal } from "./Modal.ts";
@@ -129,7 +129,9 @@ const LanguageSelect = (
         )
         .attr("aria-label", translate(options.language, "common.language"))
         .on("change", ({ value }) =>
-          AppSidebarLeftMessage.PickedLanguage({ language: value as Language })
+          isLanguage(value)
+            ? AppSidebarLeftMessage.PickedLanguage({ language: value })
+            : undefined
         )
         .children(
           LANGUAGES.map((code: Language) =>

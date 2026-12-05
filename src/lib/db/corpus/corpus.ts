@@ -1,4 +1,5 @@
-import type { Ans, Catego, Category, QuizContent } from "../../quiz-types.ts";
+import type { Ans, Catego, Category } from "../../quiz-types.ts";
+import { contentText } from "../language-policy.ts";
 import type { Language } from "../types.ts";
 import { normalizeSearchText } from "./search-text.ts";
 
@@ -16,26 +17,15 @@ export interface Corpus {
 }
 
 const loaders: Record<Language, () => Promise<{ default: Catego }>> = {
-  ro: () => import("../../../data/catego.json"),
-  en: () => import("../../../data/catego-en.json"),
-  de: () => import("../../../data/catego-de.json"),
-  hu: () => import("../../../data/catego-hu.json"),
+  ro: async () => await import("../../../data/catego.json"),
+  en: async () => await import("../../../data/catego-en.json"),
+  de: async () => await import("../../../data/catego-de.json"),
+  hu: async () => await import("../../../data/catego-hu.json"),
 };
 
 const cache = new Map<Language, Promise<Corpus>>();
 
-export const contentText = (
-  value: QuizContent | undefined,
-  lang: Language
-): string => {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (value === undefined) {
-    return "";
-  }
-  return value.text[lang] ?? value.text.ro ?? "";
-};
+export { contentText } from "../language-policy.ts";
 
 const answerText = (ans: Ans | undefined, lang: Language): string => {
   if (ans === undefined) {
@@ -74,17 +64,17 @@ export const corpusFrom = (catego: Catego, language: Language): Corpus => {
   return { catego, entries, totals };
 };
 
-export const loadCorpus = (language: Language): Promise<Corpus> => {
+export const loadCorpus = async (language: Language): Promise<Corpus> => {
   const existing = cache.get(language);
   if (existing !== undefined) {
-    return existing;
+    return await existing;
   }
   const pending = loaders[language]().then((module) =>
     corpusFrom(module.default ?? {}, language)
   );
   cache.set(language, pending);
   pending.catch(() => cache.delete(language));
-  return pending;
+  return await pending;
 };
 
 export const indexInCategory = (

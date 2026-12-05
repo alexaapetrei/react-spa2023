@@ -72,7 +72,9 @@ const unregisterAppWorkers = async (
   );
 
   await Promise.all(
-    appRegistrations.map((registration) => registration.unregister())
+    appRegistrations.map(
+      async (registration) => await registration.unregister()
+    )
   );
 
   if (environment.serviceWorker.controller?.scriptURL === appWorker) {
@@ -85,19 +87,19 @@ const registrations = new WeakMap<
   Promise<RegistrationLike | null>
 >();
 
-const registerAppWorker = (
+const registerAppWorker = async (
   environment: ServiceWorkerEnvironment
 ): Promise<RegistrationLike | null> => {
   const existing = registrations.get(environment.serviceWorker);
   if (existing !== undefined) {
-    return existing;
+    return await existing;
   }
 
   const registration = environment.serviceWorker
     .register(serviceWorkerPath)
     .catch(() => null);
   registrations.set(environment.serviceWorker, registration);
-  return registration;
+  return await registration;
 };
 
 export const startServiceWorker = async (

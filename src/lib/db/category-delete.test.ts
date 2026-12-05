@@ -14,9 +14,9 @@ import { recordAnswer } from "./progress.ts";
 import { createUserStore } from "./store.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
 const pngBlob = (bytes: readonly number[]): Blob =>
   new nodeBuffer.Blob([Uint8Array.from(bytes)], { type: "image/png" });

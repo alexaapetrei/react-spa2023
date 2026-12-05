@@ -99,7 +99,9 @@ describe("ThemeService", () => {
         Stream.tap((resolved) => {
           seen.push(resolved);
           return seen.length === 1
-            ? Effect.sync(() => media.setDark(false))
+            ? Effect.sync(() => {
+                media.setDark(false);
+              })
             : Effect.void;
         }),
         Stream.take(2),

@@ -592,15 +592,17 @@ const drawerOverlayOf = (
   mobileOpenRight: boolean
 ) => {
   const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
-  if (progress > 0 || swipe !== null) {
-    return MobileOverlay(
-      h,
-      mobileOpenLeft || swipe?.side === "left",
-      progress,
-      swipe?.settling === true,
-      swipe?.settleMs ?? 0
-    );
-  }
+  const overlay =
+    progress > 0 || swipe !== null
+      ? MobileOverlay(
+          h,
+          mobileOpenLeft || swipe?.side === "left",
+          progress,
+          swipe?.settling === true,
+          swipe?.settleMs ?? 0
+        )
+      : undefined;
+  return overlay;
 };
 
 const elementAt = (x: number, y: number): Element | null =>
@@ -1025,16 +1027,15 @@ const AppShellBase = Html.component({
     HtmlSubscription.onDocument(
       "keydown",
       ({ key, ctrl, meta, defaultPrevented }) => {
-        if (defaultPrevented) {
-          return;
+        let message: ShellMessage | undefined;
+        if (!defaultPrevented) {
+          if (key === "Escape" && model.categoryReveal !== "closed") {
+            message = AppShellMessage.ClosedCategorySheet();
+          } else if (key.toLowerCase() === "b" && (ctrl || meta)) {
+            message = AppShellMessage.ToggledSidebar();
+          }
         }
-        if (key === "Escape" && model.categoryReveal !== "closed") {
-          return AppShellMessage.ClosedCategorySheet();
-        }
-        if (key.toLowerCase() !== "b" || (!ctrl && !meta)) {
-          return;
-        }
-        return AppShellMessage.ToggledSidebar();
+        return message;
       },
       { preventDefault: true }
     ),

@@ -391,10 +391,10 @@ const planBuiltin = (
 ): ExportedBuiltin => {
   const image = planContent({ text: {}, image: builtin.image }, images);
   const languages: Partial<Record<Language, ExportedBuiltinLanguage>> = {};
-  for (const [language, content] of Object.entries(builtin.languages) as [
-    Language,
-    ExportableBuiltinLanguage,
-  ][]) {
+  for (const [language, content] of Object.entries(builtin.languages)) {
+    if (!isLanguage(language)) {
+      continue;
+    }
     const question = planContent(content.question, images);
     const questionEntry: ExportedBuiltinLanguage["question"] = {
       text: question.text[language] ?? "",
@@ -431,10 +431,11 @@ const planBuiltin = (
   return result;
 };
 
-const zipArchive = (files: Parameters<typeof zip>[0]): Promise<Uint8Array> =>
+const zipArchive = async (
+  files: Parameters<typeof zip>[0]
+): Promise<Uint8Array> =>
   // oxlint-disable-next-line promise/avoid-new
-  new Promise((resolve, reject) => {
-    // oxlint-disable-next-line promise/prefer-await-to-callbacks
+  await new Promise((resolve, reject) => {
     zip(files, (error, data) => {
       if (error) {
         reject(error);
@@ -1251,10 +1252,11 @@ const parseLegacyDocument = (
   return { version, categories, drafts, edits: [], builtins: [] };
 };
 
-const unzipArchive = (bytes: Uint8Array): Promise<Record<string, Uint8Array>> =>
+const unzipArchive = async (
+  bytes: Uint8Array
+): Promise<Record<string, Uint8Array>> =>
   // oxlint-disable-next-line promise/avoid-new
-  new Promise((resolve, reject) => {
-    // oxlint-disable-next-line promise/prefer-await-to-callbacks
+  await new Promise((resolve, reject) => {
     unzip(bytes, (error, files) => {
       if (error) {
         reject(error);

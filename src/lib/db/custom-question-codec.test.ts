@@ -15,11 +15,11 @@ import {
   validateDraft,
 } from "./custom-question-codec.ts";
 import type { StoredCustomQuestion } from "./custom-question-codec.ts";
-import { customContentRowId } from "./keys.ts";
+import { customContentRowId, mediaIdFromHash } from "./keys.ts";
 import type { Language, MediaId, CustomQuestionDraft } from "./types.ts";
 
 const mediaId = (hex: string): MediaId =>
-  hex.repeat(64).slice(0, 64) as MediaId;
+  mediaIdFromHash(hex.repeat(64).slice(0, 64));
 
 const IMAGE = mediaId("a");
 
@@ -54,7 +54,9 @@ const storedFixture = (): StoredCustomQuestion => {
 
 describe(validateDraft, () => {
   it("accepts a complete draft", () => {
-    expect(() => validateDraft(baseDraft())).not.toThrow();
+    expect(() => {
+      validateDraft(baseDraft());
+    }).not.toThrow();
   });
 
   it("accepts an image-only question", () => {
@@ -63,7 +65,9 @@ describe(validateDraft, () => {
       q: { text: {}, image: new Blob(["x"], { type: "image/png" }) },
     };
 
-    expect(() => validateDraft(draft)).not.toThrow();
+    expect(() => {
+      validateDraft(draft);
+    }).not.toThrow();
   });
 
   it("rejects every malformed draft with a precise message", () => {
@@ -193,7 +197,7 @@ describe(validateDraft, () => {
 
     const unrejected = cases.flatMap(([label, draft, message]) => {
       try {
-        validateDraft(draft as CustomQuestionDraft);
+        validateDraft(Object.assign(baseDraft(), draft));
         return [`${label}: did not throw`];
       } catch (error) {
         const thrown = error instanceof Error ? error.message : String(error);
@@ -302,7 +306,10 @@ describe("row mapping", () => {
 
   it("maps language content to a content row and back", () => {
     const stored = storedFixture();
-    const content = stored.content.ro!;
+    const content = stored.content.ro;
+    if (content === undefined) {
+      throw new Error("expected Romanian content");
+    }
     const rowId = customContentRowId(stored.id, "ro");
 
     const row = contentRow(stored.id, "ro", content);

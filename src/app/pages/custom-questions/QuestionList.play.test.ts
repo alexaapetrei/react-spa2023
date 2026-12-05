@@ -65,25 +65,26 @@ describe(QuestionList, () => {
     const store = createUserStore();
 
     return Effect.gen(function* rendersQuestions() {
-      yield* Effect.promise(() =>
-        addCustomQuestions(
-          [
-            draft("a", "Older question", {
-              id: "older",
-              createdAt: 1000,
-            }),
-            draft("b", "Newer question", {
-              id: "newer",
-              createdAt: 2000,
-              ans: {
-                a: { text: { ro: "One" } },
-                b: { text: { ro: "Two" } },
-                c: { text: { ro: "Three" } },
-              },
-            }),
-          ],
-          store
-        )
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions(
+            [
+              draft("a", "Older question", {
+                id: "older",
+                createdAt: 1000,
+              }),
+              draft("b", "Newer question", {
+                id: "newer",
+                createdAt: 2000,
+                ans: {
+                  a: { text: { ro: "One" } },
+                  b: { text: { ro: "Two" } },
+                  c: { text: { ro: "Three" } },
+                },
+              }),
+            ],
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionList, {});
@@ -107,14 +108,15 @@ describe(QuestionList, () => {
     const store = createUserStore();
 
     return Effect.gen(function* filtersByCategory() {
-      yield* Effect.promise(() =>
-        addCustomQuestions(
-          [
-            draft("a", "Question in A", { id: "a-question" }),
-            draft("b", "Question in B", { id: "b-question" }),
-          ],
-          store
-        )
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions(
+            [
+              draft("a", "Question in A", { id: "a-question" }),
+              draft("b", "Question in B", { id: "b-question" }),
+            ],
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
@@ -140,11 +142,12 @@ describe(QuestionList, () => {
     const store = createUserStore();
 
     return Effect.gen(function* undoesDelete() {
-      yield* Effect.promise(() =>
-        addCustomQuestions(
-          [draft("a", "Delete me", { id: "to-delete" })],
-          store
-        )
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions(
+            [draft("a", "Delete me", { id: "to-delete" })],
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionList, {});
@@ -170,8 +173,12 @@ describe(QuestionList, () => {
     const store = createUserStore();
 
     return Effect.gen(function* editsQuestion() {
-      yield* Effect.promise(() =>
-        addCustomQuestions([draft("a", "Edit me", { id: "to-edit" })], store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions(
+            [draft("a", "Edit me", { id: "to-edit" })],
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(QuestionList, {});
@@ -218,16 +225,17 @@ describe(QuestionList, () => {
       });
 
       return Effect.gen(function* rendersThumbnail() {
-        yield* Effect.promise(() =>
-          addCustomQuestions(
-            [
-              draft("a", "With image", {
-                id: "with-image",
-                q: { text: { ro: "With image" }, image: blob },
-              }),
-            ],
-            store
-          )
+        yield* Effect.promise(
+          async () =>
+            await addCustomQuestions(
+              [
+                draft("a", "With image", {
+                  id: "with-image",
+                  q: { text: { ro: "With image" }, image: blob },
+                }),
+              ],
+              store
+            )
         );
 
         const play = yield* HtmlPlay.make(QuestionList, {});
@@ -276,10 +284,20 @@ describe(QuestionList, () => {
       return Effect.gen(function* filtersBuiltIns() {
         const play = yield* HtmlPlay.make(QuestionList, { category: "a" });
 
+        yield* play.click(
+          HtmlLocator.role("button", { name: "Caută întrebări" })
+        );
+        yield* play.expect(filterField()).toBeFocused();
         yield* play.type(filterField(), "second");
 
         yield* play.expect(Locator.text("Second prompt")).toExist();
         yield* play.expect(Locator.text("Original prompt")).toBeAbsent();
+        yield* play.click(HtmlLocator.role("button", { name: "Anulează" }));
+        yield* play.expect(filterField()).toBeAbsent();
+        yield* play.expect(Locator.text("Original prompt")).toExist();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Adaugă întrebare" }))
+          .toExist();
       }).pipe(Effect.scoped, Effect.provide(listLayer(store, corpus)));
     });
 
@@ -287,21 +305,22 @@ describe(QuestionList, () => {
       const store = createUserStore();
 
       return Effect.gen(function* resetsEdit() {
-        yield* Effect.promise(() =>
-          saveQuestionEdit(
-            {
-              id: "a-1",
-              categoria: "a",
-              primaryLang: "ro",
-              correct: ["a"],
-              q: { text: { ro: "Edited prompt" } },
-              ans: {
-                a: { text: { ro: "Edited right" } },
-                b: { text: { ro: "Edited wrong" } },
+        yield* Effect.promise(
+          async () =>
+            await saveQuestionEdit(
+              {
+                id: "a-1",
+                categoria: "a",
+                primaryLang: "ro",
+                correct: ["a"],
+                q: { text: { ro: "Edited prompt" } },
+                ans: {
+                  a: { text: { ro: "Edited right" } },
+                  b: { text: { ro: "Edited wrong" } },
+                },
               },
-            },
-            store
-          )
+              store
+            )
         );
 
         const play = yield* HtmlPlay.make(QuestionList, { category: "a" });

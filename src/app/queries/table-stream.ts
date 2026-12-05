@@ -10,9 +10,9 @@ export const tableStream = <A>(
     Effect.acquireRelease(
       Effect.sync(() => {
         const listenerIds = tableIds.map((tableId) =>
-          store.addTableListener(tableId, () =>
-            Queue.offerUnsafe(queue, snapshot())
-          )
+          store.addTableListener(tableId, () => {
+            Queue.offerUnsafe(queue, snapshot());
+          })
         );
         Queue.offerUnsafe(queue, snapshot());
         return listenerIds;

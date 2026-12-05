@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 export const LANGUAGES = ["ro", "en", "de", "hu"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
@@ -37,9 +39,11 @@ export interface QuestionContent {
   ans: Record<string, string>;
 }
 
-declare const mediaIdBrand: unique symbol;
+export const MediaIdSchema = Schema.NonEmptyString.pipe(
+  Schema.brand("MediaId")
+);
 
-export type MediaId = string & { readonly [mediaIdBrand]: true };
+export type MediaId = typeof MediaIdSchema.Type;
 
 export interface MediaRecord {
   id: MediaId;

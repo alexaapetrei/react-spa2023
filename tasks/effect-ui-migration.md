@@ -56,8 +56,7 @@ Preview on 3031 stays the verification surface.
 
 ## Tasks
 
-Sizes are for one subagent. `Gate` means `ultracite check`, `vp check --no-fmt --no-lint`,
-`vp test run` and `vp build` all pass before handback.
+Sizes are for one subagent. `Gate` means `vp check`, `vp test`, and `vp build` all pass before handback.
 
 ### Wave 0 — de-risk (blocking, sequential)
 

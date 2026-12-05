@@ -35,9 +35,9 @@ const LEGACY_QUESTIONS_KEY = "custom-questions";
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
 const pngBlob = (bytes: number[], type: string): Blob =>
   new nodeBuffer.Blob([new Uint8Array(bytes)], { type });
@@ -81,6 +81,10 @@ interface StoredLegacyQuestion {
   q: { text: Record<string, string>; image: Blob };
 }
 
+const isStoredLegacyQuestions = (
+  input: unknown
+): input is StoredLegacyQuestion[] => Array.isArray(input);
+
 const legacyQuestion = (
   id: string,
   categoria: string,
@@ -89,16 +93,22 @@ const legacyQuestion = (
   ans: Record<string, string | LegacyContentFixture>
 ): LegacyQuestionFixture => ({ id, categoria, v, q, ans });
 
-const removeLegacyDatabase = (): Promise<void> => {
+const removeLegacyDatabase = async (): Promise<void> => {
   const { promise, resolve, reject } = Promise.withResolvers<undefined>();
   const request = indexedDB.deleteDatabase(LEGACY_DB_NAME);
-  request.addEventListener("success", () => resolve(undefined));
-  request.addEventListener("error", () => reject(request.error));
-  request.addEventListener("blocked", () => resolve(undefined));
-  return promise;
+  request.addEventListener("success", () => {
+    resolve(undefined);
+  });
+  request.addEventListener("error", () => {
+    reject(request.error);
+  });
+  request.addEventListener("blocked", () => {
+    resolve(undefined);
+  });
+  await promise;
 };
 
-const seedLegacyDatabase = (questions: unknown[]): Promise<void> => {
+const seedLegacyDatabase = async (questions: unknown[]): Promise<void> => {
   const { promise, resolve, reject } = Promise.withResolvers<undefined>();
   const request = indexedDB.open(LEGACY_DB_NAME, 1);
   request.addEventListener("upgradeneeded", () => {
@@ -106,7 +116,9 @@ const seedLegacyDatabase = (questions: unknown[]): Promise<void> => {
       request.result.createObjectStore(LEGACY_STORE_NAME);
     }
   });
-  request.addEventListener("error", () => reject(request.error));
+  request.addEventListener("error", () => {
+    reject(request.error);
+  });
   request.addEventListener("success", () => {
     const database = request.result;
     const transaction = database.transaction(LEGACY_STORE_NAME, "readwrite");
@@ -122,15 +134,19 @@ const seedLegacyDatabase = (questions: unknown[]): Promise<void> => {
       reject(transaction.error);
     });
   });
-  return promise;
+  await promise;
 };
 
-const readLegacyDatabase = (): Promise<StoredLegacyQuestion[] | undefined> => {
+const readLegacyDatabase = async (): Promise<
+  StoredLegacyQuestion[] | undefined
+> => {
   const { promise, resolve, reject } = Promise.withResolvers<
     StoredLegacyQuestion[] | undefined
   >();
   const request = indexedDB.open(LEGACY_DB_NAME);
-  request.addEventListener("error", () => reject(request.error));
+  request.addEventListener("error", () => {
+    reject(request.error);
+  });
   request.addEventListener("success", () => {
     const database = request.result;
     if (!database.objectStoreNames.contains(LEGACY_STORE_NAME)) {
@@ -144,7 +160,8 @@ const readLegacyDatabase = (): Promise<StoredLegacyQuestion[] | undefined> => {
       .get(LEGACY_QUESTIONS_KEY);
     let value: StoredLegacyQuestion[] | undefined;
     get.addEventListener("success", () => {
-      value = get.result;
+      const result: unknown = get.result;
+      value = isStoredLegacyQuestions(result) ? result : undefined;
     });
     transaction.addEventListener("complete", () => {
       database.close();
@@ -155,7 +172,7 @@ const readLegacyDatabase = (): Promise<StoredLegacyQuestion[] | undefined> => {
       reject(transaction.error);
     });
   });
-  return promise;
+  return await promise;
 };
 
 const bytesOf = async (blob: Blob | undefined): Promise<number[]> =>
@@ -171,6 +188,8 @@ interface FakeOpenRequest {
   onsuccess: (() => void) | null;
   onupgradeneeded: (() => void) | null;
 }
+
+const anyNumber = (): unknown => expect.any(Number);
 
 describe("legacy migration", () => {
   beforeEach(async () => {
@@ -381,14 +400,14 @@ describe("legacy migration", () => {
           questionId: "dan-42",
           categoria: "dan",
           verdict: "correct",
-          answeredAt: expect.any(Number),
+          answeredAt: anyNumber(),
           attempts: 1,
         },
         b2: {
           questionId: "b-2",
           categoria: "b",
           verdict: "wrong",
-          answeredAt: expect.any(Number),
+          answeredAt: anyNumber(),
           attempts: 1,
         },
         progressCount: 3,
@@ -662,7 +681,10 @@ describe("legacy migration", () => {
       );
       const writer = vi.fn<
         (drafts: readonly CustomQuestionDraft[]) => Promise<void>
-      >(() => Promise.reject(new Error("writer failed")));
+      >(async () => {
+        await Promise.resolve();
+        throw new Error("writer failed");
+      });
 
       await expect(migrateLegacy(writer, userStore())).rejects.toThrow(
         "writer failed"

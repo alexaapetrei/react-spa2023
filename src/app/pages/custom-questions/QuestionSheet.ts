@@ -192,7 +192,7 @@ const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
         ? QuestionForm(h, {
             key: options.questionId,
             props: {
-              questionId: options.questionId,
+              questionId: options.questionId || undefined,
               category: options.category,
             },
             onEmit: {
@@ -374,8 +374,9 @@ const QuestionSheetBase = Html.component({
     const dragging = model.drag !== null;
     const showing = open || dragging;
     const height = heightOf(open, reveal, model.drag);
-    const label = h.props.label.trim();
-    const title = label.length > 0 ? label : t("custom.editQuestion");
+    const title = t(
+      h.props.questionId ? "custom.editQuestion" : "custom.newQuestion"
+    );
 
     return h.div.class("contents").children(
       showing

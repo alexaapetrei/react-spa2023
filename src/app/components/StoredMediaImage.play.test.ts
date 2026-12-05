@@ -5,12 +5,13 @@ import { Effect, Layer, Stream } from "effect";
 import { describe } from "vite-plus/test";
 
 import { UserData } from "@/app/services/user-data.ts";
+import { mediaIdFromHash } from "@/lib/db/keys";
 import { createUserStore } from "@/lib/db/store";
 import type { MediaId } from "@/lib/db/types";
 
 import { StoredMediaImage } from "./StoredMediaImage.ts";
 
-const mediaId = (value: string): MediaId => value as MediaId;
+const mediaId = (value: string): MediaId => mediaIdFromHash(value);
 
 const mediaLayer = (url: Stream.Stream<string>) =>
   Layer.effect(

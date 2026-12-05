@@ -57,9 +57,7 @@ const makeFailingLayer = (store: MergeableStore) =>
     UserData.layerFor(store),
     UserStore.layerFor(store),
     Query.layer(),
-    LoadCategoria.toLayer(() =>
-      Effect.fail(new Error("The corpus query failed") as never)
-    ),
+    LoadCategoria.toLayer(() => Effect.fail("The corpus query failed")),
     Router.memory({ routes: AppRoute, url: "/sets" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
@@ -118,11 +116,12 @@ describe(SetsPage, () => {
     recordAnswer("a-2", false, store);
 
     return Effect.gen(function* countsProgressAndCustom() {
-      yield* Effect.promise(() =>
-        addCustomQuestions(
-          [customDraft("a", "Custom one"), customDraft("a", "Custom two")],
-          store
-        )
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions(
+            [customDraft("a", "Custom one"), customDraft("a", "Custom two")],
+            store
+          )
       );
 
       const play = yield* HtmlPlay.make(SetsPage, {});
@@ -150,8 +149,9 @@ describe(SetsPage, () => {
     recordAnswer("a-1", true, store);
 
     return Effect.gen(function* removesBuiltIn() {
-      yield* Effect.promise(() =>
-        addCustomQuestions([customDraft("a", "Custom one")], store)
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestions([customDraft("a", "Custom one")], store)
       );
 
       const play = yield* HtmlPlay.make(SetsPage, {});

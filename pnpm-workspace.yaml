@@ -2,6 +2,16 @@ onlyBuiltDependencies:
   - esbuild
 overrides:
   serialize-javascript: ">=7.0.4"
-  vite: "npm:@voidzero-dev/vite-plus-core@8.3.8001"
   workbox-build: 7.4.1
   workbox-window: 7.4.1
+  vite@*: "catalog:"
+  vitest@*: "catalog:"
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vitest: 5.1.2
+  vite-plus: 1.9.0
+peerDependencyRules:
+  allowAny:
+    - vitest
+  allowedVersions:
+    vitest: "*"

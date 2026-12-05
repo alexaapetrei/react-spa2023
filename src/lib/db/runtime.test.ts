@@ -87,11 +87,11 @@ const nextDatabaseName = (): string => {
   return `urssur-runtime-test-${databaseCount}`;
 };
 
-const runRuntime = <A, E>(
+const runRuntime = async <A, E>(
   options: StoreRuntimeOptions,
   effect: Effect.Effect<A, E, StoreRuntime>
 ): Promise<A> =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.scoped(effect.pipe(Effect.provide(StoreRuntime.layerFor(options))))
   );
 
@@ -163,9 +163,9 @@ describe("store runtime", () => {
         }).toStrictEqual({ channel: 1, document: 2 });
 
         store.setRow("progress", "runtime-1", progressRow);
-        yield* Effect.promise(() =>
-          waitFor(() => channel.messages.length === 1)
-        );
+        yield* Effect.promise(async () => {
+          await waitFor(() => channel.messages.length === 1);
+        });
         expect(runtime.crossTab.stats.broadcasts).toBe(1);
       })
     );

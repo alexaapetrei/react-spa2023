@@ -88,12 +88,16 @@ export const saveQuestionEdit = async (
 };
 
 export const removeQuestionEdit = (id: string, store: Store): void => {
-  store.transaction(() => deleteStoredQuestion(store, TABLES, id));
+  store.transaction(() => {
+    deleteStoredQuestion(store, TABLES, id);
+  });
 };
 
 export const restoreQuestionEdit = (
   edit: StoredQuestionEdit,
   store: Store
 ): void => {
-  store.transaction(() => writeStoredQuestion(store, TABLES, edit));
+  store.transaction(() => {
+    writeStoredQuestion(store, TABLES, edit);
+  });
 };

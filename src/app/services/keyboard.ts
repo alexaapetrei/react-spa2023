@@ -53,7 +53,9 @@ export const installKeyboardReveal = (): (() => void) => {
 
   const schedule = (field: HTMLElement): void => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => reveal(field), SETTLE_MS);
+    timer = window.setTimeout(() => {
+      reveal(field);
+    }, SETTLE_MS);
   };
 
   const onFocusIn = (event: FocusEvent): void => {

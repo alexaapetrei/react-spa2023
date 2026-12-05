@@ -36,12 +36,17 @@ import {
   MAX_ANSWERS,
   MIN_ANSWERS,
   draftFromStored,
-  primaryLanguageOfDraft,
   validateDraft,
   correctKeys,
 } from "@/lib/db/custom-question-codec";
 import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
+import {
+  hasDraftLanguage,
+  hasText,
+  incompleteTranslation,
+  primaryLanguageOfDraft,
+} from "@/lib/db/language-policy";
 import { getMedia } from "@/lib/db/media";
 import { questionEditOf } from "@/lib/db/question-edits";
 import { LANGUAGES, isRecord } from "@/lib/db/types";
@@ -61,7 +66,6 @@ const FIRST_CATEGORY = CATEGORY_IDS[0] ?? "a";
 const QUESTION_TABS_LABEL = "Question content language";
 const ANSWER_TABS_LABEL = "Answers content language";
 const CATEGORY_CONTROL_ID = "custom-question-category";
-const PRIMARY_LANGUAGE_CONTROL_ID = "custom-question-primary-language";
 const MAX_IMAGE_BYTES = 1_000_000;
 
 const isDraft = (value: unknown): value is CustomQuestionDraft =>
@@ -124,47 +128,11 @@ const emptyContent = (): ContentFields => ({
 
 const emptyAnswers = (): ContentFields[] => [emptyContent(), emptyContent()];
 
-const hasText = (text: Partial<Record<Language, string>>): boolean =>
-  LANGUAGES.some((language) => (text[language] ?? "").trim().length > 0);
+const hasAnyText = (text: Partial<Record<Language, string>>): boolean =>
+  LANGUAGES.some((language) => hasText(text[language]));
 
 const hasFields = (content: ContentFields): boolean =>
-  hasText(content.text) || content.imageId !== null;
-
-const hasDraftLanguage = (
-  content: CustomQuestionContent,
-  language: Language,
-  allowImage: boolean
-): boolean =>
-  (content.text[language] ?? "").trim().length > 0 ||
-  (allowImage && content.image !== undefined);
-
-const draftTranslationAbsent = (
-  draft: CustomQuestionDraft,
-  language: Language
-): boolean =>
-  (draft.q.text[language] ?? "").trim().length === 0 &&
-  Object.values(draft.ans).every(
-    (answer) => (answer.text[language] ?? "").trim().length === 0
-  );
-
-const draftTranslationComplete = (
-  draft: CustomQuestionDraft,
-  language: Language
-): boolean =>
-  hasDraftLanguage(draft.q, language, false) &&
-  Object.values(draft.ans).every((answer) =>
-    hasDraftLanguage(answer, language, false)
-  );
-
-const incompleteTranslation = (draft: CustomQuestionDraft): boolean => {
-  const primaryLang = primaryLanguageOfDraft(draft);
-  return LANGUAGES.some(
-    (language) =>
-      language !== primaryLang &&
-      !draftTranslationAbsent(draft, language) &&
-      !draftTranslationComplete(draft, language)
-  );
-};
+  hasAnyText(content.text) || content.imageId !== null;
 
 const invalidDraftKey = (draft: CustomQuestionDraft): string => {
   const primaryLang = primaryLanguageOfDraft(draft);
@@ -293,7 +261,12 @@ const draftFromArgs = (
     }
     const draft: CustomQuestionDraft = {
       categoria: args.categoria,
-      primaryLang: args.primaryLang,
+      primaryLang:
+        args.editingId === null
+          ? (LANGUAGES.find(
+              (language) => (question.text[language]?.trim() ?? "").length > 0
+            ) ?? args.primaryLang)
+          : args.primaryLang,
       correct: args.correct.filter((key) =>
         populated.some((item) => item.key === key)
       ),
@@ -476,8 +449,9 @@ const loadSource = (
     }
     const supported = corpusLanguagesOf(categoria);
     const languages = supported.length === 0 ? [...LANGUAGES] : supported;
-    const draft = yield* Effect.promise(() =>
-      corpusDraft(categoria, questionId, languages).catch(() => null)
+    const draft = yield* Effect.promise(
+      async () =>
+        await corpusDraft(categoria, questionId, languages).catch(() => null)
     );
     if (draft === undefined || draft === null) {
       return yield* Effect.fail("custom.errors.storage");
@@ -651,11 +625,15 @@ const invalidFieldOf = (error: string | null): InvalidField | null => {
 const clearError = (error: string | null, cleared: string): string | null =>
   error === cleared ? null : error;
 
+const fixedCategoryOf = (
+  category: string | undefined,
+  fallback: string
+): string => {
+  const resolved = category?.trim().toLowerCase();
+  return resolved === undefined || resolved.length === 0 ? fallback : resolved;
+};
+
 const CategoryControl = Html.ref("QuestionFormCategory", "select");
-const PrimaryLanguageControl = Html.ref(
-  "QuestionFormPrimaryLanguage",
-  "select"
-);
 const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
 const AnswerControl = Html.ref("QuestionFormAnswer", "input");
 
@@ -687,6 +665,7 @@ const QuestionFormModel = Schema.Struct({
   imageErrorSlot: Schema.NullOr(Schema.String),
   imageErrorReason: Schema.Literals(["file", "size"]),
   sourceLoaded: Schema.Boolean,
+  sourceFailed: Schema.Boolean,
 });
 
 type QuestionFormModel = typeof QuestionFormModel.Type;
@@ -695,10 +674,8 @@ const fieldsHaveLanguage = (
   fields: QuestionFields,
   language: Language
 ): boolean =>
-  (fields.question.text[language] ?? "").trim().length > 0 ||
-  fields.answers.some(
-    (answer) => (answer.text[language] ?? "").trim().length > 0
-  );
+  hasText(fields.question.text[language]) ||
+  fields.answers.some((answer) => hasText(answer.text[language]));
 
 const orderedLanguages = (
   visible: readonly Language[],
@@ -781,6 +758,7 @@ const QuestionFormBase = Html.component({
     const selectedCategory = $.props.category?.trim().toLowerCase();
     return {
       ...resetFields(),
+      editingId: $.props.questionId ?? $.props.draft?.id ?? null,
       categoria:
         selectedCategory === undefined || selectedCategory.length === 0
           ? FIRST_CATEGORY
@@ -790,6 +768,7 @@ const QuestionFormBase = Html.component({
       uiLanguage: language,
       status: "idle",
       sourceLoaded: false,
+      sourceFailed: false,
     };
   },
   update: ($, message) =>
@@ -823,24 +802,6 @@ const QuestionFormBase = Html.component({
           visibleLanguages: $.model.visibleLanguages.includes(language)
             ? $.model.visibleLanguages
             : [...$.model.visibleLanguages, language],
-        }),
-      PickedPrimaryLanguage: ({ language }) =>
-        $.evolve({
-          primaryLang: language,
-          visibleLanguages: $.model.visibleLanguages.includes(language)
-            ? $.model.visibleLanguages
-            : [...$.model.visibleLanguages, language],
-          error: (error) =>
-            clearError(
-              clearError(
-                clearError(
-                  clearError(error, "custom.errors.translation"),
-                  "custom.errors.question"
-                ),
-                "custom.errors.answers"
-              ),
-              "custom.errors.correct"
-            ),
         }),
       PickedCategory: ({ categoria }) =>
         $.evolve({
@@ -993,9 +954,19 @@ const QuestionFormBase = Html.component({
           sourceLoaded: true,
         }),
       FailedLoadSource: ({ reason }) =>
-        $.evolve({ status: "idle", error: reason, sourceLoaded: true }),
+        $.evolve({
+          status: "idle",
+          error: reason,
+          sourceLoaded: true,
+          sourceFailed: true,
+        }),
       SubmittedForm: () => {
-        if ($.model.status === "saving") {
+        if (
+          $.model.status === "saving" ||
+          $.model.sourceFailed ||
+          (($.props.questionId !== undefined || $.props.draft !== undefined) &&
+            !$.model.sourceLoaded)
+        ) {
           return $.model;
         }
         const args = {
@@ -1014,8 +985,7 @@ const QuestionFormBase = Html.component({
       SucceededSaveQuestion: ({ id, label }) =>
         $.evolve({
           ...resetFields(),
-          categoria:
-            $.props.category?.trim().toLowerCase() || $.model.categoria,
+          categoria: fixedCategoryOf($.props.category, $.model.categoria),
           primaryLang: $.model.uiLanguage,
           status: "saved",
         }).emit(QuestionFormEvents.Saved({ id, label })),
@@ -1027,8 +997,7 @@ const QuestionFormBase = Html.component({
       PressedCancelEdit: () =>
         $.evolve({
           ...resetFields(),
-          categoria:
-            $.props.category?.trim().toLowerCase() || $.model.categoria,
+          categoria: fixedCategoryOf($.props.category, $.model.categoria),
           primaryLang: $.model.uiLanguage,
           status: "idle",
         }).emit(QuestionFormEvents.Cancelled()),
@@ -1093,6 +1062,22 @@ const QuestionFormBase = Html.component({
           : "custom.errors.image"
       );
 
+    const awaitingSource =
+      (h.props.questionId !== undefined || h.props.draft !== undefined) &&
+      !model.sourceLoaded;
+    if (awaitingSource) {
+      return h.div
+        .attr("role", "status")
+        .class("text-muted-foreground py-4 text-sm")
+        .children(t("custom.loadingQuestion"));
+    }
+    if (model.sourceFailed) {
+      return h.div
+        .attr("role", "alert")
+        .class("text-destructive py-4 text-sm")
+        .children(t("custom.loadQuestionFailed"));
+    }
+
     const fixedCategory = h.props.category !== undefined;
 
     return h.section
@@ -1129,32 +1114,6 @@ const QuestionFormBase = Html.component({
                           ?.children(errorText("category"))
                       ),
                   }),
-              Field(h, {
-                key: "primaryLanguage",
-                props: { id: PRIMARY_LANGUAGE_CONTROL_ID },
-                view: (field) =>
-                  field.root(h.div.class("space-y-2")).children(
-                    field
-                      .label(h.label.class(labelClass))
-                      .children(t("custom.primaryLanguage")),
-                    Select(h, {
-                      key: "primaryLanguage",
-                      element: field.control(
-                        h.select.ref(PrimaryLanguageControl)
-                      ),
-                      value: model.primaryLang,
-                      items: LANGUAGES.map((language) => ({
-                        value: language,
-                        label: languageLabels[language],
-                      })),
-                      onSelect: (language) =>
-                        QuestionFormMessage.PickedPrimaryLanguage({ language }),
-                    }),
-                    h.p
-                      .class("text-muted-foreground text-xs")
-                      .children(t("custom.primaryLanguageHint"))
-                  ),
-              }),
               Field(h, {
                 key: "question",
                 props: { invalid: invalidField === "question" },

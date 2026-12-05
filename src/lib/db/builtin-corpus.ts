@@ -25,17 +25,33 @@ interface MutableBuiltin {
 
 const imageCache = new Map<string, Promise<Blob | undefined>>();
 
-export const loadBuiltinImage = (
+export interface BuiltinAsset {
+  readonly categoria: string;
+  readonly index: number;
+}
+
+export const builtinAssetOf = (
+  question: { readonly i?: number | undefined },
+  categoria: string
+): BuiltinAsset | undefined => {
+  const index = question.i ?? 0;
+  return index > 0 ? { categoria, index } : undefined;
+};
+
+export const builtinAssetPath = ({ categoria, index }: BuiltinAsset): string =>
+  `/img/${categoria}/${index}.jpg`;
+
+export const loadBuiltinImage = async (
   categoria: string,
   imageIndex: number
 ): Promise<Blob | undefined> => {
   if (imageIndex <= 0 || typeof fetch !== "function") {
-    return Promise.resolve(undefined);
+    return undefined;
   }
-  const path = `/img/${categoria}/${imageIndex}.jpg`;
+  const path = builtinAssetPath({ categoria, index: imageIndex });
   const cached = imageCache.get(path);
   if (cached !== undefined) {
-    return cached;
+    return await cached;
   }
   const task = (async (): Promise<Blob | undefined> => {
     try {
@@ -49,7 +65,7 @@ export const loadBuiltinImage = (
   task.catch(() => {
     imageCache.delete(path);
   });
-  return task;
+  return await task;
 };
 
 let cached: Promise<readonly BuiltinQuestion[]> | undefined;
@@ -119,12 +135,14 @@ const build = async (): Promise<readonly BuiltinQuestion[]> => {
   return [...byId.values()];
 };
 
-export const loadBuiltinQuestions = (): Promise<readonly BuiltinQuestion[]> => {
+export const loadBuiltinQuestions = async (): Promise<
+  readonly BuiltinQuestion[]
+> => {
   cached ??= build();
   cached.catch(() => {
     cached = undefined;
   });
-  return cached;
+  return await cached;
 };
 
 export const loadBuiltinQuestionMap = async (): Promise<

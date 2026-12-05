@@ -21,8 +21,8 @@ export class UploadQuestionImage extends Command.Service<UploadQuestionImage>()(
         Effect.gen(function* uploadImage() {
           const stored = yield* Effect.exit(
             Effect.gen(function* storeImage() {
-              const optimized = yield* Effect.promise(() =>
-                optimizeImage(file)
+              const optimized = yield* Effect.promise(
+                async () => await optimizeImage(file)
               );
               return yield* userData.uploadImage(optimized);
             })

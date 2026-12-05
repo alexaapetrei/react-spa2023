@@ -53,7 +53,7 @@ const createFakeChannel = (): FakeChannel => {
     },
     emit(data) {
       for (const listener of listeners) {
-        listener({ data } as MessageEvent<unknown>);
+        listener(new MessageEvent("message", { data }));
       }
     },
   };

@@ -1,4 +1,6 @@
-import { isLanguage } from "./types.ts";
+import { Schema } from "effect";
+
+import { MediaIdSchema, isLanguage } from "./types.ts";
 import type { Language, MediaId } from "./types.ts";
 
 const CONTENT_ROW_SEPARATOR = "|";
@@ -25,5 +27,5 @@ export const mediaIdFromHash = (hex: string): MediaId => {
   if (normalized.length === 0) {
     throw new Error("A media id requires a content hash.");
   }
-  return normalized as MediaId;
+  return Schema.decodeUnknownSync(MediaIdSchema)(normalized);
 };

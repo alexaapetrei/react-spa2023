@@ -50,6 +50,6 @@ export class CategoryCountsQuery extends Query.StreamService<CategoryCountsQuery
 }
 
 export const categoryCountsOf = (
-  result: AsyncResult<readonly CategoryCount[], never>
+  result: AsyncResult<readonly CategoryCount[]>
 ): readonly CategoryCount[] =>
   result._tag === "Success" ? result.value : EMPTY_COUNTS;

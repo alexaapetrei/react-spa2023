@@ -13,9 +13,6 @@ import {
 } from "./progress.ts";
 import { createUserStore } from "./store.ts";
 
-const asType = <T>(value: string | number | boolean | undefined): T =>
-  value as T;
-
 describe("progress store", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -105,9 +102,9 @@ describe("progress store", () => {
 
       recordAnswer("", true, store);
       recordAnswer("   ", true, store);
-      recordAnswer(asType<string>(42), true, store);
-      recordAnswer("a-1", asType<boolean>("yes"), store);
-      recordAnswer("a-1", asType<boolean>(undefined), store);
+      recordAnswer(42, true, store);
+      recordAnswer("a-1", "yes", store);
+      recordAnswer("a-1", undefined, store);
 
       expect(store.getRowCount("progress")).toBe(0);
       expect(progressSnapshot(store)).toStrictEqual({

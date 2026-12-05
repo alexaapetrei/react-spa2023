@@ -34,9 +34,14 @@ const openRuntime = (
         createStorePersistence(target, options.dbName ?? USER_DB_NAME));
     const persistence = yield* Effect.acquireRelease(
       Effect.sync(() => createPersistence(store)),
-      (open) => Effect.promise(() => open.destroy())
+      (open) =>
+        Effect.promise(async () => {
+          await open.destroy();
+        })
     );
-    yield* Effect.promise(() => persistence.ready);
+    yield* Effect.promise(async () => {
+      await persistence.ready;
+    });
     const crossTab = yield* Effect.acquireRelease(
       Effect.sync(() => startCrossTabSync(persistence, options.crossTab)),
       (sync) =>

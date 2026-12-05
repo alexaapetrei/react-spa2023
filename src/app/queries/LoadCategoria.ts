@@ -24,7 +24,7 @@ export class LoadCategoria extends Query.Service<LoadCategoria>()(
   static readonly layer = this.toLayer(
     ({ language }: { readonly language: Language }) =>
       Effect.tryPromise({
-        try: () => loadCategoria(language),
+        try: async () => await loadCategoria(language),
         catch: (cause) =>
           cause instanceof Error ? cause.message : String(cause),
       })

@@ -121,6 +121,16 @@ const measure = async (
   }
 };
 
+const isBlobValue = (value: unknown): value is Blob =>
+  typeof value === "object" &&
+  value !== null &&
+  "arrayBuffer" in value &&
+  "size" in value &&
+  "type" in value &&
+  typeof value.arrayBuffer === "function" &&
+  typeof value.size === "number" &&
+  typeof value.type === "string";
+
 const readBlob = async (id: MediaId): Promise<Blob | undefined> => {
   const db = await openConnection();
   const { promise, resolve, reject } = Promise.withResolvers<
@@ -131,12 +141,13 @@ const readBlob = async (id: MediaId): Promise<Blob | undefined> => {
     .objectStore(BLOBS_STORE)
     .get(id);
   request.addEventListener("success", () => {
-    resolve(request.result as Blob | undefined);
+    const result: unknown = request.result;
+    resolve(isBlobValue(result) ? result : undefined);
   });
   request.addEventListener("error", () => {
     reject(request.error ?? new Error("Failed to read media bytes."));
   });
-  return await promise;
+  return promise;
 };
 
 const hasBlob = async (id: MediaId): Promise<boolean> => {
@@ -152,7 +163,7 @@ const hasBlob = async (id: MediaId): Promise<boolean> => {
   request.addEventListener("error", () => {
     reject(request.error ?? new Error("Failed to inspect media bytes."));
   });
-  return await promise;
+  return promise;
 };
 
 const writeBlob = async (id: MediaId, blob: Blob): Promise<void> => {
@@ -202,7 +213,7 @@ const blobKeys = async (): Promise<IDBValidKey[]> => {
   request.addEventListener("error", () => {
     reject(request.error ?? new Error("Failed to list media bytes."));
   });
-  return await promise;
+  return promise;
 };
 
 const readRecord = (store: Store, id: MediaId): MediaRecord | undefined => {
@@ -293,14 +304,14 @@ const put = async (store: Store, blob: Blob): Promise<MediaId> => {
   return task;
 };
 
-const get = (id: MediaId): Promise<Blob | undefined> => readBlob(id);
+const get = readBlob;
 
 const getRecord = (
   store: Store,
   id: MediaId
 ): Promise<MediaRecord | undefined> => Promise.resolve(readRecord(store, id));
 
-const has = (id: MediaId): Promise<boolean> => hasBlob(id);
+const has = hasBlob;
 
 const remove = async (store: Store, id: MediaId): Promise<void> => {
   await removeBlob(id);
@@ -372,7 +383,7 @@ export const createMediaStore = (store: Store): MediaStore => ({
 export const putMedia = (blob: Blob, store: Store): Promise<MediaId> =>
   put(store, blob);
 
-export const getMedia = (id: MediaId): Promise<Blob | undefined> => get(id);
+export const getMedia = readBlob;
 
 export const getMediaRecord = (
   id: MediaId,

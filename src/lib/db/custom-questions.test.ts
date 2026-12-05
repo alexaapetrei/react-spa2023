@@ -28,9 +28,9 @@ import type { CustomQuestionDraft } from "./types.ts";
 
 const mediaStore = createMediaStore(userStore());
 
-const nodeBuffer = (await vi.importActual("node:buffer")) as {
+const nodeBuffer = await vi.importActual<{
   Blob: new (parts: Uint8Array[], options?: { type?: string }) => Blob;
-};
+}>("node:buffer");
 
 const pngBlob = (): Blob =>
   new nodeBuffer.Blob([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])], {
@@ -67,9 +67,9 @@ const quizText = (
   lang: "ro" | "en" | "de" | "hu"
 ): string => (question.content[lang]?.q.text ?? "").trim();
 
-const seedTranslated = (): Promise<StoredCustomQuestion> => {
+const seedTranslated = async (): Promise<StoredCustomQuestion> => {
   userStore().setValue("lang", "ro");
-  return addCustomQuestion(
+  return await addCustomQuestion(
     {
       categoria: "a",
       correct: ["a"],
@@ -87,6 +87,8 @@ const seedTranslated = (): Promise<StoredCustomQuestion> => {
     userStore()
   );
 };
+
+const anyNumber = (): unknown => expect.any(Number);
 
 describe("custom questions integration", () => {
   beforeEach(async () => {
@@ -479,7 +481,10 @@ describe("custom questions integration", () => {
         store
       );
 
-      const nextId = updated!.id;
+      if (updated === undefined) {
+        throw new Error("expected an updated question");
+      }
+      const nextId = updated.id;
       expect({
         changed: nextId !== created.id,
         prefixed: nextId.startsWith("b-custom-"),
@@ -503,7 +508,7 @@ describe("custom questions integration", () => {
       expect({
         progress: { ...store.getRow("progress", nextId) },
         ids: customQuestionsSnapshot(store).map((question) => question.id),
-        createdAt: updated!.createdAt,
+        createdAt: updated.createdAt,
       }).toStrictEqual({
         progress: {
           questionId: nextId,
@@ -549,8 +554,10 @@ describe("custom questions integration", () => {
       );
       const imageId = created.content.ro?.q.imageId;
 
-      expect(imageId).toBeDefined();
-      await expect(hasMedia(imageId!)).resolves.toBeTruthy();
+      if (imageId === undefined) {
+        throw new Error("expected a stored image");
+      }
+      await expect(hasMedia(imageId)).resolves.toBeTruthy();
 
       await removeCustomQuestion(created.id, store);
 
@@ -560,7 +567,7 @@ describe("custom questions integration", () => {
           store.hasRow("customContent", customContentRowId(created.id, lang))
         ).toBeFalsy();
       }
-      await expect(hasMedia(imageId!)).resolves.toBeTruthy();
+      await expect(hasMedia(imageId)).resolves.toBeTruthy();
       expect(customQuestionsSnapshot(store)).toStrictEqual([]);
     });
 
@@ -593,7 +600,7 @@ describe("custom questions integration", () => {
       const accepted = await Promise.all(
         cases.map(async ([label, draft]) => {
           try {
-            await addCustomQuestion(draft as CustomQuestionDraft, store);
+            await addCustomQuestion(Object.assign(baseDraft(), draft), store);
             return label;
           } catch {
             return null;
@@ -706,7 +713,7 @@ describe("custom questions integration", () => {
           text: "Întrebare despre animale",
           lang: "ro",
           source: "custom",
-          position: expect.any(Number),
+          position: anyNumber(),
         },
       ]);
       expect(searchCustom("animale", userStore(), "en")).toStrictEqual([
@@ -716,7 +723,7 @@ describe("custom questions integration", () => {
           text: "Întrebare despre animale",
           lang: "ro",
           source: "custom",
-          position: expect.any(Number),
+          position: anyNumber(),
         },
       ]);
       expect(searchCustom("animals", userStore(), "en")).toStrictEqual([
@@ -726,7 +733,7 @@ describe("custom questions integration", () => {
           text: "Question about animals",
           lang: "en",
           source: "custom",
-          position: expect.any(Number),
+          position: anyNumber(),
         },
       ]);
     });

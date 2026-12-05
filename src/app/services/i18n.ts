@@ -53,8 +53,8 @@ const readItem = (key: string): string | null =>
 const writeItem = (key: string, value: string): void => {
   try {
     storage()?.setItem(key, value);
-  } catch (error) {
-    void error;
+  } catch {
+    /* ignore */
   }
 };
 
@@ -127,7 +127,7 @@ export const createI18n = (): I18nShape => {
     language: languages.stream,
     current: () => languageOf(instance),
     change: (language) =>
-      Effect.promise(() => instance.changeLanguage(language)).pipe(
+      Effect.promise(async () => await instance.changeLanguage(language)).pipe(
         Effect.asVoid
       ),
     translate,

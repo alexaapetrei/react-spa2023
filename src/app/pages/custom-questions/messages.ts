@@ -1,13 +1,8 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
 
-import { LANGUAGES } from "@/lib/db/types";
+import { LANGUAGES, MediaIdSchema } from "@/lib/db/types";
 import type { Language, MediaId } from "@/lib/db/types";
-
-const isMediaId = (value: unknown): value is MediaId =>
-  typeof value === "string" && value.length > 0;
-
-export const MediaIdSchema = Schema.declare(isMediaId);
 
 const LocalizedText = Schema.Record(Schema.Literals(LANGUAGES), Schema.String);
 
@@ -36,7 +31,6 @@ export type QuestionFields = typeof QuestionFields.Type;
 export const QuestionFormMessage = UiSchema.TaggedEnum({
   ChangedUiLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedContentLanguage: { language: Schema.Literals(LANGUAGES) },
-  PickedPrimaryLanguage: { language: Schema.Literals(LANGUAGES) },
   ToggledAddLanguage: {},
   AddedLanguage: { language: Schema.Literals(LANGUAGES) },
   PickedCategory: { categoria: Schema.String },

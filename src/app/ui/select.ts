@@ -39,7 +39,12 @@ export const Select = <Msg, V extends string = string>(
       .attr("data-slot", "select")
       .attr("aria-label", options.label)
       .value(options.value)
-      .on("change", ({ value }) => options.onSelect(value as V))
+      .on("change", ({ value }) => {
+        const picked = options.items.find((item) => item.value === value);
+        return picked === undefined
+          ? undefined
+          : options.onSelect(picked.value);
+      })
       .children(
         options.items.map((option) =>
           h.option

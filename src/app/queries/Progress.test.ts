@@ -16,7 +16,7 @@ const layerFor = (store: MergeableStore) =>
   Layer.merge(Progress.layerFor(store), Query.layer());
 
 const values = <A, R>(
-  stream: Stream.Stream<AsyncResult<A, never>, never, R>
+  stream: Stream.Stream<AsyncResult<A>, never, R>
 ): Stream.Stream<A, never, R> =>
   stream.pipe(
     Stream.filterMap((result) =>
