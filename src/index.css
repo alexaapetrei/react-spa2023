@@ -253,6 +253,11 @@ html::view-transition-new(action-bar) {
       var(--drawer-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
   }
 
+  /* A transformed ancestor would anchor fixed sheets to the page, not the viewport. */
+  .drawer-content[data-drawer-at-rest] {
+    translate: none;
+  }
+
   .drawer-panel[data-side="left"] {
     translate: calc(0.3 * (var(--drawer-x) - 18rem)) 0;
     transition: translate var(--drawer-duration, 220ms)
@@ -289,8 +294,43 @@ html::view-transition-new(action-bar) {
   transition: none;
 }
 
+/* Question editor: a bottom sheet with the same height-driven reveal. */
+.question-sheet {
+  transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.question-sheet[data-dragging] {
+  transition: none;
+}
+
+/* Keep the save and cancel actions above the sheet edge and the safe area. */
+[data-slot="question-sheet"] [data-slot="question-actions"] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background-color: var(--popover);
+}
+
+[data-slot="question-sheet"] [data-slot="question-actions"] > :first-child {
+  align-self: center;
+}
+
+[data-slot="question-sheet"]
+  [data-slot="question-actions"]
+  button[type="submit"] {
+  flex: 1 1 auto;
+  width: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .category-sheet {
+  .category-sheet,
+  .question-sheet {
     transition-duration: 0ms;
   }
 }

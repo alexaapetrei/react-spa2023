@@ -56,7 +56,7 @@ export const QuestionFormMessage = UiSchema.TaggedEnum({
   LoadedSource: { fields: QuestionFields },
   FailedLoadSource: { reason: Schema.String },
   SubmittedForm: {},
-  SucceededSaveQuestion: { id: Schema.String },
+  SucceededSaveQuestion: { id: Schema.String, label: Schema.String },
   FailedSaveQuestion: { reason: Schema.String },
   PressedCancelEdit: {},
 });

@@ -193,6 +193,7 @@
     },
     "importError": "A készlet importálása nem sikerült. Válassz egy ebből az alkalmazásból exportált, érvényes ZIP-fájlt.",
     "editQuestion": "Kérdés szerkesztése",
+    "closeEditQuestion": "Kérdésszerkesztő bezárása",
     "update": "Kérdés frissítése",
     "cancelEdit": "Szerkesztés megszakítása",
     "builtIn": "Beépített",

@@ -1,11 +1,4 @@
-import {
-  Component,
-  Command,
-  Mount,
-  Router,
-  Subscription,
-  UiSchema,
-} from "@effect/ui";
+import { Component, Command, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { PanelLeft, PanelRight } from "@lucide/icons";
 import { cn } from "cn";
@@ -42,6 +35,7 @@ import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import { selectedCategoryOf } from "./drawer/category.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
+import { LockPageScroll } from "./drawer/scroll-lock.ts";
 import {
   SWIPE_THRESHOLD,
   blocksDrawerSwipe,
@@ -324,37 +318,6 @@ const categoryDragPointerEvents = (): Stream.Stream<ShellMessage> =>
       yield* Effect.never;
     })
   );
-
-const LockPageScroll = Mount.make("LockPageScroll", {}, () =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const { scrollY } = window;
-      const { style } = document.body;
-      const previous = {
-        position: style.position,
-        top: style.top,
-        left: style.left,
-        right: style.right,
-        width: style.width,
-        overflow: style.overflow,
-      };
-      Object.assign(style, {
-        position: "fixed",
-        top: `-${scrollY}px`,
-        left: "0",
-        right: "0",
-        width: "100%",
-        overflow: "hidden",
-      });
-      return { previous, scrollY };
-    }),
-    ({ previous, scrollY }) =>
-      Effect.sync(() => {
-        Object.assign(document.body.style, previous);
-        window.scrollTo(0, scrollY);
-      })
-  ).pipe(Effect.as(Component.noop))
-);
 
 const questionOf = (
   route: AppRoute
@@ -1108,6 +1071,7 @@ const AppShellBase = Html.component({
     const glowEdge = glowEdgeOf(mobileOpenLeft, mobileOpenRight);
     const signedOffset = signedOffsetOf(swipe, mobileOpenLeft, mobileOpenRight);
     const motionStyle = drawerMotionStyle(signedOffset, swipe);
+    const drawerAtRest = swipe === null && !mobileOpen;
     const contentClass = question
       ? "min-w-0 flex-1 md:px-4 md:pt-4"
       : "min-w-0 flex-1 px-4 py-6";
@@ -1154,6 +1118,7 @@ const AppShellBase = Html.component({
             )
           )
           .attr("data-slot", "sidebar-inset")
+          .attr("data-drawer-at-rest", drawerAtRest ? "" : undefined)
           .attr("data-glow-edge", glowEdge)
           .attrs(mobileOpen ? { inert: "" } : {})
           .on("pointerdown", ({ pointerId, x, y, pointerType }) =>

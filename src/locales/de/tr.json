@@ -193,6 +193,7 @@
     },
     "importError": "Dieses Set konnte nicht importiert werden. Wähle eine gültige, von dieser App exportierte ZIP-Datei.",
     "editQuestion": "Frage bearbeiten",
+    "closeEditQuestion": "Frageeditor schließen",
     "update": "Frage aktualisieren",
     "cancelEdit": "Bearbeitung abbrechen",
     "builtIn": "Integriert",
