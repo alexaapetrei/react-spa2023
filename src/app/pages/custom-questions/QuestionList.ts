@@ -511,7 +511,7 @@ const QuestionListBase = Html.component({
               ]
             : [
                 ...shownCustom.map((question, index) =>
-                  h.div.children(
+                  h.div.key(`custom-${question.id}`).children(
                     index > 0 ? Separator(h, { class: "mb-3" }) : undefined,
                     QuestionRow(h, {
                       question,
@@ -537,7 +537,7 @@ const QuestionListBase = Html.component({
                   )
                 ),
                 ...shownBuiltIns.map((question, index) =>
-                  h.div.children(
+                  h.div.key(`builtin-${question.id}`).children(
                     shownCustom.length + index > 0
                       ? Separator(h, { class: "mb-3" })
                       : undefined,

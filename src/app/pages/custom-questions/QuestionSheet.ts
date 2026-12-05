@@ -1,8 +1,9 @@
-import { Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Component, Subscription, UiSchema } from "@effect/ui";
+import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html";
 import { X } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
+import type * as Cause from "effect/Cause";
 
 import { LockPageScroll } from "@/app/components/drawer/scroll-lock.ts";
 import { velocityOver } from "@/app/components/swipe.ts";
@@ -60,10 +61,14 @@ const QuestionSheetMessage = UiSchema.TaggedEnum({
   CancelledHandle: { pointerId: Schema.Number },
   Saved: { id: Schema.String, label: Schema.String },
   Cancelled: {},
-  SettledClose: {},
+  SettledClose: { token: Schema.Number },
+  ViewportChanged: { viewport: Schema.Number },
+  FocusedSheet: {},
+  FocusRestored: {},
 });
 
-const viewportHeight = (): number => globalThis.innerHeight || 800;
+const viewportHeight = (): number =>
+  globalThis.visualViewport?.height ?? globalThis.innerHeight ?? 800;
 
 const fullHeight = (): number =>
   Math.max(CLOSED_HEIGHT, Math.round(viewportHeight() - TOP_GAP));
@@ -95,6 +100,87 @@ const sheetProgressOf = (height: number): number => {
   const full = fullHeight();
   return full === 0 ? 0 : clamp(height / full, 0, 1);
 };
+
+const FocusTarget = Html.ref("QuestionSheetFocus", "button");
+
+let previousFocus: HTMLElement | null = null;
+
+const emitViewport = (
+  queue: Queue.Queue<typeof QuestionSheetMessage.Type, Cause.Done>
+): void => {
+  Queue.offerUnsafe(
+    queue,
+    QuestionSheetMessage.ViewportChanged({ viewport: viewportHeight() })
+  );
+};
+
+const resizeHandler =
+  (
+    queue: Queue.Queue<typeof QuestionSheetMessage.Type, Cause.Done>
+  ): (() => void) =>
+  () => {
+    emitViewport(queue);
+  };
+
+const viewportEvents = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
+  Stream.callback((queue) =>
+    Effect.gen(function* listenForViewport() {
+      const onResize = resizeHandler(queue);
+      globalThis.visualViewport?.addEventListener("resize", onResize);
+      window.addEventListener("resize", onResize);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          globalThis.visualViewport?.removeEventListener("resize", onResize);
+          window.removeEventListener("resize", onResize);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
+
+const focusableInSheet = (): readonly HTMLElement[] => {
+  const panel = document.querySelector("#question-sheet-panel");
+  if (panel === null) {
+    return [];
+  }
+  const selector =
+    'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return [...panel.querySelectorAll<HTMLElement>(selector)].filter(
+    (element) => element.getClientRects().length > 0
+  );
+};
+
+const tabHandler = (event: KeyboardEvent): void => {
+  if (event.key !== "Tab" || event.defaultPrevented) {
+    return;
+  }
+  const focusable = focusableInSheet();
+  const [first] = focusable;
+  const last = focusable.at(-1);
+  if (first === undefined || last === undefined) {
+    return;
+  }
+  const active = document.activeElement;
+  if (event.shiftKey && active === first) {
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    first.focus();
+  }
+};
+
+const focusTrapEvents = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
+  Stream.callback(() =>
+    Effect.gen(function* listenForTab() {
+      const onKeyDown = tabHandler;
+      document.addEventListener("keydown", onKeyDown);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          document.removeEventListener("keydown", onKeyDown);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
 
 const targetLevel = (
   height: number,
@@ -171,6 +257,7 @@ const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
             .children(options.title)
         ),
       Button(h, {
+        element: h.button.ref(FocusTarget),
         variant: "ghost",
         size: "icon-lg",
         class: "shrink-0",
@@ -200,7 +287,6 @@ const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
     .children(
       options.visible
         ? QuestionForm(h, {
-            key: options.questionId,
             props: {
               questionId: options.questionId || undefined,
               category: options.category,
@@ -216,55 +302,90 @@ const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
 const dragPointerEvents = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
   Stream.callback((queue) =>
     Effect.gen(function* listenForDrag() {
-      // eslint-disable-next-line unicorn/consistent-function-scoping
-      const move = (event: PointerEvent): void => {
-        Queue.offerUnsafe(
-          queue,
-          QuestionSheetMessage.MovedHandle({
-            pointerId: event.pointerId,
-            y: event.clientY,
-            t: performance.now(),
-          })
-        );
+      let pending: PointerEvent | undefined;
+      let frame = 0;
+      const flush = (): void => {
+        frame = 0;
+        const event = pending;
+        pending = undefined;
+        if (event !== undefined) {
+          Queue.offerUnsafe(
+            queue,
+            QuestionSheetMessage.MovedHandle({
+              pointerId: event.pointerId,
+              y: event.clientY,
+              t: performance.now(),
+            })
+          );
+        }
       };
-      // eslint-disable-next-line unicorn/consistent-function-scoping
-      const release = (event: PointerEvent): void => {
-        Queue.offerUnsafe(
-          queue,
-          QuestionSheetMessage.ReleasedHandle({
-            pointerId: event.pointerId,
-            y: event.clientY,
-            t: performance.now(),
-          })
-        );
-      };
-      // eslint-disable-next-line unicorn/consistent-function-scoping
-      const cancel = (event: PointerEvent): void => {
-        Queue.offerUnsafe(
-          queue,
-          QuestionSheetMessage.CancelledHandle({ pointerId: event.pointerId })
-        );
+      const onPointer = (event: PointerEvent): void => {
+        if (event.type === "pointermove") {
+          if (typeof requestAnimationFrame !== "function") {
+            Queue.offerUnsafe(
+              queue,
+              QuestionSheetMessage.MovedHandle({
+                pointerId: event.pointerId,
+                y: event.clientY,
+                t: performance.now(),
+              })
+            );
+            return;
+          }
+          pending = event;
+          if (frame === 0) {
+            frame = requestAnimationFrame(flush);
+          }
+          return;
+        }
+        if (frame !== 0) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        pending = undefined;
+        if (event.type === "pointerup") {
+          Queue.offerUnsafe(
+            queue,
+            QuestionSheetMessage.ReleasedHandle({
+              pointerId: event.pointerId,
+              y: event.clientY,
+              t: performance.now(),
+            })
+          );
+        } else {
+          Queue.offerUnsafe(
+            queue,
+            QuestionSheetMessage.CancelledHandle({
+              pointerId: event.pointerId,
+            })
+          );
+        }
       };
 
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", release);
-      window.addEventListener("pointercancel", cancel);
+      window.addEventListener("pointermove", onPointer);
+      window.addEventListener("pointerup", onPointer);
+      window.addEventListener("pointercancel", onPointer);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", release);
-          window.removeEventListener("pointercancel", cancel);
+          window.removeEventListener("pointermove", onPointer);
+          window.removeEventListener("pointerup", onPointer);
+          window.removeEventListener("pointercancel", onPointer);
+          if (frame !== 0) {
+            cancelAnimationFrame(frame);
+          }
         })
       );
       yield* Effect.never;
     })
   );
 
-const closeSettled = (): Stream.Stream<typeof QuestionSheetMessage.Type> =>
+const closeSettled = (
+  token: number
+): Stream.Stream<typeof QuestionSheetMessage.Type> =>
   Stream.callback((queue) =>
     Effect.gen(function* settleClose() {
       yield* Effect.sleep(`${SETTLE_MS} millis`);
-      Queue.offerUnsafe(queue, QuestionSheetMessage.SettledClose());
+      Queue.offerUnsafe(queue, QuestionSheetMessage.SettledClose({ token }));
       yield* Effect.never;
     })
   );
@@ -282,6 +403,8 @@ const QuestionSheetBase = Html.component({
     language: Schema.Literals(LANGUAGES),
     drag: Schema.NullOr(DragState),
     closing: Schema.Boolean,
+    closeToken: Schema.Number,
+    viewport: Schema.Number,
   }),
   message: QuestionSheetMessage,
   events: QuestionSheetEvents,
@@ -290,12 +413,17 @@ const QuestionSheetBase = Html.component({
     language: currentLanguage(),
     drag: null,
     closing: false,
+    closeToken: 0,
+    viewport: viewportHeight(),
   }),
   update: ($, message) =>
     QuestionSheetMessage.match(message, {
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       RequestedClose: () =>
-        $.evolve({ closing: true }).emit(QuestionSheetEvents.RequestedClose()),
+        $.evolve({
+          closing: true,
+          closeToken: $.model.closeToken + 1,
+        }).emit(QuestionSheetEvents.RequestedClose()),
       PressedHandle: ({ pointerId, y, t }) => {
         if ($.model.drag !== null) {
           return $.model;
@@ -357,6 +485,8 @@ const QuestionSheetBase = Html.component({
         const settled = $.evolve({
           drag: null,
           closing: target === "closed",
+          closeToken:
+            target === "closed" ? $.model.closeToken + 1 : $.model.closeToken,
         });
         if (target === "closed") {
           return settled.emit(QuestionSheetEvents.RequestedClose());
@@ -370,13 +500,24 @@ const QuestionSheetBase = Html.component({
           ? $.evolve({ drag: null })
           : $.model,
       Saved: ({ id, label }) =>
-        $.evolve({ closing: true }).emit(
-          QuestionSheetEvents.Saved({ id, label })
-        ),
+        $.evolve({
+          closing: true,
+          closeToken: $.model.closeToken + 1,
+        }).emit(QuestionSheetEvents.Saved({ id, label })),
       Cancelled: () =>
-        $.evolve({ closing: true }).emit(QuestionSheetEvents.Cancelled()),
-      SettledClose: () =>
-        $.model.closing ? $.evolve({ closing: false }) : $.model,
+        $.evolve({
+          closing: true,
+          closeToken: $.model.closeToken + 1,
+        }).emit(QuestionSheetEvents.Cancelled()),
+      SettledClose: ({ token }) =>
+        $.model.closing && $.model.closeToken === token
+          ? $.evolve({ closing: false })
+          : $.model,
+      ViewportChanged: ({ viewport }) =>
+        viewport === $.model.viewport ? $.model : $.evolve({ viewport }),
+      FocusedSheet: () =>
+        $.run(HtmlCommand.focus(FocusTarget, () => Component.noop)),
+      FocusRestored: () => $.model,
     }),
   subscriptions: ({ model, props }) => [
     Subscription.make(
@@ -397,10 +538,30 @@ const QuestionSheetBase = Html.component({
           ),
         ]
       : []),
+    Subscription.make("viewport", viewportEvents()),
+    Subscription.make("focus", props.open, (open) =>
+      Stream.fromEffect(
+        Effect.sync(() => {
+          if (open) {
+            previousFocus =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+            return QuestionSheetMessage.FocusedSheet();
+          }
+          previousFocus?.focus();
+          previousFocus = null;
+          return QuestionSheetMessage.FocusRestored();
+        })
+      )
+    ),
+    ...(props.open ? [Subscription.make("focusTrap", focusTrapEvents())] : []),
     ...(model.drag === null
       ? []
       : [Subscription.make("drag", dragPointerEvents())]),
-    ...(model.closing ? [Subscription.make("close", closeSettled())] : []),
+    ...(model.closing
+      ? [Subscription.make("close", closeSettled(model.closeToken))]
+      : []),
   ],
   view: (h, model) => {
     const t = (key: string): string => translate(model.language, key);

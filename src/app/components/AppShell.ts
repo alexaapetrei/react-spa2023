@@ -1165,7 +1165,8 @@ const AppShellBase = Html.component({
               props: {
                 open: categoryExpanded,
                 dragging: model.categoryDrag !== null,
-                height: categoryHeight,
+                height: categoryFullHeight(),
+                clip: Math.max(0, categoryFullHeight() - categoryHeight),
                 selected: selectedCategory?.id,
               },
               onEmit: {

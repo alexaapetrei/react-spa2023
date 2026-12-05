@@ -67,6 +67,7 @@ const CategorySheetBase = Html.component({
     open: Schema.Boolean,
     dragging: Schema.Boolean,
     height: Schema.Number,
+    clip: Schema.Number,
     selected: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({
@@ -137,7 +138,10 @@ const CategorySheetBase = Html.component({
         .attr("data-open", expanded ? "" : undefined)
         .attr("aria-hidden", expanded ? undefined : "true")
         .attr("inert", expanded ? undefined : "")
-        .style({ height: `${Math.max(0, h.props.height)}px` })
+        .style({
+          height: `${Math.max(0, h.props.height)}px`,
+          "--category-clip": `${Math.max(0, h.props.clip)}px`,
+        })
         .children(
           h.div
             .class(

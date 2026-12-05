@@ -285,12 +285,22 @@ html::view-transition-new(action-bar) {
   }
 }
 
-/* Mobile category drawer: the panel height drives the reveal. */
+/* Mobile category drawer: a fixed panel is clipped to the revealed height. */
 .category-sheet {
-  transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  clip-path: inset(0 0 var(--category-clip, 100%) 0);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .category-sheet[data-dragging] {
+  transition: none;
+}
+
+.category-sheet [data-slot="category-handle"] {
+  translate: 0 calc(-1 * var(--category-clip, 0px));
+  transition: translate 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.category-sheet[data-dragging] [data-slot="category-handle"] {
   transition: none;
 }
 
