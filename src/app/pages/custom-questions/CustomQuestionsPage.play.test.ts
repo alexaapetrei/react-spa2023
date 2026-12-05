@@ -120,6 +120,14 @@ describe(CustomQuestionsPage, () => {
         yield* play
           .expect(Locator.attr("data-slot", "question-sheet"))
           .toHaveAttribute("data-reveal", "half");
+        yield* play
+          .expect(
+            Locator.inside(
+              Locator.attr("data-slot", "question-sheet"),
+              HtmlLocator.role("textbox", { name: "Întrebarea" })
+            )
+          )
+          .toBeFocused();
         yield* play.expect(formPanel()).toHaveAttribute("hidden");
         yield* play.expect(savedPanel()).toHaveAttribute("hidden", false);
         yield* play.expect(savedTab()).toHaveAttribute("aria-selected", "true");
