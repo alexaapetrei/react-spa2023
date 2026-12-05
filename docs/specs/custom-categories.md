@@ -209,7 +209,7 @@ Sets, routes, the question form, search, and import consume this registry. No ca
 
 Winning structure: one My Questions page with a page-level selected category.
 
-- **Mobile:** persistent category peek at the top, below the app header (label + question/answered counts); pull it down or tap it for the category drawer. The drawer opens downward and is dismissed upward.
+- **Mobile:** the app header splits into two parts: the page title on the left, and a category control on the right showing the selected label, its question count, and a grip. Tap the control to open the category drawer to half the screen; drag it down to pull the drawer from offscreen above the top bar. The drawer slides in over the header, ends above the bottom edge with a grab handle, has no shadow while closed, and locks the page behind it. Pull the handle down for the full drawer, up to close, or dismiss with the backdrop or Escape.
 - **Desktop:** the same content as a left rail.
 - **No card-in-card containers:** sections sit on the page, separated by spacing and a rule. Inputs and the bottom sheet are the only surfaces.
 - The form and the question list inherit the selected category; no category dropdown inside the form on mobile.
@@ -217,7 +217,7 @@ Winning structure: one My Questions page with a page-level selected category.
 - Per-row overflow: rename and delete for custom categories, remove for built-ins.
 - Create: four stacked label inputs; at least one required; no duplicate check.
 - Question form: primary-language select, language tabs with a missing-translation marker, answers, correct checkboxes, image picker (1 MB), Save on the page.
-- Import/export: visible in the desktop header, inside the overflow menu on mobile.
+- Import/export has its own tab on My Questions, next to the new-question and saved-question tabs.
 - Empty custom category: "No questions yet" plus Add question in the same page context.
 - Accessibility: sheet and drawer are focus-trapped and dismissible; the slide has a keyboard path (`End`); every input has a label; tap targets at least 44 px.
 

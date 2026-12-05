@@ -40,7 +40,10 @@ import {
   CardTitle,
 } from "@/app/ui/card.ts";
 import { labelOf } from "@/lib/db/categories";
-import { toQuizQuestion } from "@/lib/db/custom-question-codec";
+import {
+  mergedBuiltInQuestion,
+  toQuizQuestion,
+} from "@/lib/db/custom-question-codec";
 import type { StoredCustomQuestion } from "@/lib/db/custom-question-codec";
 import { restoreCategory } from "@/lib/db/hidden-categories";
 import { categoryStats } from "@/lib/db/progress";
@@ -112,10 +115,9 @@ const questionsFor = (
 ): readonly Category[] => {
   const editById = new Map(edits.map((edit) => [edit.id, edit]));
   return [
-    ...(corpus?.[categoria] ?? []).map((question) => {
-      const edit = editById.get(question.id);
-      return edit === undefined ? question : toQuizQuestion(edit, language);
-    }),
+    ...(corpus?.[categoria] ?? []).map((question) =>
+      mergedBuiltInQuestion(question, editById.get(question.id), language)
+    ),
     ...custom.flatMap((question) =>
       question.categoria === categoria
         ? [toQuizQuestion(question, language)]

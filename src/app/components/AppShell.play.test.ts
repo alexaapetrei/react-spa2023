@@ -43,6 +43,11 @@ const touch = (x: number, y: number) => ({
 
 const inset = Locator.attr("data-slot", "sidebar-inset");
 
+const categoryTrigger = () => Locator.attr("data-slot", "category-trigger");
+const categorySheet = () => Locator.attr("data-slot", "category-sheet");
+const categoryRow = (name: string) =>
+  Locator.inside(categorySheet(), Locator.text(name));
+
 const openLeft = Locator.attr("data-drawer", "left");
 const openRight = Locator.attr("data-drawer", "right");
 const closed = Locator.attr("data-drawer", "closed");
@@ -347,5 +352,115 @@ describe("App shell", () => {
 
       yield* play.expect(closed).toExist();
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("opens the category drawer from the title trigger", () =>
+    Effect.gen(function* opensCategories() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.CustomQuestions({ search: {} }),
+      });
+
+      yield* play.expect(categoryTrigger()).toExist();
+      yield* play.expect(categoryTrigger()).toHaveText(/Motociclete/u);
+      yield* play.expect(categoryTrigger()).toHaveText(/394 întrebări/u);
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "false");
+
+      yield* play.click(categoryTrigger());
+
+      yield* play.expect(categorySheet()).toHaveAttribute("data-open", "");
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "true");
+      yield* play
+        .expect(Locator.attr("data-slot", "category-handle"))
+        .toExist();
+
+      yield* play.click(Locator.attr("data-slot", "category-handle"));
+
+      yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
+  );
+
+  it.effect("pulls the category drawer down from the trigger", () =>
+    Effect.gen(function* pullsCategories() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.CustomQuestions({ search: {} }),
+      });
+
+      yield* play.fire(categoryTrigger(), "pointerdown", touch(100, 60));
+      yield* play.fire(categoryTrigger(), "pointermove", touch(100, 500));
+      yield* play.fire(categoryTrigger(), "pointerup", touch(100, 500));
+
+      yield* play.expect(categorySheet()).toHaveAttribute("data-open", "");
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "true");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
+  );
+
+  it.effect("pushes the category drawer up from its bottom handle", () =>
+    Effect.gen(function* pushesCategories() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.CustomQuestions({ search: {} }),
+      });
+
+      yield* play.click(categoryTrigger());
+      yield* play.expect(categorySheet()).toHaveAttribute("data-open", "");
+
+      const handle = Locator.attr("data-slot", "category-handle");
+      yield* play.fire(handle, "pointerdown", touch(100, 600));
+      yield* play.fire(handle, "pointermove", touch(100, 100));
+      yield* play.fire(handle, "pointerup", touch(100, 100));
+
+      yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "false");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
+  );
+
+  it.effect("closes the category drawer on a tap and keeps the URL", () =>
+    Effect.gen(function* closesCategories() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.CustomQuestions({ search: {} }),
+      });
+      const router = yield* Router.Router;
+
+      yield* play.click(categoryTrigger());
+      yield* play.click(Locator.attr("data-slot", "category-handle"));
+
+      yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "false");
+      assert.strictEqual(router.location().url, "/intrebari");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
+  );
+
+  it.effect("selects a category from the drawer and updates the URL", () =>
+    Effect.gen(function* selectsCategory() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.CustomQuestions({ search: {} }),
+      });
+      const router = yield* Router.Router;
+
+      yield* play.click(categoryTrigger());
+      yield* play.click(categoryRow("Autoturisme"));
+
+      yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
+      assert.strictEqual(router.location().url, "/intrebari?category=b");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
   );
 });

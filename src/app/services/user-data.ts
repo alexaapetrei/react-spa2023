@@ -2,16 +2,27 @@ import { Context, Effect, Layer, Queue, Stream } from "effect";
 import type { MergeableStore, Store } from "tinybase";
 
 import { Categories } from "@/app/queries/Categories.ts";
+import { CategoryCountsQuery } from "@/app/queries/CategoryCounts.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
 import { Progress } from "@/app/queries/Progress.ts";
 import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
+import {
+  loadBuiltinImage,
+  loadBuiltinQuestions,
+} from "@/lib/db/builtin-corpus";
+import type { BuiltinQuestion } from "@/lib/db/builtin-corpus";
 import { categoriesSnapshot } from "@/lib/db/categories";
 import {
   categoryDeleteCounts as countsForCategory,
   deleteCategory as deleteCategoryCascade,
 } from "@/lib/db/category-delete";
 import type { CategoryDeleteCounts } from "@/lib/db/category-delete";
-import { draftFromStored } from "@/lib/db/custom-question-codec";
+import { mapConcurrent } from "@/lib/db/concurrency";
+import { correctKeys, draftFromStored } from "@/lib/db/custom-question-codec";
+import type {
+  StoredAnswerContent,
+  StoredQuestionContent,
+} from "@/lib/db/custom-question-codec";
 import {
   addCustomQuestion,
   addCustomQuestions,
@@ -30,14 +41,25 @@ import {
   recordAnswer,
 } from "@/lib/db/progress";
 import {
+  questionEditsSnapshot,
   removeQuestionEdit,
   restoreQuestionEdit,
   saveQuestionEdit,
 } from "@/lib/db/question-edits";
 import type { StoredQuestionEdit } from "@/lib/db/question-edits";
-import type { CustomQuestionDraft, Language, MediaId } from "@/lib/db/types";
+import { LANGUAGES } from "@/lib/db/types";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+} from "@/lib/db/types";
 import { buildQuestionSetZip } from "@/lib/db/zip";
-import type { ParsedQuestionSet } from "@/lib/db/zip";
+import type {
+  ExportableBuiltin,
+  ExportableBuiltinLanguage,
+  ParsedQuestionSet,
+} from "@/lib/db/zip";
 
 import { UserStore } from "./user-store.ts";
 
@@ -80,8 +102,116 @@ export interface UserDataShape {
   readonly importSet: (
     input: readonly CustomQuestionDraft[] | QuestionSetImport
   ) => Effect.Effect<ImportResult>;
-  readonly exportSet: () => Effect.Effect<Blob>;
+  readonly exportSet: (options?: {
+    readonly scope?: QuestionSetExportScope;
+  }) => Effect.Effect<Blob>;
 }
+
+export type QuestionSetExportScope = "all" | "custom";
+
+const exportContent = async (
+  content: StoredAnswerContent,
+  language: Language
+): Promise<CustomQuestionContent> => {
+  const image =
+    content.imageId === undefined ? undefined : await getMedia(content.imageId);
+  return image === undefined
+    ? { text: { [language]: content.text } }
+    : { text: { [language]: content.text }, image };
+};
+
+const builtinLanguageExport = async (
+  content: StoredQuestionContent,
+  correct: string,
+  language: Language
+): Promise<ExportableBuiltinLanguage> => ({
+  correct: correctKeys(correct),
+  question: await exportContent(content.q, language),
+  answers: Object.fromEntries(
+    await Promise.all(
+      Object.entries(content.ans).map(async ([key, answer]) => [
+        key,
+        await exportContent(answer, language),
+      ])
+    )
+  ),
+});
+
+const builtinLanguages = async (
+  builtin: BuiltinQuestion,
+  edit: StoredQuestionEdit | undefined
+): Promise<Partial<Record<Language, ExportableBuiltinLanguage>>> => {
+  const entries = await Promise.all(
+    LANGUAGES.map(async (language) => {
+      const content = edit?.content[language];
+      if (content !== undefined && edit !== undefined) {
+        const value = await builtinLanguageExport(
+          content,
+          content.correct ?? edit.v,
+          language
+        );
+        return [language, value] as const;
+      }
+      const corpus = builtin.languages[language];
+      if (corpus === undefined) {
+        return;
+      }
+      return [
+        language,
+        {
+          correct: corpus.correct,
+          question: { text: { [language]: corpus.text } },
+          answers: Object.fromEntries(
+            Object.entries(corpus.answers).map(([key, text]) => [
+              key,
+              { text: { [language]: text } },
+            ])
+          ),
+        },
+      ] as const;
+    })
+  );
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is readonly [Language, ExportableBuiltinLanguage] =>
+        entry !== undefined
+    )
+  );
+};
+
+const builtinExports = async (
+  edits: readonly StoredQuestionEdit[],
+  visible: ReadonlySet<string>
+): Promise<ExportableBuiltin[]> => {
+  const builtins = await loadBuiltinQuestions();
+  const editById = new Map(edits.map((edit) => [edit.id, edit] as const));
+  const exported = await mapConcurrent(
+    builtins.filter((builtin) => visible.has(builtin.categoria)),
+    8,
+    async (builtin) => {
+      const languages = await builtinLanguages(
+        builtin,
+        editById.get(builtin.id)
+      );
+      if (Object.keys(languages).length === 0) {
+        return;
+      }
+      const image = await loadBuiltinImage(
+        builtin.categoria,
+        builtin.imageIndex
+      );
+      const base = {
+        id: builtin.id,
+        categoria: builtin.categoria,
+        languages,
+      };
+      return image === undefined ? base : { ...base, image };
+    }
+  );
+  return exported.filter(
+    (entry): entry is ExportableBuiltin => entry !== undefined
+  );
+};
 
 const createMediaUrl = (id: MediaId): Stream.Stream<string | undefined> =>
   Stream.callback<string | undefined>((queue) =>
@@ -172,12 +302,26 @@ const createUserData = (store: Store): UserDataShape => ({
         language: input.language,
       });
     }),
-  exportSet: () =>
+  exportSet: (options) =>
     Effect.promise(async () => {
+      const storedQuestions = customQuestionsSnapshot(store);
+      const categories = categoriesSnapshot(store);
+      if ((options?.scope ?? "all") === "custom") {
+        const drafts = await Promise.all(storedQuestions.map(draftFromStored));
+        const customCategories = categories.filter(
+          (category) => !category.builtIn
+        );
+        return await buildQuestionSetZip(drafts, customCategories, [], []);
+      }
+      const storedEdits = questionEditsSnapshot(store);
+      const visible = new Set(categories.map((category) => category.id));
       const drafts = await Promise.all(
-        customQuestionsSnapshot(store).map(draftFromStored)
+        storedQuestions
+          .filter((question) => visible.has(question.categoria))
+          .map(draftFromStored)
       );
-      return await buildQuestionSetZip(drafts, categoriesSnapshot(store));
+      const builtins = await builtinExports(storedEdits, visible);
+      return await buildQuestionSetZip(drafts, categories, [], builtins);
     }),
 });
 
@@ -195,13 +339,19 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     Progress.layer,
     CustomQuestions.layer,
     Categories.layer,
+    CategoryCountsQuery.layer,
     QuestionEdits.layer
   );
 
   static layerFor(
     store: MergeableStore
   ): Layer.Layer<
-    UserData | Progress | CustomQuestions | Categories | QuestionEdits
+    | UserData
+    | Progress
+    | CustomQuestions
+    | Categories
+    | CategoryCountsQuery
+    | QuestionEdits
   > {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));
   }

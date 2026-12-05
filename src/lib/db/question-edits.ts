@@ -51,6 +51,14 @@ export const questionEditOf = (
 export const editedQuestionIds = (store: Store): ReadonlySet<string> =>
   new Set(questionEditsSnapshot(store).map((edit) => edit.id));
 
+export const replaceQuestionEdit = (
+  store: Store,
+  edit: StoredQuestionEdit
+): void => {
+  deleteStoredQuestion(store, TABLES, edit.id);
+  writeStoredQuestion(store, TABLES, edit);
+};
+
 export const saveQuestionEdit = async (
   draft: CustomQuestionDraft,
   store: Store
@@ -74,8 +82,7 @@ export const saveQuestionEdit = async (
     mediaIds,
   });
   store.transaction(() => {
-    deleteStoredQuestion(store, TABLES, id);
-    writeStoredQuestion(store, TABLES, edit);
+    replaceQuestionEdit(store, edit);
   });
   return edit;
 };

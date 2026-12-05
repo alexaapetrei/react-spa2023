@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { loadBuiltinQuestionMap } from "./builtin-corpus.ts";
 import { categoriesSnapshot, hiddenCategoryIds } from "./categories.ts";
 import { addCategory } from "./category-write.ts";
 import { customQuestionsSnapshot } from "./custom-questions.ts";
 import { hideCategory } from "./hidden-categories.ts";
 import { importQuestionSet } from "./import-question-set.ts";
+import { questionEditsSnapshot, saveQuestionEdit } from "./question-edits.ts";
 import { createUserStore } from "./store.ts";
 import type { CustomQuestionDraft } from "./types.ts";
 import { ulid } from "./ulid.ts";
-import type { ParsedQuestionSet, QuestionSetCategory } from "./zip.ts";
+import type {
+  ParsedBuiltin,
+  ParsedQuestionEdit,
+  ParsedQuestionSet,
+  QuestionSetCategory,
+} from "./zip.ts";
 
 const CUSTOM_ID = "01j8z6m8c9x4q2v7w3t5y6b1n0";
 const OTHER_ID = "01j8z6m8c9x4q2v7w3t5y6b1n1";
@@ -35,10 +42,27 @@ const v1Draft = (categoria: string, text: string): CustomQuestionDraft => {
 };
 
 const setOf = (
-  version: 1 | 2,
+  version: 1 | 2 | 3,
   drafts: CustomQuestionDraft[],
-  categories: QuestionSetCategory[] = []
-): ParsedQuestionSet => ({ version, categories, drafts });
+  categories: QuestionSetCategory[] = [],
+  edits: ParsedQuestionEdit[] = [],
+  builtins: ParsedBuiltin[] = []
+): ParsedQuestionSet => ({
+  version,
+  categories,
+  drafts,
+  edits,
+  builtins,
+});
+
+const edit = (
+  overrides: Partial<ParsedQuestionEdit> = {}
+): ParsedQuestionEdit => ({
+  id: "b-1",
+  updatedAt: 200,
+  draft: draft("b", { q: { text: { ro: "Editat" } } }),
+  ...overrides,
+});
 
 const category = (id: string, labels: QuestionSetCategory["labels"]) => ({
   id,
@@ -68,7 +92,12 @@ describe(importQuestionSet, () => {
       { language: "ro", now: 100 }
     );
 
-    expect(result).toStrictEqual({ imported: 1, restored: 0 });
+    expect(result).toStrictEqual({
+      imported: 1,
+      restored: 0,
+      edits: 0,
+      categories: 1,
+    });
     expect(
       categoriesSnapshot(store).find((entry) => entry.id === CUSTOM_ID)?.labels
     ).toStrictEqual({ ro: "Legislație nouă", en: "New legislation" });
@@ -144,7 +173,7 @@ describe(importQuestionSet, () => {
       labels: categoriesSnapshot(store).find((entry) => entry.id === customId)
         ?.labels,
     }).toStrictEqual({
-      imported: { imported: 3, restored: 0 },
+      imported: { imported: 3, restored: 0, edits: 0, categories: 1 },
       prima: "a",
       freshId: true,
       third: customId,
@@ -181,7 +210,12 @@ describe(importQuestionSet, () => {
       now: 100,
     });
 
-    expect(result).toStrictEqual({ imported: 1, restored: 1 });
+    expect(result).toStrictEqual({
+      imported: 1,
+      restored: 1,
+      edits: 0,
+      categories: 0,
+    });
     expect(hiddenCategoryIds(store).has("a")).toBeFalsy();
   });
 
@@ -245,5 +279,221 @@ describe(importQuestionSet, () => {
     ).rejects.toThrow("is not between a and t");
 
     expect(customQuestionsSnapshot(store)).toStrictEqual([]);
+  });
+
+  it("imports a v3 built-in edit", async () => {
+    const store = createUserStore();
+
+    const result = await importQuestionSet(setOf(3, [], [], [edit()]), store, {
+      language: "ro",
+      now: 100,
+    });
+
+    expect(result).toStrictEqual({
+      imported: 0,
+      restored: 0,
+      edits: 1,
+      categories: 0,
+    });
+    const [stored] = questionEditsSnapshot(store);
+    expect(stored).toMatchObject({
+      id: "b-1",
+      categoria: "b",
+      createdAt: 200,
+      updatedAt: 200,
+    });
+    expect(stored?.content.ro?.q.text).toBe("Editat");
+  });
+
+  it("replaces an existing built-in edit", async () => {
+    const store = createUserStore();
+    await saveQuestionEdit({ ...draft("b"), id: "b-1" }, store);
+
+    const result = await importQuestionSet(
+      setOf(
+        3,
+        [],
+        [],
+        [
+          edit({
+            updatedAt: 300,
+            draft: draft("b", { q: { text: { ro: "Nou" } } }),
+          }),
+        ]
+      ),
+      store,
+      { language: "ro", now: 400 }
+    );
+
+    expect(result).toStrictEqual({
+      imported: 0,
+      restored: 0,
+      edits: 1,
+      categories: 0,
+    });
+    const edits = questionEditsSnapshot(store);
+    expect(edits).toHaveLength(1);
+    expect(edits[0]?.content.ro?.q.text).toBe("Nou");
+    expect(edits[0]?.updatedAt).toBe(300);
+  });
+
+  it("rejects an edit for an unknown built-in question", async () => {
+    const store = createUserStore();
+
+    await expect(
+      importQuestionSet(setOf(3, [], [], [edit({ id: "z-1" })]), store, {
+        language: "ro",
+        now: 100,
+      })
+    ).rejects.toThrow("does not exist");
+
+    expect(questionEditsSnapshot(store)).toStrictEqual([]);
+  });
+
+  it("rejects an edit whose category does not match its id", async () => {
+    const store = createUserStore();
+
+    await expect(
+      importQuestionSet(
+        setOf(
+          3,
+          [],
+          [],
+          [edit({ draft: draft("a", { q: { text: { ro: "Greșit" } } }) })]
+        ),
+        store,
+        { language: "ro", now: 100 }
+      )
+    ).rejects.toThrow("does not belong");
+
+    expect(questionEditsSnapshot(store)).toStrictEqual([]);
+  });
+
+  it("writes nothing when an edit is invalid", async () => {
+    const store = createUserStore();
+
+    await expect(
+      importQuestionSet(
+        setOf(
+          3,
+          [draft(CUSTOM_ID)],
+          [category(CUSTOM_ID, { ro: "Una" })],
+          [edit({ id: "z-1" })]
+        ),
+        store,
+        { language: "ro", now: 100 }
+      )
+    ).rejects.toThrow("does not exist");
+
+    expect(store.hasRow("categories", CUSTOM_ID)).toBeFalsy();
+    expect(customQuestionsSnapshot(store)).toStrictEqual([]);
+    expect(questionEditsSnapshot(store)).toStrictEqual([]);
+  });
+
+  it("rejects an empty set before writing", async () => {
+    const store = createUserStore();
+
+    await expect(
+      importQuestionSet(setOf(3, [], [], []), store, {
+        language: "ro",
+        now: 100,
+      })
+    ).rejects.toThrow("no questions or edits");
+  });
+
+  it("imports a per-language built-in override", async () => {
+    const store = createUserStore();
+
+    const result = await importQuestionSet(
+      setOf(
+        3,
+        [],
+        [],
+        [],
+        [
+          {
+            id: "b-1",
+            categoria: "b",
+            languages: {
+              ro: {
+                correct: ["b"],
+                q: { text: { ro: "Schimbat" } },
+                ans: {
+                  a: { text: { ro: "Da" } },
+                  b: { text: { ro: "Nu" } },
+                },
+              },
+            },
+          },
+        ]
+      ),
+      store,
+      { language: "ro", now: 100 }
+    );
+
+    expect(result).toStrictEqual({
+      imported: 0,
+      restored: 0,
+      edits: 1,
+      categories: 0,
+    });
+    const storedEdit = questionEditsSnapshot(store).find(
+      (entry) => entry.id === "b-1"
+    );
+    expect(storedEdit?.content.ro?.q.text).toBe("Schimbat");
+    expect(storedEdit?.content.ro?.correct).toBe("b");
+    expect(storedEdit?.content.en).toBeUndefined();
+  });
+
+  it("removes a built-in override when the file matches the bundle", async () => {
+    const store = createUserStore();
+    const corpus = await loadBuiltinQuestionMap();
+    const bundled = corpus.get("b-1");
+    const language = bundled?.languages.ro;
+    if (language === undefined) {
+      throw new Error("Expected b-1 in the built-in corpus.");
+    }
+    const original: ParsedBuiltin = {
+      id: "b-1",
+      categoria: "b",
+      languages: {
+        ro: {
+          correct: language.correct,
+          q: { text: { ro: language.text } },
+          ans: Object.fromEntries(
+            Object.entries(language.answers).map(([key, text]) => [
+              key,
+              { text: { ro: text } },
+            ])
+          ),
+        },
+      },
+    };
+    const changed: ParsedBuiltin = {
+      ...original,
+      languages: {
+        ro: {
+          correct: ["b"],
+          q: { text: { ro: "Schimbat" } },
+          ans: original.languages.ro?.ans ?? {},
+        },
+      },
+    };
+
+    await importQuestionSet(setOf(3, [], [], [], [changed]), store, {
+      language: "ro",
+      now: 100,
+    });
+    expect(
+      questionEditsSnapshot(store).some((entry) => entry.id === "b-1")
+    ).toBeTruthy();
+
+    await importQuestionSet(setOf(3, [], [], [], [original]), store, {
+      language: "ro",
+      now: 200,
+    });
+    expect(
+      questionEditsSnapshot(store).some((entry) => entry.id === "b-1")
+    ).toBeFalsy();
   });
 });

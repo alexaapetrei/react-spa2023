@@ -17,7 +17,6 @@ import {
 } from "@/lib/db/custom-questions";
 import { createUserStore } from "@/lib/db/store";
 
-import { corpusQuestionCount } from "./counts.ts";
 import { CustomQuestionsPage } from "./CustomQuestionsPage.ts";
 
 const pageLayer = (store: MergeableStore) =>
@@ -30,20 +29,19 @@ const pageLayer = (store: MergeableStore) =>
     Router.memory({ routes: AppRoute, url: "/intrebari" })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
-const peek = () => Locator.attr("data-slot", "category-peek");
-const sheet = () => Locator.attr("data-slot", "category-sheet");
-
-const sheetRow = (name: string) => Locator.inside(sheet(), Locator.text(name));
-
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
 
 const formPanel = () => Locator.attr("id", "custom-questions-form");
 
 const savedPanel = () => Locator.attr("id", "custom-questions-saved");
 
+const transferPanel = () => Locator.attr("id", "custom-questions-transfer");
+
 const newTab = () => HtmlLocator.role("tab", { name: "Întrebare nouă" });
 
 const savedTab = () => HtmlLocator.role("tab", { name: "Întrebările tale" });
+
+const transferTab = () => HtmlLocator.role("tab", { name: "Import / Export" });
 
 const draft = (categoria: string, text: string) => ({
   categoria,
@@ -60,56 +58,6 @@ describe(CustomQuestionsPage, () => {
     localStorage.clear();
   });
 
-  it.effect(
-    "shows the selected category and its count in the mobile peek",
-    () => {
-      const store = createUserStore();
-
-      return Effect.gen(function* showsPeek() {
-        yield* Effect.promise(() =>
-          addCustomQuestion(draft("a", "Prima întrebare"), store)
-        );
-
-        const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
-
-        yield* play.expect(peek()).toExist();
-        yield* play.expect(peek()).toHaveText(/Motociclete/u);
-        yield* play
-          .expect(peek())
-          .toHaveText(
-            new RegExp(`${corpusQuestionCount("a") + 1} întrebări`, "u")
-          );
-        yield* play.expect(categoryField()).toBeAbsent();
-      }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
-    }
-  );
-
-  it.effect(
-    "selects a category from the mobile sheet and updates the URL",
-    () => {
-      const store = createUserStore();
-
-      return Effect.gen(function* selectsFromSheet() {
-        const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
-        const router = yield* Router.Router;
-
-        yield* play.click(
-          HtmlLocator.role("button", {
-            name: "Deschide categoriile",
-          })
-        );
-
-        yield* play.expect(sheet()).toExist();
-
-        yield* play.click(sheetRow("Autoturisme"));
-
-        yield* play.expect(peek()).toHaveAttribute("aria-expanded", "false");
-        yield* play.expect(peek()).toHaveText(/Autoturisme/u);
-        assert.strictEqual(router.location().url, "/intrebari?category=b");
-      }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
-    }
-  );
-
   it.effect("saves the form under the page category without a select", () => {
     const store = createUserStore();
 
@@ -119,7 +67,6 @@ describe(CustomQuestionsPage, () => {
       });
 
       yield* play.expect(categoryField()).toBeAbsent();
-      yield* play.expect(peek()).toHaveText(/Autoturisme/u);
 
       yield* play.type(
         HtmlLocator.role("textbox", { name: "Întrebarea" }),
@@ -186,6 +133,28 @@ describe(CustomQuestionsPage, () => {
 
       yield* play.expect(formPanel()).toHaveAttribute("hidden", false);
       yield* play.expect(savedPanel()).toHaveAttribute("hidden");
+    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
+  });
+
+  it.effect("puts import and export in their own tab", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* transfersFromTab() {
+      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
+
+      yield* play.expect(transferPanel()).toHaveAttribute("hidden");
+
+      yield* play.click(transferTab());
+
+      yield* play.expect(formPanel()).toHaveAttribute("hidden");
+      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
+      yield* play.expect(transferPanel()).toHaveAttribute("hidden", false);
+      yield* play
+        .expect(HtmlLocator.role("button", { name: /Exportă/u }))
+        .toExist();
+      yield* play
+        .expect(Locator.attr("accept", ".zip,application/zip"))
+        .toExist();
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 });

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { Category } from "../quiz-types.ts";
 import {
   contentFromRow,
   contentRow,
   contentSearchText,
   draftFromStored,
+  mergedBuiltInQuestion,
   metaFromRow,
   primaryLanguageOfContent,
   questionRow,
@@ -315,6 +317,7 @@ describe("row mapping", () => {
       },
       search: "intrebare raspuns a raspuns b",
       imageId: null,
+      correct: "a",
     });
     expect(contentFromRow(rowId, row)).toStrictEqual({
       questionId: "a-custom-1",
@@ -478,6 +481,34 @@ describe(toQuizQuestion, () => {
 
     expect(Object.keys(converted.ans)).toStrictEqual(["a", "b"]);
     expect(converted.v).toBe("ac");
+  });
+
+  it("applies a built-in edit only to languages it contains", () => {
+    const builtIn: Category = {
+      id: "b-1",
+      q: "Original",
+      ans: { a: "Yes", b: "No" },
+      v: "a",
+    };
+    const edit: StoredCustomQuestion = {
+      id: "b-1",
+      categoria: "b",
+      primaryLang: "ro",
+      v: "a",
+      createdAt: 1000,
+      updatedAt: 2000,
+      content: {
+        ro: {
+          q: { text: "Editat" },
+          ans: { a: { text: "Da" }, b: { text: "Nu" } },
+          correct: "b",
+        },
+      },
+    };
+
+    expect(toQuizQuestion(edit, "ro").v).toBe("b");
+    expect(mergedBuiltInQuestion(builtIn, edit, "ro").v).toBe("b");
+    expect(mergedBuiltInQuestion(builtIn, edit, "en")).toBe(builtIn);
   });
 });
 

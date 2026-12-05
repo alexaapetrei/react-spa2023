@@ -280,7 +280,7 @@ html::view-transition-new(action-bar) {
   }
 }
 
-/* Mobile category blind: the panel height carries the category bar at its bottom edge. */
+/* Mobile category drawer: the panel height drives the reveal. */
 .category-sheet {
   transition: height 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

@@ -1,8 +1,12 @@
 import type { Store } from "tinybase";
 
 import type { CategoryLabels } from "../categories.ts";
+import { loadBuiltinImage, loadBuiltinQuestionMap } from "./builtin-corpus.ts";
+import type { BuiltinLanguage } from "./builtin-corpus.ts";
+import { builtInQuestionCategory } from "./builtin-questions.ts";
 import { hiddenCategoryIds, isBuiltInCategory } from "./categories.ts";
 import { addCategory } from "./category-write.ts";
+import { mapConcurrent } from "./concurrency.ts";
 import {
   collectDraftImages,
   contentRow,
@@ -11,14 +15,32 @@ import {
   storedFromDraft,
   validateDraft,
 } from "./custom-question-codec.ts";
-import type { StoredCustomQuestion } from "./custom-question-codec.ts";
+import type {
+  StoredCustomQuestion,
+  StoredQuestionContent,
+} from "./custom-question-codec.ts";
 import { restoreCategory } from "./hidden-categories.ts";
 import { customContentRowId } from "./keys.ts";
 import { putMedia } from "./media.ts";
+import {
+  questionEditsSnapshot,
+  removeQuestionEdit,
+  replaceQuestionEdit,
+} from "./question-edits.ts";
+import type { StoredQuestionEdit } from "./question-edits.ts";
 import { LANGUAGES } from "./types.ts";
-import type { CustomQuestionDraft, Language, MediaId } from "./types.ts";
+import type {
+  CustomQuestionContent,
+  CustomQuestionDraft,
+  Language,
+  MediaId,
+} from "./types.ts";
 import { ulid } from "./ulid.ts";
-import type { ParsedQuestionSet } from "./zip.ts";
+import type {
+  ParsedBuiltin,
+  ParsedBuiltinLanguage,
+  ParsedQuestionSet,
+} from "./zip.ts";
 
 const ANSWER_KEY = /^[a-t]$/u;
 
@@ -30,6 +52,8 @@ export interface ImportQuestionSetOptions {
 export interface ImportedQuestionSetSummary {
   readonly imported: number;
   readonly restored: number;
+  readonly edits: number;
+  readonly categories: number;
 }
 
 interface NewCategory {
@@ -130,6 +154,174 @@ const v1CategoryPlan = (
   return { newCategories, ids };
 };
 
+const builtinText = (
+  content: CustomQuestionContent,
+  language: Language
+): string => content.text[language] ?? "";
+
+const sameBuiltinLanguage = (
+  incoming: ParsedBuiltinLanguage,
+  bundled: BuiltinLanguage,
+  language: Language
+): boolean => {
+  if (builtinText(incoming.q, language) !== bundled.text) {
+    return false;
+  }
+  if (incoming.correct.join("") !== bundled.correct.join("")) {
+    return false;
+  }
+  const incomingKeys = Object.keys(incoming.ans);
+  const bundledKeys = Object.keys(bundled.answers);
+  if (incomingKeys.length !== bundledKeys.length) {
+    return false;
+  }
+  return incomingKeys.every(
+    (key) =>
+      Object.hasOwn(bundled.answers, key) &&
+      incoming.ans[key]?.image === undefined &&
+      builtinText(incoming.ans[key], language) === bundled.answers[key]
+  );
+};
+
+const storedBuiltinContent = async (
+  content: ParsedBuiltinLanguage,
+  language: Language,
+  store: Store,
+  image: Blob | undefined
+): Promise<StoredQuestionContent> => {
+  const qImage = image === undefined ? undefined : await putMedia(image, store);
+  const answers = await Promise.all(
+    Object.entries(content.ans).map(async ([key, answer]) => {
+      const imageId =
+        answer.image === undefined
+          ? undefined
+          : await putMedia(answer.image, store);
+      const stored: StoredQuestionContent["ans"][string] = {
+        text: builtinText(answer, language),
+      };
+      if (imageId !== undefined) {
+        stored.imageId = imageId;
+      }
+      return [key, stored] as const;
+    })
+  );
+  const q: StoredQuestionContent["q"] = {
+    text: builtinText(content.q, language),
+  };
+  if (qImage !== undefined) {
+    q.imageId = qImage;
+  }
+  return {
+    q,
+    ans: Object.fromEntries(answers),
+    correct: content.correct.join(""),
+  };
+};
+
+const sameImage = async (
+  left: Blob | undefined,
+  right: Blob | undefined
+): Promise<boolean> => {
+  if (left === right) {
+    return true;
+  }
+  if (left === undefined || right === undefined || left.size !== right.size) {
+    return false;
+  }
+  const [leftBytes, rightBytes] = await Promise.all([
+    left.arrayBuffer(),
+    right.arrayBuffer(),
+  ]);
+  const leftView = new Uint8Array(leftBytes);
+  const rightView = new Uint8Array(rightBytes);
+  return leftView.every((byte, index) => byte === rightView[index]);
+};
+
+interface BuiltinImportPlan {
+  readonly writes: readonly StoredQuestionEdit[];
+  readonly removals: readonly string[];
+}
+
+const planBuiltinEdits = async (
+  builtins: readonly ParsedBuiltin[],
+  store: Store,
+  now: number,
+  extraExisting: ReadonlyMap<string, StoredQuestionEdit>
+): Promise<BuiltinImportPlan> => {
+  const corpus = await loadBuiltinQuestionMap();
+  const existing = new Map(questionEditsSnapshot(store).map((e) => [e.id, e]));
+  for (const [id, edit] of extraExisting) {
+    existing.set(id, edit);
+  }
+  const plans = await mapConcurrent(builtins, 8, async (builtin) => {
+    const bundled = corpus.get(builtin.id);
+    if (bundled === undefined) {
+      throw new Error(`The built-in question "${builtin.id}" does not exist.`);
+    }
+    const existingEdit = existing.get(builtin.id);
+    const bundledImage = await loadBuiltinImage(
+      bundled.categoria,
+      bundled.imageIndex
+    );
+    const languageEntries = await Promise.all(
+      LANGUAGES.map(async (language) => {
+        const incoming = builtin.languages[language];
+        if (incoming === undefined) {
+          return;
+        }
+        const bundledLanguage = bundled.languages[language];
+        const image = incoming.q.image ?? builtin.image;
+        const sameContent =
+          bundledLanguage !== undefined &&
+          sameBuiltinLanguage(incoming, bundledLanguage, language);
+        if (sameContent && (await sameImage(image, bundledImage))) {
+          return;
+        }
+        return [
+          language,
+          await storedBuiltinContent(incoming, language, store, image),
+        ] as const;
+      })
+    );
+    const content: Partial<Record<Language, StoredQuestionContent>> = {};
+    for (const entry of languageEntries) {
+      if (entry !== undefined) {
+        const [language, stored] = entry;
+        content[language] = stored;
+      }
+    }
+    if (Object.keys(content).length === 0) {
+      return existingEdit === undefined ? undefined : { remove: builtin.id };
+    }
+    const primaryLang =
+      LANGUAGES.find((language) => content[language] !== undefined) ?? "ro";
+    return {
+      write: {
+        id: builtin.id,
+        categoria: builtin.categoria,
+        primaryLang,
+        v: content[primaryLang]?.correct ?? "",
+        createdAt: existingEdit?.createdAt ?? now,
+        updatedAt: now,
+        content,
+      } satisfies StoredQuestionEdit,
+    };
+  });
+  const writes: StoredQuestionEdit[] = [];
+  const removals: string[] = [];
+  for (const plan of plans) {
+    if (plan === undefined) {
+      continue;
+    }
+    if ("write" in plan) {
+      writes.push(plan.write);
+    } else {
+      removals.push(plan.remove);
+    }
+  }
+  return { writes, removals };
+};
+
 /**
  * Imports a parsed question set atomically. Everything is validated before
  * any category, question or hidden-state row is written.
@@ -139,6 +331,13 @@ export const importQuestionSet = async (
   store: Store,
   options: ImportQuestionSetOptions
 ): Promise<ImportedQuestionSetSummary> => {
+  if (
+    set.drafts.length === 0 &&
+    set.edits.length === 0 &&
+    set.builtins.length === 0
+  ) {
+    throw new Error("Question set has no questions or edits.");
+  }
   const plan =
     set.version === 1
       ? v1CategoryPlan(set, options.language, store)
@@ -163,15 +362,46 @@ export const importQuestionSet = async (
     return normalized;
   });
 
+  const editDrafts = set.edits.map((edit) => {
+    const categoria = edit.draft.categoria.trim().toLowerCase();
+    if (!isBuiltInCategory(categoria)) {
+      throw new Error(
+        `The edit "${edit.id}" must belong to a built-in category.`
+      );
+    }
+    const expected = builtInQuestionCategory(edit.id);
+    if (expected === undefined) {
+      throw new Error(`The built-in question "${edit.id}" does not exist.`);
+    }
+    if (expected !== categoria) {
+      throw new Error(
+        `The edit "${edit.id}" does not belong to the category "${categoria}".`
+      );
+    }
+    const normalized: CustomQuestionDraft = {
+      ...edit.draft,
+      id: edit.id,
+      categoria,
+      primaryLang: edit.draft.primaryLang ?? primaryLanguageOfDraft(edit.draft),
+    };
+    validateDraft(normalized);
+    return { ...edit, draft: normalized };
+  });
+
   const hidden = hiddenCategoryIds(store);
   const referencedBuiltIns = new Set(
-    drafts.map((draft) => draft.categoria).filter(isBuiltInCategory)
+    [...drafts, ...editDrafts.map((edit) => edit.draft)].flatMap((draft) =>
+      isBuiltInCategory(draft.categoria) ? [draft.categoria] : []
+    )
   );
   const restored = [...referencedBuiltIns].filter((id) =>
     hidden.has(id)
   ).length;
 
-  const mediaIds = await resolveMedia(drafts, store);
+  const mediaIds = await resolveMedia(
+    [...drafts, ...editDrafts.map((edit) => edit.draft)],
+    store
+  );
   const now = options.now ?? Date.now();
   const questions: StoredCustomQuestion[] = drafts.map((draft, index) =>
     storedFromDraft({
@@ -181,6 +411,25 @@ export const importQuestionSet = async (
       updatedAt: now,
       mediaIds,
     })
+  );
+  const existingEdits = new Map(
+    questionEditsSnapshot(store).map((edit) => [edit.id, edit] as const)
+  );
+  const edits: StoredQuestionEdit[] = editDrafts.map((edit) => {
+    const existing = existingEdits.get(edit.id);
+    return storedFromDraft({
+      id: edit.id,
+      draft: edit.draft,
+      createdAt: existing?.createdAt ?? edit.updatedAt ?? now,
+      updatedAt: edit.updatedAt ?? now,
+      mediaIds,
+    });
+  });
+  const builtinPlan = await planBuiltinEdits(
+    set.builtins,
+    store,
+    now,
+    new Map(edits.map((edit) => [edit.id, edit] as const))
   );
 
   store.transaction(() => {
@@ -201,10 +450,24 @@ export const importQuestionSet = async (
         );
       }
     }
+    for (const edit of edits) {
+      replaceQuestionEdit(store, edit);
+    }
+    for (const edit of builtinPlan.writes) {
+      replaceQuestionEdit(store, edit);
+    }
+    for (const id of builtinPlan.removals) {
+      removeQuestionEdit(id, store);
+    }
     for (const id of referencedBuiltIns) {
       restoreCategory(id, store);
     }
   });
 
-  return { imported: questions.length, restored };
+  return {
+    imported: questions.length,
+    restored,
+    edits: edits.length + builtinPlan.writes.length,
+    categories: plan.newCategories.length,
+  };
 };

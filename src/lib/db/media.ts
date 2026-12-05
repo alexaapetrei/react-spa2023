@@ -90,13 +90,17 @@ const fallbackHash = (bytes: Uint8Array): string => {
   return hash.toString(16).padStart(64, "0");
 };
 
-const hashBlob = async (blob: Blob): Promise<MediaId> => {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+export const hashContentBytes = async (bytes: Uint8Array): Promise<string> => {
   const subtle = globalThis.crypto?.subtle;
   if (subtle !== undefined && typeof subtle.digest === "function") {
-    return mediaIdFromHash(toHex(await subtle.digest("SHA-256", bytes)));
+    return toHex(await subtle.digest("SHA-256", new Uint8Array(bytes)));
   }
-  return mediaIdFromHash(fallbackHash(bytes));
+  return fallbackHash(bytes);
+};
+
+const hashBlob = async (blob: Blob): Promise<MediaId> => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return mediaIdFromHash(await hashContentBytes(bytes));
 };
 
 const measure = async (

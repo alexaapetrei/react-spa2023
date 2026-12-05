@@ -5,6 +5,7 @@ import type { MergeableStore } from "tinybase";
 import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 
 import type { Categories } from "@/app/queries/Categories";
+import type { CategoryCountsQuery } from "@/app/queries/CategoryCounts";
 import type { CustomQuestions } from "@/app/queries/CustomQuestions";
 import type { Progress } from "@/app/queries/Progress";
 import type { QuestionEdits } from "@/app/queries/QuestionEdits";
@@ -12,9 +13,14 @@ import { UserData } from "@/app/services/user-data";
 import type { UserDataShape } from "@/app/services/user-data";
 import { categoriesSnapshot } from "@/lib/db/categories";
 import { addCategory } from "@/lib/db/category-write";
-import { customQuestionsSnapshot } from "@/lib/db/custom-questions";
+import {
+  customQuestionsSnapshot,
+  addCustomQuestion,
+} from "@/lib/db/custom-questions";
+import { hideCategory } from "@/lib/db/hidden-categories";
 import { createMediaStore } from "@/lib/db/media";
 import { progressSnapshot } from "@/lib/db/progress";
+import { questionEditsSnapshot } from "@/lib/db/question-edits";
 import { createUserStore, userStore } from "@/lib/db/store";
 import type { CustomQuestionDraft, MediaId } from "@/lib/db/types";
 import { parseQuestionSetZip } from "@/lib/db/zip";
@@ -25,7 +31,15 @@ const withUserData = <A, E, R>(
 ): Effect.Effect<
   A,
   E,
-  Exclude<R, UserData | Progress | CustomQuestions | Categories | QuestionEdits>
+  Exclude<
+    R,
+    | UserData
+    | Progress
+    | CustomQuestions
+    | Categories
+    | CategoryCountsQuery
+    | QuestionEdits
+  >
 > =>
   Effect.gen(function* loadsUserData() {
     const service = yield* UserData;
@@ -237,6 +251,139 @@ describe("UserData writes", () => {
     );
   });
 
+  it.effect("exports built-in question edits", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsEdits() {
+        yield* service.saveQuestionEdit(
+          draft({
+            id: "b-1",
+            categoria: "b",
+            primaryLang: "ro",
+            q: { text: { ro: "Întrebare editată" } },
+            ans: {
+              a: { text: { ro: "Da" } },
+              b: { text: { ro: "Nu" } },
+            },
+          })
+        );
+
+        const blob = yield* service.exportSet();
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const { builtins } = parseQuestionSetZip(new Uint8Array(archive));
+        const edited = builtins.find((builtin) => builtin.id === "b-1");
+
+        assert.strictEqual(edited?.categoria, "b");
+        assert.strictEqual(
+          edited?.languages.ro?.q.text.ro,
+          "Întrebare editată"
+        );
+      })
+    );
+  });
+
+  it.effect("exports only custom content for the custom scope", () => {
+    const store = createUserStore();
+    const category = addCategory({ ro: "Doar a mea" }, store);
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsCustomContent() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            draft({
+              categoria: category.id,
+              q: { text: { ro: "Întrebarea mea" } },
+            }),
+            store
+          )
+        );
+        yield* service.saveQuestionEdit(
+          draft({
+            id: "b-1",
+            categoria: "b",
+            q: { text: { ro: "Editat" } },
+          })
+        );
+
+        const blob = yield* service.exportSet({ scope: "custom" });
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const parsed = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.strictEqual(parsed.drafts.length, 1);
+        assert.strictEqual(parsed.builtins.length, 0);
+        assert.deepStrictEqual(
+          parsed.categories.map((entry) => entry.id),
+          [category.id]
+        );
+      })
+    );
+  });
+
+  it.effect("excludes hidden built-in categories from export", () => {
+    const store = createUserStore();
+
+    return withUserData(store, (service) =>
+      Effect.gen(function* exportsVisibleContent() {
+        yield* Effect.promise(() =>
+          addCustomQuestion(
+            draft({
+              categoria: "a",
+              q: { text: { ro: "Întrebare ascunsă" } },
+            }),
+            store
+          )
+        );
+        hideCategory("a", store);
+
+        const blob = yield* service.exportSet();
+        const archive = yield* Effect.promise(() => blob.arrayBuffer());
+        const parsed = parseQuestionSetZip(new Uint8Array(archive));
+
+        assert.isAbove(parsed.builtins.length, 0);
+        assert.isFalse(
+          parsed.builtins.some((builtin) => builtin.categoria === "a")
+        );
+        assert.isFalse(
+          parsed.categories.some((category) => category.id === "a")
+        );
+        assert.isFalse(
+          parsed.drafts.some((question) => question.categoria === "a")
+        );
+      })
+    );
+  });
+
+  it.effect("round-trips built-in edits through export and import", () => {
+    const source = createUserStore();
+    const target = createUserStore();
+
+    return Effect.gen(function* transfersEdits() {
+      const parsed = yield* withUserData(source, (service) =>
+        Effect.gen(function* writesAndExports() {
+          yield* service.saveQuestionEdit(
+            draft({
+              id: "b-1",
+              categoria: "b",
+              q: { text: { ro: "Editat" } },
+            })
+          );
+          const blob = yield* service.exportSet();
+          const archive = yield* Effect.promise(() => blob.arrayBuffer());
+          return parseQuestionSetZip(new Uint8Array(archive));
+        })
+      );
+
+      yield* withUserData(target, (service) =>
+        service.importSet({ set: parsed, language: "ro" })
+      );
+
+      const [edit] = questionEditsSnapshot(target);
+      assert.strictEqual(edit?.id, "b-1");
+      assert.strictEqual(edit?.content.ro?.q.text, "Editat");
+    });
+  });
+
   it.effect(
     "round-trips custom categories and primary languages through export and import",
     () => {
@@ -267,18 +414,24 @@ describe("UserData writes", () => {
           })
         );
 
-        assert.strictEqual(parsed.version, 2);
-        assert.deepStrictEqual(parsed.categories, [
+        assert.strictEqual(parsed.version, 3);
+        assert.deepStrictEqual(
+          parsed.categories.find((entry) => entry.id === category.id),
           {
             id: category.id,
             labels: { ro: "Legislație nouă", en: "New legislation" },
-          },
-        ]);
+          }
+        );
 
         const result = yield* withUserData(target, (targetService) =>
           targetService.importSet({ set: parsed, language: "ro" })
         );
-        assert.deepStrictEqual(result, { imported: 1, restored: 0 });
+        assert.deepStrictEqual(result, {
+          imported: 1,
+          restored: 0,
+          edits: 0,
+          categories: 1,
+        });
         assert.deepStrictEqual(
           categoriesSnapshot(target).find((entry) => entry.id === category.id)
             ?.labels,

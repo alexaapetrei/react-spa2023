@@ -2,7 +2,8 @@ import { Query } from "@effect/ui";
 import { HtmlLocator, HtmlPlay, TestFiles } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
+import { strToU8, zipSync } from "fflate";
 import type { MergeableStore } from "tinybase";
 import { beforeEach, describe, vi } from "vite-plus/test";
 
@@ -18,7 +19,11 @@ import {
 import { hideCategory } from "@/lib/db/hidden-categories";
 import { createUserStore } from "@/lib/db/store";
 import type { CustomQuestionDraft } from "@/lib/db/types";
-import { buildQuestionSetZip } from "@/lib/db/zip";
+import {
+  buildQuestionSetZip,
+  parseQuestionSetZip,
+  QUESTION_SET_FORMAT,
+} from "@/lib/db/zip";
 
 import { ZipPanel } from "./ZipPanel.ts";
 
@@ -64,9 +69,42 @@ const nodeBuffer = (await vi.importActual("node:buffer")) as {
 
 vi.stubGlobal("Blob", nodeBuffer.Blob);
 
+const sleep = (ms: number): Promise<void> =>
+  // oxlint-disable-next-line promise/avoid-new
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const waitFor = (
+  check: () => Effect.Effect<void, unknown>
+): Effect.Effect<void, unknown> =>
+  Effect.gen(function* waitsForText() {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const result = yield* Effect.exit(check());
+      if (Exit.isSuccess(result)) {
+        return;
+      }
+      yield* Effect.promise(() => sleep(25));
+    }
+    yield* check();
+  });
+
+const waitForDownloads = () =>
+  Effect.gen(function* waitsForDownloads() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const files = yield* TestFiles.downloads;
+      if (files.length > 0) {
+        return files;
+      }
+      yield* Effect.promise(() => sleep(20));
+    }
+    return yield* TestFiles.downloads;
+  });
+
 const labels = () => ({
   import: translate("ro", "custom.import"),
   export: translate("ro", "custom.export"),
+  exportCustom: translate("ro", "custom.exportCustom"),
   importError: translate("ro", "custom.importError"),
   imported: (count: number) => translate("ro", "custom.imported", { count }),
   restored: (count: number) =>
@@ -121,19 +159,45 @@ describe(ZipPanel, () => {
     localStorage.clear();
   });
 
-  it.effect("disables export while there is nothing to export", () => {
+  it.effect("enables export from built-in questions", () => {
     const store = createUserStore();
     return Effect.gen(function* gatesExport() {
       const label = labels();
       const play = yield* HtmlPlay.make(ZipPanel, {});
       const exportButton = HtmlLocator.role("button", { name: label.export });
-
-      yield* play.expect(exportButton).toHaveAttribute("disabled");
-
-      yield* Effect.promise(() => addCustomQuestion(textDraft(), store));
-      yield* TestHost.settle;
+      const customButton = HtmlLocator.role("button", {
+        name: label.exportCustom,
+      });
 
       yield* play.expect(exportButton).toHaveAttribute("disabled", false);
+      yield* play.expect(customButton).toHaveAttribute("disabled", "");
+    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("exports only custom content from the custom export button", () => {
+    const store = createUserStore();
+    const category = addCategory({ ro: "Doar a mea" }, store);
+    return Effect.gen(function* exportsCustomArchive() {
+      const label = labels();
+      yield* Effect.promise(() =>
+        addCustomQuestion({ ...textDraft(), categoria: category.id }, store)
+      );
+
+      const play = yield* HtmlPlay.make(ZipPanel, {});
+      yield* play.click(
+        HtmlLocator.role("button", { name: label.exportCustom })
+      );
+      const downloads = yield* waitForDownloads();
+      const archive = downloads[0] as File;
+      const bytes = yield* Effect.promise(() => archive.arrayBuffer());
+      const parsed = parseQuestionSetZip(new Uint8Array(bytes));
+
+      assert.strictEqual(parsed.drafts.length, 1);
+      assert.strictEqual(parsed.builtins.length, 0);
+      assert.deepStrictEqual(
+        parsed.categories.map((entry) => entry.id),
+        [category.id]
+      );
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
   });
 
@@ -148,7 +212,7 @@ describe(ZipPanel, () => {
         Effect.gen(function* exportsArchive() {
           const play = yield* HtmlPlay.make(ZipPanel, {});
           yield* play.click(HtmlLocator.role("button", { name: label.export }));
-          const downloads = yield* TestFiles.downloads;
+          const downloads = yield* waitForDownloads();
           assert.strictEqual(downloads.length, 1);
           assert.strictEqual(downloads[0]?.name, "question-set.zip");
           return downloads[0] as File;
@@ -161,7 +225,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
 
           const questions = customQuestionsSnapshot(target);
           assert.strictEqual(questions.length, 1);
@@ -208,7 +274,50 @@ describe(ZipPanel, () => {
 
       yield* play
         .expect(HtmlLocator.role("alert"))
-        .toHaveText(label.importError);
+        .toHaveText(new RegExp(label.importError, "u"));
+      assert.strictEqual(customQuestionsSnapshot(store).length, 0);
+    }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
+  });
+
+  it.effect("shows the field path for a malformed v3 set", () => {
+    const store = createUserStore();
+    return Effect.gen(function* reportsFieldPath() {
+      const label = labels();
+      const play = yield* HtmlPlay.make(ZipPanel, {});
+      const document = {
+        format: QUESTION_SET_FORMAT,
+        version: 3,
+        categories: [],
+        questions: [
+          {
+            category: "a",
+            primaryLanguage: "ro",
+            correct: ["a"],
+            question: { text: { fr: "Bonjour" } },
+            answers: {
+              a: { text: { ro: "Da" } },
+              b: { text: { ro: "Nu" } },
+            },
+          },
+        ],
+      };
+      const archive = new File(
+        [
+          new Uint8Array(
+            zipSync({ "set.json": strToU8(JSON.stringify(document)) })
+          ),
+        ],
+        "bad.zip",
+        { type: "application/zip" }
+      );
+
+      yield* play.change(HtmlLocator.label(label.import), {
+        files: [archive],
+      });
+
+      yield* play
+        .expect(HtmlLocator.role("alert"))
+        .toHaveText(/questions\[0\]\.question\.text\.fr/u);
       assert.strictEqual(customQuestionsSnapshot(store).length, 0);
     }).pipe(Effect.scoped, Effect.provide(layerFor(store)));
   });
@@ -252,7 +361,7 @@ describe(ZipPanel, () => {
         Effect.gen(function* exportsArchive() {
           const play = yield* HtmlPlay.make(ZipPanel, {});
           yield* play.click(HtmlLocator.role("button", { name: label.export }));
-          const downloads = yield* TestFiles.downloads;
+          const downloads = yield* waitForDownloads();
           return downloads[0] as File;
         }).pipe(Effect.provide(layerFor(source)))
       );
@@ -263,7 +372,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
 
           assert.deepStrictEqual(
             categoriesSnapshot(target).find((entry) => entry.id === category.id)
@@ -291,7 +402,9 @@ describe(ZipPanel, () => {
           yield* play.change(HtmlLocator.label(label.import), {
             files: [archive],
           });
-          yield* play.expect(Locator.text(label.imported(1))).toExist();
+          yield* waitFor(() =>
+            play.expect(Locator.text(label.imported(1))).toExist()
+          );
           yield* play.expect(Locator.text(label.restored(1))).toExist();
         }).pipe(Effect.provide(layerFor(target)))
       );
