@@ -92,11 +92,52 @@ interface QuestionContent {
   readonly imageId: MediaId | undefined;
 }
 
+const builtInViews = new WeakMap<
+  Category,
+  { language: Language; edit: StoredQuestionEdit | undefined; quiz: Category }
+>();
+
+const builtInQuiz = (
+  question: Category,
+  edit: StoredQuestionEdit | undefined,
+  language: Language
+): Category => {
+  const cached = builtInViews.get(question);
+  if (
+    cached !== undefined &&
+    cached.language === language &&
+    cached.edit === edit
+  ) {
+    return cached.quiz;
+  }
+  const quiz = mergedBuiltInQuestion(question, edit, language);
+  builtInViews.set(question, { language, edit, quiz });
+  return quiz;
+};
+
+const storedViews = new WeakMap<
+  StoredCustomQuestion,
+  { language: Language; quiz: Category }
+>();
+
+const storedQuiz = (
+  question: StoredCustomQuestion,
+  language: Language
+): Category => {
+  const cached = storedViews.get(question);
+  if (cached !== undefined && cached.language === language) {
+    return cached.quiz;
+  }
+  const quiz = toQuizQuestion(question, language);
+  storedViews.set(question, { language, quiz });
+  return quiz;
+};
+
 const questionContent = (
   question: StoredCustomQuestion,
   language: Language
 ): QuestionContent => {
-  const content = toQuizQuestion(question, language).q;
+  const content = storedQuiz(question, language).q;
   if (typeof content === "string") {
     return { text: content, imageId: undefined };
   }
@@ -108,7 +149,7 @@ const builtInContent = (
   edit: StoredQuestionEdit | undefined,
   language: Language
 ) => {
-  const merged = mergedBuiltInQuestion(question, edit, language);
+  const merged = builtInQuiz(question, edit, language);
   return {
     text: contentText(merged.q, language),
     answers: Object.keys(merged.ans).length,
@@ -127,13 +168,12 @@ const builtInSearch = (
   question: Category,
   edit: StoredQuestionEdit | undefined,
   language: Language
-): string =>
-  quizSearch(mergedBuiltInQuestion(question, edit, language), language);
+): string => quizSearch(builtInQuiz(question, edit, language), language);
 
 const storedSearch = (
   question: StoredCustomQuestion,
   language: Language
-): string => quizSearch(toQuizQuestion(question, language), language);
+): string => quizSearch(storedQuiz(question, language), language);
 
 interface QuestionRowOptions<Msg> {
   readonly question: StoredCustomQuestion;
@@ -407,8 +447,12 @@ const QuestionListBase = Html.component({
           needle
         )
     );
+    const shownCustom = customMatches.slice(0, model.shown);
     const shownBuiltIns = builtInMatches.slice(0, model.shown);
-    const empty = customMatches.length === 0 && shownBuiltIns.length === 0;
+    const hasMore =
+      shownCustom.length < customMatches.length ||
+      shownBuiltIns.length < builtInMatches.length;
+    const empty = customMatches.length === 0 && builtInMatches.length === 0;
 
     return h.div.class("contents").children(
       h.section
@@ -466,7 +510,7 @@ const QuestionListBase = Html.component({
                   ),
               ]
             : [
-                ...customMatches.map((question, index) =>
+                ...shownCustom.map((question, index) =>
                   h.div.children(
                     index > 0 ? Separator(h, { class: "mb-3" }) : undefined,
                     QuestionRow(h, {
@@ -494,7 +538,7 @@ const QuestionListBase = Html.component({
                 ),
                 ...shownBuiltIns.map((question, index) =>
                   h.div.children(
-                    customMatches.length + index > 0
+                    shownCustom.length + index > 0
                       ? Separator(h, { class: "mb-3" })
                       : undefined,
                     BuiltInRow(h, {
@@ -518,7 +562,7 @@ const QuestionListBase = Html.component({
                   )
                 ),
               ]),
-          builtInMatches.length > shownBuiltIns.length
+          hasMore
             ? Button(h, {
                 variant: "outline",
                 onPress: QuestionListMessage.ShownMore(),

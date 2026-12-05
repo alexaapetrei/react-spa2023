@@ -134,6 +134,45 @@ const hasAnyText = (text: Partial<Record<Language, string>>): boolean =>
 const hasFields = (content: ContentFields): boolean =>
   hasAnyText(content.text) || content.imageId !== null;
 
+type TypedText = Partial<Record<Language, string>>;
+
+const typedTexts = new WeakMap<ContentFields, TypedText>();
+
+const typedTextOf = (content: ContentFields, language: Language): string =>
+  typedTexts.get(content)?.[language] ?? content.text[language];
+
+const typedText = (content: ContentFields): ContentFields["text"] => ({
+  ...content.text,
+  ...typedTexts.get(content),
+});
+
+const withTypedText = (content: ContentFields): ContentFields => ({
+  imageId: content.imageId,
+  text: typedText(content),
+});
+
+const hasTypedFields = (content: ContentFields): boolean =>
+  hasFields(withTypedText(content));
+
+const rememberTypedText = (
+  content: ContentFields,
+  language: Language,
+  value: string
+): void => {
+  typedTexts.set(content, { ...typedTexts.get(content), [language]: value });
+};
+
+const carryTypedText = (
+  from: ContentFields,
+  to: ContentFields
+): ContentFields => {
+  const typed = typedTexts.get(from);
+  if (typed !== undefined) {
+    typedTexts.set(to, typed);
+  }
+  return to;
+};
+
 const invalidDraftKey = (draft: CustomQuestionDraft): string => {
   const primaryLang = primaryLanguageOfDraft(draft);
   if (draft.categoria.trim().length === 0) {
@@ -633,6 +672,26 @@ const fixedCategoryOf = (
   return resolved === undefined || resolved.length === 0 ? fallback : resolved;
 };
 
+const sourceKeyOf = (props: QuestionFormProps): string | null => {
+  if (props.draft !== undefined) {
+    return `draft:${JSON.stringify(props.draft)}`;
+  }
+  return props.questionId === undefined ? null : `question:${props.questionId}`;
+};
+
+const sourceMatches = (
+  props: QuestionFormProps,
+  fields: QuestionFields
+): boolean => {
+  if (props.draft !== undefined) {
+    return fields.editingId === (props.draft.id ?? null);
+  }
+  if (props.questionId === undefined) {
+    return true;
+  }
+  return fields.editingId === props.questionId;
+};
+
 const CategoryControl = Html.ref("QuestionFormCategory", "select");
 const QuestionControl = Html.ref("QuestionFormQuestion", "textarea");
 const AnswerControl = Html.ref("QuestionFormAnswer", "input");
@@ -666,6 +725,7 @@ const QuestionFormModel = Schema.Struct({
   imageErrorReason: Schema.Literals(["file", "size"]),
   sourceLoaded: Schema.Boolean,
   sourceFailed: Schema.Boolean,
+  sourceKey: Schema.NullOr(Schema.String),
 });
 
 type QuestionFormModel = typeof QuestionFormModel.Type;
@@ -690,7 +750,7 @@ const orderedLanguages = (
 const uniqueLanguages = (languages: readonly Language[]): Language[] =>
   LANGUAGES.filter((language) => languages.includes(language));
 
-const enabledLanguagesOf = (
+const computeEnabledLanguages = (
   categories: readonly StoredCategory[],
   questions: readonly StoredCustomQuestion[],
   categoria: string
@@ -718,6 +778,35 @@ const enabledLanguagesOf = (
     ),
     ...questionLanguages,
   ]);
+};
+
+interface EnabledLanguagesEntry {
+  readonly categories: readonly StoredCategory[];
+  readonly languages: readonly Language[];
+}
+
+const enabledLanguagesCache = new WeakMap<
+  readonly StoredCustomQuestion[],
+  Map<string, EnabledLanguagesEntry>
+>();
+
+const enabledLanguagesOf = (
+  categories: readonly StoredCategory[],
+  questions: readonly StoredCustomQuestion[],
+  categoria: string
+): readonly Language[] => {
+  let byCategory = enabledLanguagesCache.get(questions);
+  if (byCategory === undefined) {
+    byCategory = new Map();
+    enabledLanguagesCache.set(questions, byCategory);
+  }
+  const cached = byCategory.get(categoria);
+  if (cached !== undefined && cached.categories === categories) {
+    return cached.languages;
+  }
+  const languages = computeEnabledLanguages(categories, questions, categoria);
+  byCategory.set(categoria, { categories, languages });
+  return languages;
 };
 
 const resetFields = () =>
@@ -769,6 +858,7 @@ const QuestionFormBase = Html.component({
       status: "idle",
       sourceLoaded: false,
       sourceFailed: false,
+      sourceKey: null,
     };
   },
   update: ($, message) =>
@@ -776,8 +866,8 @@ const QuestionFormBase = Html.component({
       ChangedUiLanguage: ({ language }) => {
         const untouched =
           $.model.editingId === null &&
-          !hasFields($.model.question) &&
-          $.model.answers.every((answer) => !hasFields(answer));
+          !hasTypedFields($.model.question) &&
+          $.model.answers.every((answer) => !hasTypedFields(answer));
         return $.evolve({
           uiLanguage: language,
           primaryLang: untouched ? language : $.model.primaryLang,
@@ -818,37 +908,24 @@ const QuestionFormBase = Html.component({
             })
           : $.model,
       UpdatedQuestionText: ({ value }) => {
-        const { language } = $.model;
-        return $.evolve({
-          question: (question) => ({
-            ...question,
-            text: { ...question.text, [language]: value },
-          }),
-          error: (error) =>
-            clearError(
-              clearError(error, "custom.errors.question"),
-              "custom.errors.translation"
-            ),
-        });
+        const { language, question } = $.model;
+        rememberTypedText(question, language, value);
+        const error = clearError(
+          clearError($.model.error, "custom.errors.question"),
+          "custom.errors.translation"
+        );
+        return error === $.model.error ? $.model : $.evolve({ error });
       },
       UpdatedAnswerText: ({ index, value }) => {
-        const { language } = $.model;
-        return $.evolve({
-          answers: (answers) =>
-            answers.map((answer, position) =>
-              position === index
-                ? {
-                    ...answer,
-                    text: { ...answer.text, [language]: value },
-                  }
-                : answer
-            ),
-          error: (error) =>
-            clearError(
-              clearError(error, "custom.errors.answers"),
-              "custom.errors.translation"
-            ),
-        });
+        const answer = $.model.answers[index];
+        if (answer !== undefined) {
+          rememberTypedText(answer, $.model.language, value);
+        }
+        const error = clearError(
+          clearError($.model.error, "custom.errors.answers"),
+          "custom.errors.translation"
+        );
+        return error === $.model.error ? $.model : $.evolve({ error });
       },
       PressedAddAnswer: () =>
         $.model.answers.length >= MAX_ANSWERS
@@ -900,13 +977,16 @@ const QuestionFormBase = Html.component({
         slot === "question"
           ? $.evolve({
               imageErrorSlot: null,
-              question: (question) => ({ ...question, imageId: null }),
+              question: (question) =>
+                carryTypedText(question, { ...question, imageId: null }),
             })
           : $.evolve({
               imageErrorSlot: null,
               answers: (answers) =>
                 answers.map((answer, index) =>
-                  keyAt(index) === slot ? { ...answer, imageId: null } : answer
+                  keyAt(index) === slot
+                    ? carryTypedText(answer, { ...answer, imageId: null })
+                    : answer
                 ),
             }),
       SucceededUploadImage: ({ slot, imageId }) => {
@@ -914,7 +994,8 @@ const QuestionFormBase = Html.component({
           return $.evolve({
             uploadingSlot: null,
             imageErrorSlot: null,
-            question: (question) => ({ ...question, imageId }),
+            question: (question) =>
+              carryTypedText(question, { ...question, imageId }),
           });
         }
         return $.evolve({
@@ -922,7 +1003,9 @@ const QuestionFormBase = Html.component({
           imageErrorSlot: null,
           answers: (answers) =>
             answers.map((answer, index) =>
-              keyAt(index) === slot ? { ...answer, imageId } : answer
+              keyAt(index) === slot
+                ? carryTypedText(answer, { ...answer, imageId })
+                : answer
             ),
         });
       },
@@ -932,8 +1015,11 @@ const QuestionFormBase = Html.component({
           imageErrorSlot: slot,
           imageErrorReason: "file",
         }),
-      LoadedSource: ({ fields }) =>
-        $.evolve({
+      LoadedSource: ({ fields }) => {
+        if (!sourceMatches($.props, fields)) {
+          return $.model;
+        }
+        return $.evolve({
           editingId: fields.editingId,
           editingBuiltIn: fields.builtIn,
           categoria: fields.categoria,
@@ -952,20 +1038,24 @@ const QuestionFormBase = Html.component({
           error: null,
           status: "idle",
           sourceLoaded: true,
-        }),
+          sourceFailed: false,
+          sourceKey: sourceKeyOf($.props),
+        });
+      },
       FailedLoadSource: ({ reason }) =>
         $.evolve({
           status: "idle",
           error: reason,
           sourceLoaded: true,
           sourceFailed: true,
+          sourceKey: sourceKeyOf($.props),
         }),
       SubmittedForm: () => {
+        const sourceKey = sourceKeyOf($.props);
         if (
           $.model.status === "saving" ||
           $.model.sourceFailed ||
-          (($.props.questionId !== undefined || $.props.draft !== undefined) &&
-            !$.model.sourceLoaded)
+          (sourceKey !== null && $.model.sourceKey !== sourceKey)
         ) {
           return $.model;
         }
@@ -974,8 +1064,8 @@ const QuestionFormBase = Html.component({
           edited: $.model.editingBuiltIn,
           categoria: $.model.categoria,
           primaryLang: $.model.primaryLang,
-          question: $.model.question,
-          answers: $.model.answers,
+          question: withTypedText($.model.question),
+          answers: $.model.answers.map(withTypedText),
           correct: $.model.correct,
         };
         return $.evolve({ status: "saving", error: null }).run(
@@ -1002,27 +1092,27 @@ const QuestionFormBase = Html.component({
           status: "idle",
         }).emit(QuestionFormEvents.Cancelled()),
     }),
-  subscriptions: ({ model, props }) => [
-    (props.draft !== undefined || props.questionId !== undefined) &&
-      !model.sourceLoaded &&
+  subscriptions: ({ props }) => {
+    const sourceKey = sourceKeyOf(props);
+    return [
+      sourceKey !== null &&
+        Subscription.make("source", sourceKey, () =>
+          Stream.fromEffect(loadMessage(props))
+        ),
       Subscription.make(
-        "source",
-        props.draft === undefined ? (props.questionId ?? null) : "draft",
-        () => Stream.fromEffect(loadMessage(props))
-      ),
-    Subscription.make(
-      "uiLanguage",
-      Stream.fromEffect(I18n).pipe(
-        Stream.flatMap((i18n) => i18n.language),
-        Stream.map((language) =>
-          QuestionFormMessage.ChangedUiLanguage({ language })
+        "uiLanguage",
+        Stream.fromEffect(I18n).pipe(
+          Stream.flatMap((i18n) => i18n.language),
+          Stream.map((language) =>
+            QuestionFormMessage.ChangedUiLanguage({ language })
+          )
         )
-      )
-    ),
-    Subscription.make("category", props.category ?? null, (categoria) =>
-      Stream.make(QuestionFormMessage.ChangedCategory({ categoria }))
-    ),
-  ],
+      ),
+      Subscription.make("category", props.category ?? null, (categoria) =>
+        Stream.make(QuestionFormMessage.ChangedCategory({ categoria }))
+      ),
+    ];
+  },
   view: (h, model) => {
     const t = (key: string): string => translate(model.uiLanguage, key);
     const categories = categoriesOf(h.queries.categories);
@@ -1062,9 +1152,8 @@ const QuestionFormBase = Html.component({
           : "custom.errors.image"
       );
 
-    const awaitingSource =
-      (h.props.questionId !== undefined || h.props.draft !== undefined) &&
-      !model.sourceLoaded;
+    const sourceKey = sourceKeyOf(h.props);
+    const awaitingSource = sourceKey !== null && sourceKey !== model.sourceKey;
     if (awaitingSource) {
       return h.div
         .attr("role", "status")
@@ -1142,7 +1231,7 @@ const QuestionFormBase = Html.component({
                         .attr("data-slot", "textarea")
                         .attr("placeholder", t("custom.questionPlaceholder"))
                         .attr("rows", "3")
-                        .value(model.question.text[model.language])
+                        .value(typedTextOf(model.question, model.language))
                         .on("input", ({ value }) =>
                           QuestionFormMessage.UpdatedQuestionText({ value })
                         )
@@ -1228,7 +1317,7 @@ const QuestionFormBase = Html.component({
                                     element: field.member(
                                       h.input.ref(AnswerControl.at(index))
                                     ),
-                                    value: answer.text[model.language],
+                                    value: typedTextOf(answer, model.language),
                                     onUpdate: ({ value }) =>
                                       QuestionFormMessage.UpdatedAnswerText({
                                         index,
