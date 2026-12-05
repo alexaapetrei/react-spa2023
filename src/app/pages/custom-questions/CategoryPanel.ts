@@ -1,6 +1,6 @@
 /* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlCommand } from "@effect/ui/html";
 import { MoreVertical, Pencil, Plus, Trash2, X } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
@@ -268,6 +268,8 @@ const rowButtonClass =
 const rowKeyClass =
   "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold";
 
+const CategoryNameControl = Html.ref("CategoryPanelName", "input");
+
 const CategoryPanelBase = Html.component({
   name: "CategoryPanel",
   props: Schema.Struct({
@@ -372,17 +374,17 @@ const CategoryPanelBase = Html.component({
           status: $.model.editingId === null ? "saved" : "edited",
         }),
       Failed: () => $.evolve({ status: "error" }),
-      RequestedEdit: ({ id, labels }) =>
-        $.evolve({
+      RequestedEdit: ({ id, labels }) => {
+        const { language } = $.model;
+        return $.evolve({
           creating: true,
           editingId: id,
-          labelLanguage: $.model.language,
+          labelLanguage: language,
           visibleLanguages: [
-            $.model.language,
+            language,
             ...LANGUAGES.filter(
-              (language) =>
-                language !== $.model.language &&
-                (labels[language] ?? "").trim().length > 0
+              (code) =>
+                code !== language && (labels[code] ?? "").trim().length > 0
             ),
           ],
           addingLanguage: false,
@@ -393,7 +395,13 @@ const CategoryPanelBase = Html.component({
             hu: labels.hu,
           },
           status: "idle",
-        }),
+        }).run(
+          HtmlCommand.focus(CategoryNameControl, () => Component.noop),
+          HtmlCommand.select(CategoryNameControl, () => Component.noop, {
+            start: labels[language].length,
+          })
+        );
+      },
       CancelledEdit: () =>
         $.evolve({
           creating: false,
@@ -659,6 +667,7 @@ const CategoryPanelBase = Html.component({
             h.label.class("flex flex-col gap-1").children(
               h.span.class(labelClass).children(t("categories.name")),
               Input(h, {
+                element: h.input.ref(CategoryNameControl),
                 value: model.labels[model.labelLanguage],
                 class: "w-full",
                 onUpdate: ({ value }) =>

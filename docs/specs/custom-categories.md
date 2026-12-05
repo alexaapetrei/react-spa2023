@@ -215,6 +215,7 @@ Winning structure: one My Questions page with a page-level selected category.
 - The form and the question list inherit the selected category; no category dropdown inside the form on mobile.
 - Drawer/rail groups: built-in sets, my categories, removed.
 - Per-row overflow: rename and delete for custom categories, remove for built-ins.
+- Rename opens the editor on the name field, focused with the caret after the current label; the drawer scrolls the editor into view.
 - Create: four stacked label inputs; at least one required; no duplicate check.
 - Question form: primary-language select, language tabs with a missing-translation marker, answers, correct checkboxes, image picker (1 MB), Save on the page.
 - Import/export has its own tab on My Questions, next to the new-question and saved-question tabs.
