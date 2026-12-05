@@ -9,6 +9,13 @@ export const imageClass =
 export const imagePlaceholderClass =
   "bg-muted absolute inset-0 animate-pulse rounded-lg";
 
+const storedImageFrame = {
+  aspectRatio: "16 / 9",
+  display: "block",
+  objectFit: "contain",
+  width: "100%",
+} as const;
+
 export interface ImageOptions {
   readonly src: string;
   readonly alt: string;
@@ -42,4 +49,23 @@ export const StoredImage = <Msg>(h: Html.H<Msg>, options: StoredImageOptions) =>
     ? undefined
     : h.img
         .class(cn(options.class))
-        .attrs({ alt: options.alt ?? "", src: options.src });
+        .style(storedImageFrame)
+        .attrs({
+          alt: options.alt ?? "",
+          src: options.src,
+          loading: "lazy",
+          decoding: "async",
+        });
+
+export interface StoredImagePlaceholderOptions {
+  readonly class?: string | undefined;
+}
+
+export const StoredImagePlaceholder = <Msg>(
+  h: Html.H<Msg>,
+  options: StoredImagePlaceholderOptions
+) =>
+  h.span
+    .class(cn(options.class))
+    .style(storedImageFrame)
+    .attr("aria-hidden", "true");

@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
 import { UserData } from "@/app/services/user-data.ts";
-import { StoredImage } from "@/app/ui/image.ts";
+import { StoredImage, StoredImagePlaceholder } from "@/app/ui/image.ts";
 import type { MediaId } from "@/lib/db/types";
 
 const StoredMediaImageMessage = UiSchema.TaggedEnum({
@@ -40,10 +40,12 @@ export const StoredMediaImage = Html.component({
   ],
   view: (h, model) =>
     h.span.class("contents").children(
-      StoredImage(h, {
-        src: model.url ?? undefined,
-        alt: h.props.alt ?? "",
-        class: h.props.class,
-      })
+      model.url === null
+        ? StoredImagePlaceholder(h, { class: h.props.class })
+        : StoredImage(h, {
+            src: model.url,
+            alt: h.props.alt ?? "",
+            class: h.props.class,
+          })
     ),
 });

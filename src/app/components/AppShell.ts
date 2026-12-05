@@ -501,9 +501,7 @@ const ShellHeader = (
 const MobileOverlay = (
   h: Html.H<ShellMessage>,
   leftOpen: boolean,
-  progress: number,
-  settling: boolean,
-  settleMs: number
+  progress: number
 ) =>
   h.div
     .class(
@@ -517,9 +515,6 @@ const MobileOverlay = (
     )
     .style({
       opacity: String(progress),
-      transition: settling
-        ? `opacity ${settleMs}ms cubic-bezier(0.2, 0.8, 0.2, 1)`
-        : "none",
     })
     .attr("data-slot", "sidebar-overlay")
     .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
@@ -594,13 +589,7 @@ const drawerOverlayOf = (
   const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
   const overlay =
     progress > 0 || swipe !== null
-      ? MobileOverlay(
-          h,
-          mobileOpenLeft || swipe?.side === "left",
-          progress,
-          swipe?.settling === true,
-          swipe?.settleMs ?? 0
-        )
+      ? MobileOverlay(h, mobileOpenLeft || swipe?.side === "left", progress)
       : undefined;
   return overlay;
 };
