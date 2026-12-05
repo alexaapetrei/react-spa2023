@@ -53,6 +53,14 @@
 ## 6. Verification Gates
 
 - **Subagent Handoff Rule:** Subagents must run scoped checks for their assigned files. Report the exact command and exit code. A scoped run is not the full gate.
+- **Test strategy (measured Dec 2026: 62 files, 497 tests, 4 cores):**
+  - Assert outcomes, not plumbing. Play tests assert what the user sees (`data-*` state, text, focus, geometry); message counts belong in `*.story.test.ts`. Do not assert Tailwind class substrings.
+  - Reset shared globals in `src/test/setup.ts` (`matchMedia`, `elementFromPoint`, `localStorage`, `body` style). Keep no mutable module-level state; a test that passes only in one order is broken.
+  - Run `vp test` once per iteration on the final tree. Two runs of one tree cost double CPU for one bit of information.
+  - `test.pool: "threads"` with 2 workers measured 82s to 68s wall, 497 passing.
+  - Fewer workers never saves wall time: 1 worker measured 108s wall and 131s CPU against 82s and 174s for 2 workers. Lower CPU only, at a slower gate.
+  - `--no-isolate` measured 20s wall and 39s CPU and is not safe yet: module state leaks and 5 `ZipPanel.play.test.ts` tests fail in 2 of 3 runs. Do not enable it before the zip path is isolation-safe.
+  - 38 of 62 test files never touch the DOM yet boot jsdom. Moving them to `environment: "node"` needs a setup file that does not touch `localStorage`.
 - **Linting architecture:** Vite+ is the primary toolchain and Ultracite is the single primary linting and formatting preset provider. Keep Ultracite core plus the React, TanStack, and Vitest presets. Do not add another independent opinionated lint preset without approval. Do not install standalone Oxlint or Oxfmt without a verified requirement.
 - **Type-aware linting is mandatory:** keep `lint.options.typeAware` and `lint.options.typeCheck` enabled and run `vp check`.
 - **Documented exceptions (do not widen without approval):**
