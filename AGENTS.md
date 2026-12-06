@@ -56,7 +56,8 @@
 - **Test strategy (measured Dec 2026: 62 files, 497 tests, 4 cores):**
   - Assert outcomes, not plumbing. Play tests assert what the user sees (`data-*` state, text, focus, geometry); message counts belong in `*.story.test.ts`. Do not assert Tailwind class substrings.
   - Reset shared globals in `src/test/setup.ts` (`matchMedia`, `elementFromPoint`, `localStorage`, `body` style). Keep no mutable module-level state; a test that passes only in one order is broken.
-  - Run `vp test` once per iteration on the final tree. Two runs of one tree cost double CPU for one bit of information.
+  - While editing, run `vp check` only. Run `vp test` once on the final tree before a commit or handoff; the suite is slow and its output floods context.
+  - Match the check to the change. A CSS, layout or motion edit is verified by measuring the live page (`getBoundingClientRect`, computed style), not by the suite. Run the suite for logic and state changes, and once more before handoff or push.
   - `test.pool: "threads"` with 2 workers measured 82s to 68s wall, 497 passing.
   - Fewer workers never saves wall time: 1 worker measured 108s wall and 131s CPU against 82s and 174s for 2 workers. Lower CPU only, at a slower gate.
   - `--no-isolate` measured 20s wall and 39s CPU and is not safe yet: module state leaks and 5 `ZipPanel.play.test.ts` tests fail in 2 of 3 runs. Do not enable it before the zip path is isolation-safe.
