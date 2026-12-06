@@ -75,7 +75,13 @@
     "accuracy": "Pontosság",
     "of": "ennyiből:",
     "sets": "Feladatsorok",
-    "share": "Megosztás"
+    "share": "Megosztás",
+    "closePreview": "Előnézet bezárása",
+    "panelLabel": "Szakasz tartalma",
+    "pinPanel": "Panel rögzítése",
+    "railLabel": "Fő navigáció",
+    "sections": "Szakaszok",
+    "unpinPanel": "Panel feloldása"
   },
   "sets": {
     "emptyTitle": "Adj hozzá saját kategóriákat és kérdéseket",
@@ -246,5 +252,13 @@
     "pending": "Keresés…",
     "results_one": "{{count}} találat",
     "results_other": "{{count}} találat"
+  },
+  "sidebar": {
+    "continue": "Folytatás ott, ahol abbahagytad",
+    "emptyQuestions": "Még nincs mentett kérdésed.",
+    "emptySets": "Még nincsenek feladatsorok.",
+    "newQuestion": "Új kérdés",
+    "overallProgress": "Összesített haladás",
+    "startSet": "Feladatsor indítása"
   }
 }

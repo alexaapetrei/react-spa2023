@@ -75,7 +75,13 @@
     "accuracy": "Accuracy",
     "of": "of",
     "sets": "Sets",
-    "share": "Share"
+    "share": "Share",
+    "closePreview": "Close preview",
+    "panelLabel": "Section contents",
+    "pinPanel": "Pin panel",
+    "railLabel": "Primary navigation",
+    "sections": "Sections",
+    "unpinPanel": "Unpin panel"
   },
   "sets": {
     "emptyTitle": "Add your own categories and questions",
@@ -246,5 +252,13 @@
     "pending": "Searching…",
     "results_one": "{{count}} result",
     "results_other": "{{count}} results"
+  },
+  "sidebar": {
+    "continue": "Continue where you left off",
+    "emptyQuestions": "No saved questions yet.",
+    "emptySets": "No sets yet.",
+    "newQuestion": "New question",
+    "overallProgress": "Overall progress",
+    "startSet": "Start set"
   }
 }

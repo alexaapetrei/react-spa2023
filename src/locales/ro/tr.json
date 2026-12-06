@@ -75,7 +75,13 @@
     "accuracy": "Precizie",
     "of": "din",
     "sets": "Seturi",
-    "share": "Distribuie"
+    "share": "Distribuie",
+    "closePreview": "Închide previzualizarea",
+    "panelLabel": "Conținutul secțiunii",
+    "pinPanel": "Fixează panoul",
+    "railLabel": "Navigare principală",
+    "sections": "Secțiuni",
+    "unpinPanel": "Eliberează panoul"
   },
   "sets": {
     "emptyTitle": "Adaugă propriile categorii și întrebări",
@@ -247,5 +253,13 @@
     "results_one": "{{count}} rezultat",
     "results_few": "{{count}} rezultate",
     "results_other": "{{count}} rezultate"
+  },
+  "sidebar": {
+    "continue": "Continuă de unde ai rămas",
+    "emptyQuestions": "Nu ai întrebări salvate.",
+    "emptySets": "Nu există seturi încă.",
+    "newQuestion": "Întrebare nouă",
+    "overallProgress": "Progres general",
+    "startSet": "Începe setul"
   }
 }
