@@ -583,35 +583,70 @@ const ImageDialog = <Msg>(h: Html.H<Msg>, options: ImageDialogOptions<Msg>) =>
                 )
                 .children(
                   h.div
-                    .class("flex items-start justify-between gap-2")
+                    .class("flex items-center justify-between gap-2")
                     .children(
                       dialog
-                        .title(h.h2.class("text-lg font-semibold"))
+                        .title(h.h2.class("sr-only"))
                         .children(options.title),
-                      h.div
-                        .class("-mt-1 -mr-1 flex items-center gap-1")
-                        .children(
-                          Button(h, {
-                            size: "icon",
-                            class: "size-11",
-                            props: {
-                              disabled: options.uploading || !options.canApply,
-                            },
-                          })
-                            .attr("data-crop-apply", "")
-                            .attr("aria-label", options.applyLabel)
-                            .attr("title", options.applyLabel)
-                            .children(Icon(h, { icon: Check })),
-                          Button(h, {
-                            variant: "ghost",
-                            size: "icon",
-                            class: "size-11",
-                            onPress: options.onClose,
-                          })
-                            .attr("aria-label", options.cancelLabel)
-                            .attr("title", options.cancelLabel)
-                            .children(Icon(h, { icon: X }))
-                        )
+                      h.div.class("-ml-1 flex items-center gap-4").children(
+                        h.label
+                          .class(
+                            cn(
+                              buttonVariants({
+                                variant: "outline",
+                                size: "icon",
+                              }),
+                              "size-11 cursor-pointer"
+                            )
+                          )
+                          .attr("title", options.replaceLabel)
+                          .children(
+                            Icon(h, { icon: ImagePlus }),
+                            h.span
+                              .class("sr-only")
+                              .children(options.replaceLabel),
+                            h.input
+                              .attr("type", "file")
+                              .attr("accept", "image/*")
+                              .attr("aria-label", options.replaceLabel)
+                              .class("sr-only")
+                              .value("")
+                              .on("change", ({ files }) =>
+                                options.onChoose(files)
+                              )
+                          ),
+                        Button(h, {
+                          variant: "destructive",
+                          size: "icon",
+                          class: "size-11",
+                          onPress: options.onRemove,
+                        })
+                          .attr("aria-label", options.removeLabel)
+                          .attr("title", options.removeLabel)
+                          .children(Icon(h, { icon: Trash2 }))
+                      ),
+                      h.div.class("-mr-1 flex items-center gap-1").children(
+                        Button(h, {
+                          size: "icon",
+                          class: "size-11",
+                          props: {
+                            disabled: options.uploading || !options.canApply,
+                          },
+                        })
+                          .attr("data-crop-apply", "")
+                          .attr("aria-label", options.applyLabel)
+                          .attr("title", options.applyLabel)
+                          .children(Icon(h, { icon: Check })),
+                        Button(h, {
+                          variant: "ghost",
+                          size: "icon",
+                          class: "size-11",
+                          onPress: options.onClose,
+                        })
+                          .attr("aria-label", options.cancelLabel)
+                          .attr("title", options.cancelLabel)
+                          .children(Icon(h, { icon: X }))
+                      )
                     ),
                   options.open
                     ? ImageCropper(h, {
@@ -636,37 +671,7 @@ const ImageDialog = <Msg>(h: Html.H<Msg>, options: ImageDialogOptions<Msg>) =>
                         .class("text-destructive text-xs")
                         .attr("role", "alert")
                         .children(options.errorLabel)
-                    : undefined,
-                  h.div.class("flex items-center justify-end gap-4").children(
-                    h.label
-                      .class(
-                        cn(
-                          buttonVariants({ variant: "outline", size: "icon" }),
-                          "size-11 cursor-pointer"
-                        )
-                      )
-                      .attr("title", options.replaceLabel)
-                      .children(
-                        Icon(h, { icon: ImagePlus }),
-                        h.span.class("sr-only").children(options.replaceLabel),
-                        h.input
-                          .attr("type", "file")
-                          .attr("accept", "image/*")
-                          .attr("aria-label", options.replaceLabel)
-                          .class("sr-only")
-                          .value("")
-                          .on("change", ({ files }) => options.onChoose(files))
-                      ),
-                    Button(h, {
-                      variant: "destructive",
-                      size: "icon",
-                      class: "size-11",
-                      onPress: options.onRemove,
-                    })
-                      .attr("aria-label", options.removeLabel)
-                      .attr("title", options.removeLabel)
-                      .children(Icon(h, { icon: Trash2 }))
-                  )
+                    : undefined
                 )
             )
         )
