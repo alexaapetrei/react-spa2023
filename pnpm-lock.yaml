@@ -42,6 +42,9 @@ importers:
       '@lucide/icons':
         specifier: 1.85.0
         version: 1.85.0
+      '@zriz/core':
+        specifier: 0.3.0
+        version: 0.3.0
       canvas-confetti:
         specifier: ^1.9.4
         version: 1.9.4
@@ -1956,6 +1959,9 @@ packages:
     resolution: {integrity: sha512-bayruvtdS6lNqXCpOTAUZbt8c7U3ZiJfKUvw6Yu5sMFNu5Frgz8QHoqESPfXlFfspJTKQUlZTj46u4ESegivmQ==}
     cpu: [x64]
     os: [win32]
+
+  '@zriz/core@0.3.0':
+    resolution: {integrity: sha512-Xmvl40tD8jODkl8G0Rk2Veoov+GWPit8BDw2rnsdSiHh06Y97y5aMf/FhC3XQ2TvC6wXLQmTwzYf1Ylq5KQc2A==}
 
   acorn@8.19.0:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
@@ -5662,6 +5668,8 @@ snapshots:
 
   '@yuku-toolchain/win32-x64@0.29.0':
     optional: true
+
+  '@zriz/core@0.3.0': {}
 
   acorn@8.19.0: {}
 

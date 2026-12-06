@@ -55,6 +55,7 @@ export const StoredMediaImage = Html.component({
     imageId: Schema.declare(isMediaId),
     alt: Schema.optionalKey(Schema.String),
     class: Schema.optionalKey(Schema.String),
+    fit: Schema.optionalKey(Schema.Literals(["cover", "contain"])),
   }),
   model: Schema.Struct({
     url: Schema.NullOr(Schema.String),
@@ -82,20 +83,18 @@ export const StoredMediaImage = Html.component({
         ]
       : [],
   view: (h, model) =>
-    h.span
-      .class("contents")
-      .onMount(
-        StoredMediaImageReveal({}).pipe(
-          Mount.map(() => StoredMediaImageMessage.BecameVisible())
-        )
-      )
-      .children(
-        model.url === null
-          ? StoredImagePlaceholder(h, { class: h.props.class })
-          : StoredImage(h, {
-              src: model.url,
-              alt: h.props.alt ?? "",
-              class: h.props.class,
-            })
-      ),
+    h.span.class("contents").children(
+      model.url === null
+        ? StoredImagePlaceholder(h, { class: h.props.class }).onMount(
+            StoredMediaImageReveal({}).pipe(
+              Mount.map(() => StoredMediaImageMessage.BecameVisible())
+            )
+          )
+        : StoredImage(h, {
+            src: model.url,
+            alt: h.props.alt ?? "",
+            class: h.props.class,
+            fit: h.props.fit,
+          })
+    ),
 });

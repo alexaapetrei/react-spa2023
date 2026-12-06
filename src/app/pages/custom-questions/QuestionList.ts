@@ -19,6 +19,7 @@ import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
 import { Input } from "@/app/ui/input.ts";
 import { Separator } from "@/app/ui/separator.ts";
+import { builtinAssetOf, builtinAssetPath } from "@/lib/db/builtin-corpus.ts";
 import { labelOf } from "@/lib/db/categories";
 import { contentText } from "@/lib/db/corpus/corpus";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
@@ -155,6 +156,7 @@ const builtInContent = (
   return {
     text: contentText(merged.q, language),
     answers: Object.keys(merged.ans).length,
+    imageId: typeof merged.q === "string" ? undefined : merged.q.imageId,
   };
 };
 
@@ -192,27 +194,45 @@ interface QuestionRowOptions<Msg> {
 const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
   const content = questionContent(options.question, options.language);
   return h.article
-    .class("flex items-start gap-2 py-2")
+    .class("flex flex-col gap-2 py-2")
     .attr("data-slot", "question-row")
     .children(
-      h.div.class("min-w-0 flex-1 space-y-2 py-1").children(
+      h.div.class("min-w-0 w-full space-y-2 py-1").children(
         h.p
           .class("text-sm leading-relaxed font-medium break-words")
           .children(content.text),
-        h.div
-          .class("flex min-w-0 flex-wrap items-center gap-2")
-          .children(
-            options.showCategory
-              ? Badge(h, { variant: "outline", class: "shrink-0" }).children(
-                  options.categoryName
-                )
-              : undefined,
-            h.span
-              .class("text-muted-foreground text-xs")
-              .children(
-                `${answerKeysOf(options.question).length} ${options.answersLabel}`
+        h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
+          options.showCategory
+            ? Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                options.categoryName
               )
-          ),
+            : undefined,
+          h.span
+            .class("text-muted-foreground text-xs")
+            .children(
+              `${answerKeysOf(options.question).length} ${options.answersLabel}`
+            ),
+          h.div.class("ml-auto flex items-center gap-4").children(
+            Button(h, {
+              variant: "secondary",
+              size: "icon-lg",
+              class: "size-11",
+              onPress: options.onEdit(content.text),
+            })
+              .attr("aria-label", options.editLabel)
+              .attr("title", options.editLabel)
+              .children(Icon(h, { icon: Pencil })),
+            Button(h, {
+              variant: "secondary",
+              size: "icon-lg",
+              class: "size-11",
+              onPress: options.onDelete,
+            })
+              .attr("aria-label", options.deleteLabel)
+              .attr("title", options.deleteLabel)
+              .children(Icon(h, { icon: Trash2 }))
+          )
+        ),
         content.imageId === undefined
           ? undefined
           : StoredMediaImage(h, {
@@ -220,35 +240,16 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
               props: {
                 imageId: content.imageId,
                 class:
-                  "border-border bg-muted/40 max-h-28 max-w-full rounded border object-contain",
+                  "border-border bg-muted/40 max-h-40 w-full rounded border object-cover",
               },
             })
-      ),
-      h.div.class("flex shrink-0").children(
-        Button(h, {
-          variant: "ghost",
-          size: "icon-lg",
-          class: "size-11 text-muted-foreground",
-          onPress: options.onEdit(content.text),
-        })
-          .attr("aria-label", options.editLabel)
-          .attr("title", options.editLabel)
-          .children(Icon(h, { icon: Pencil })),
-        Button(h, {
-          variant: "ghost",
-          size: "icon-lg",
-          class: "size-11 text-muted-foreground",
-          onPress: options.onDelete,
-        })
-          .attr("aria-label", options.deleteLabel)
-          .attr("title", options.deleteLabel)
-          .children(Icon(h, { icon: Trash2 }))
       )
     );
 };
 
 interface BuiltInRowOptions<Msg> {
   readonly question: Category;
+  readonly categoria: string;
   readonly edit: StoredQuestionEdit | undefined;
   readonly language: Language;
   readonly builtInLabel: string;
@@ -266,53 +267,81 @@ const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
     options.edit,
     options.language
   );
+  const edited =
+    options.edit !== undefined &&
+    options.edit.content[options.language] !== undefined;
+  const asset =
+    edited || options.categoria === ""
+      ? undefined
+      : builtinAssetOf(options.question, options.categoria);
+  const storedImage =
+    content.imageId === undefined
+      ? undefined
+      : StoredMediaImage(h, {
+          key: `${options.question.id}-image`,
+          props: {
+            imageId: content.imageId,
+            class:
+              "border-border bg-muted/40 max-h-40 w-full rounded border object-cover",
+          },
+        });
+  const builtinImage =
+    asset === undefined
+      ? undefined
+      : h.img
+          .class(
+            "border-border bg-muted/40 max-h-40 w-full rounded border object-cover"
+          )
+          .attrs({
+            src: builtinAssetPath(asset),
+            alt: "",
+            loading: "lazy",
+            decoding: "async",
+          });
   return h.article
-    .class("flex items-start gap-2 py-2")
+    .class("flex flex-col gap-2 py-2")
     .attr("data-slot", "built-in-question-row")
     .children(
-      h.div
-        .class("min-w-0 flex-1 space-y-2 py-1")
-        .children(
-          h.p
-            .class("text-sm leading-relaxed font-medium break-words")
-            .children(content.text),
-          h.div
-            .class("flex min-w-0 flex-wrap items-center gap-2")
-            .children(
-              Badge(h, { variant: "secondary", class: "shrink-0" }).children(
-                options.builtInLabel
+      h.div.class("min-w-0 w-full space-y-2 py-1").children(
+        h.p
+          .class("text-sm leading-relaxed font-medium break-words")
+          .children(content.text),
+        h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
+          Badge(h, { variant: "secondary", class: "shrink-0" }).children(
+            options.builtInLabel
+          ),
+          options.edit === undefined
+            ? undefined
+            : Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                options.editedLabel
               ),
-              options.edit === undefined
-                ? undefined
-                : Badge(h, { variant: "outline", class: "shrink-0" }).children(
-                    options.editedLabel
-                  ),
-              h.span
-                .class("text-muted-foreground text-xs")
-                .children(`${content.answers} ${options.answersLabel}`)
-            )
-        ),
-      h.div.class("flex shrink-0").children(
-        Button(h, {
-          variant: "ghost",
-          size: "icon-lg",
-          class: "size-11 text-muted-foreground",
-          onPress: options.onEdit(content.text),
-        })
-          .attr("aria-label", options.editLabel)
-          .attr("title", options.editLabel)
-          .children(Icon(h, { icon: Pencil })),
-        options.edit === undefined
-          ? undefined
-          : Button(h, {
-              variant: "ghost",
+          h.span
+            .class("text-muted-foreground text-xs")
+            .children(`${content.answers} ${options.answersLabel}`),
+          h.div.class("ml-auto flex items-center gap-4").children(
+            Button(h, {
+              variant: "secondary",
               size: "icon-lg",
-              class: "size-11 text-muted-foreground",
-              onPress: options.onReset,
+              class: "size-11",
+              onPress: options.onEdit(content.text),
             })
-              .attr("aria-label", options.resetLabel)
-              .attr("title", options.resetLabel)
-              .children(Icon(h, { icon: RotateCcw }))
+              .attr("aria-label", options.editLabel)
+              .attr("title", options.editLabel)
+              .children(Icon(h, { icon: Pencil })),
+            options.edit === undefined
+              ? undefined
+              : Button(h, {
+                  variant: "secondary",
+                  size: "icon-lg",
+                  class: "size-11",
+                  onPress: options.onReset,
+                })
+                  .attr("aria-label", options.resetLabel)
+                  .attr("title", options.resetLabel)
+                  .children(Icon(h, { icon: RotateCcw }))
+          )
+        ),
+        storedImage ?? builtinImage
       )
     );
 };
@@ -564,6 +593,7 @@ const QuestionListBase = Html.component({
                       : undefined,
                     BuiltInRow(h, {
                       question,
+                      categoria: category ?? "",
                       edit: editsById.get(question.id),
                       language,
                       builtInLabel: translate(language, "custom.builtIn"),

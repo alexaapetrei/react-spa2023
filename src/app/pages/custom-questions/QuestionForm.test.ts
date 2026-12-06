@@ -148,11 +148,14 @@ describe("Question form", () => {
       assert.strictEqual(question.content.ro?.q.text, "Capitala Franței?");
       assert.strictEqual(question.content.ro?.ans.a?.text, "Paris");
       assert.strictEqual(question.content.ro?.ans.b?.text, "Lyon");
-      assert.deepStrictEqual(play.root.emitted.at(-1), {
-        _tag: "Saved",
-        id: question.id,
-        label: "Capitala Franței?",
-      });
+      assert.deepStrictEqual(
+        play.root.emitted.findLast((event) => event._tag === "Saved"),
+        {
+          _tag: "Saved",
+          id: question.id,
+          label: "Capitala Franței?",
+        }
+      );
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
@@ -331,6 +334,12 @@ describe("Question form", () => {
       yield* play.click(
         Locator.inside(
           answerGroup("C"),
+          HtmlLocator.role("button", { name: "Șterge varianta" })
+        )
+      );
+      yield* play.click(
+        Locator.inside(
+          HtmlLocator.role("alertdialog"),
           HtmlLocator.role("button", { name: "Șterge varianta" })
         )
       );
@@ -525,13 +534,13 @@ describe("Question form", () => {
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
-  it.effect("rejects an image larger than 1 MB", () => {
+  it.effect("rejects a file that is not an image", () => {
     const store = createUserStore();
 
-    return Effect.gen(function* rejectsLargeImage() {
+    return Effect.gen(function* rejectsNonImage() {
       const play = yield* HtmlPlay.make(QuestionForm, {});
-      const file = new File([new Uint8Array(1_000_001)], "large.png", {
-        type: "image/png",
+      const file = new File(["not an image"], "notes.txt", {
+        type: "text/plain",
       });
 
       yield* play.fire(
@@ -542,7 +551,7 @@ describe("Question form", () => {
 
       yield* play
         .expect(alert())
-        .toHaveText("Imaginea depășește 1 MB. Alege o imagine mai mică.");
+        .toHaveText("Imaginea nu a putut fi procesată. Încearcă altă imagine.");
       assert.isNull(play.root.model()?.answers[0]?.imageId ?? null);
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });

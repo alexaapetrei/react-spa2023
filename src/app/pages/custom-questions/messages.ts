@@ -38,8 +38,15 @@ export const QuestionFormMessage = UiSchema.TaggedEnum({
   UpdatedQuestionText: { value: Schema.String },
   UpdatedAnswerText: { index: Schema.Number, value: Schema.String },
   PressedAddAnswer: {},
+  RequestedRemoveAnswer: { index: Schema.Number },
+  CancelledRemoveAnswer: {},
   PressedRemoveAnswer: { index: Schema.Number },
   ToggledCorrectAnswer: { key: Schema.String },
+  OpenedImageDialog: { slot: Schema.String },
+  ClosedImageDialog: {},
+  CropReady: { slot: Schema.String },
+  AppliedCrop: { slot: Schema.String, file: Schema.instanceOf(File) },
+  FailedCrop: { slot: Schema.String },
   ChoseImage: {
     slot: Schema.String,
     files: Schema.Array(Schema.instanceOf(File)),
@@ -53,4 +60,6 @@ export const QuestionFormMessage = UiSchema.TaggedEnum({
   SucceededSaveQuestion: { id: Schema.String, label: Schema.String },
   FailedSaveQuestion: { reason: Schema.String },
   PressedCancelEdit: {},
+  ReportedFormState: {},
+  ResetSource: {},
 });

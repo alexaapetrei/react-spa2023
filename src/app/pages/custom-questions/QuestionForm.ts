@@ -1,11 +1,12 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import type { UiStruct } from "@effect/ui";
-import { Field, Form, makeToggleGroup } from "@effect/ui-kit";
+import { AlertDialog, Field, Form, makeToggleGroup } from "@effect/ui-kit";
 import { Html, HtmlCommand } from "@effect/ui/html";
 import { Check, ImagePlus, Plus, Trash2, X } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Exit, Schema, Stream } from "effect";
 
+import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
@@ -28,6 +29,7 @@ import { labelClass } from "@/app/ui/label.ts";
 import { Select } from "@/app/ui/select.ts";
 import { textareaClass } from "@/app/ui/textarea.ts";
 import { CATEGORY_IDS, categoryLabel } from "@/lib/categories";
+import { builtinAssetOf, loadBuiltinImage } from "@/lib/db/builtin-corpus.ts";
 import { labelFor } from "@/lib/db/categories";
 import type { StoredCategory } from "@/lib/db/categories";
 import { corpusLanguagesOf } from "@/lib/db/corpus/category-languages";
@@ -35,7 +37,6 @@ import { loadCorpus } from "@/lib/db/corpus/corpus";
 import {
   MAX_ANSWERS,
   MIN_ANSWERS,
-  draftFromStored,
   validateDraft,
   correctKeys,
 } from "@/lib/db/custom-question-codec";
@@ -58,6 +59,7 @@ import type {
 } from "@/lib/db/types";
 import type { QuizContent } from "@/lib/quiz-types";
 
+import { ImageCropper } from "./ImageCropper.ts";
 import type { QuestionFields } from "./messages.ts";
 import { ContentFields, QuestionFormMessage } from "./messages.ts";
 import { UploadQuestionImage } from "./upload-image.ts";
@@ -66,7 +68,6 @@ const FIRST_CATEGORY = CATEGORY_IDS[0] ?? "a";
 const QUESTION_TABS_LABEL = "Question content language";
 const ANSWER_TABS_LABEL = "Answers content language";
 const CATEGORY_CONTROL_ID = "custom-question-category";
-const MAX_IMAGE_BYTES = 1_000_000;
 
 const isDraft = (value: unknown): value is CustomQuestionDraft =>
   isRecord(value) &&
@@ -79,6 +80,9 @@ const QuestionFormProps = Schema.Struct({
   questionId: Schema.optional(Schema.String),
   draft: Schema.optional(Schema.declare(isDraft)),
   category: Schema.optional(Schema.String),
+  hideActions: Schema.optional(Schema.Boolean),
+  commandKind: Schema.optional(Schema.Literals(["submit", "cancel"])),
+  commandSeq: Schema.optional(Schema.Number),
 });
 
 type QuestionFormProps = typeof QuestionFormProps.Type;
@@ -100,6 +104,8 @@ export { QuestionFormMessage } from "./messages.ts";
 const QuestionFormEvents = UiSchema.TaggedEnum({
   Saved: { id: Schema.String, label: Schema.String },
   Cancelled: {},
+  FormState: { saving: Schema.Boolean, ready: Schema.Boolean },
+  CommandApplied: {},
 });
 
 export { QuestionFormEvents };
@@ -133,45 +139,6 @@ const hasAnyText = (text: Partial<Record<Language, string>>): boolean =>
 
 const hasFields = (content: ContentFields): boolean =>
   hasAnyText(content.text) || content.imageId !== null;
-
-type TypedText = Partial<Record<Language, string>>;
-
-const typedTexts = new WeakMap<ContentFields, TypedText>();
-
-const typedTextOf = (content: ContentFields, language: Language): string =>
-  typedTexts.get(content)?.[language] ?? content.text[language];
-
-const typedText = (content: ContentFields): ContentFields["text"] => ({
-  ...content.text,
-  ...typedTexts.get(content),
-});
-
-const withTypedText = (content: ContentFields): ContentFields => ({
-  imageId: content.imageId,
-  text: typedText(content),
-});
-
-const hasTypedFields = (content: ContentFields): boolean =>
-  hasFields(withTypedText(content));
-
-const rememberTypedText = (
-  content: ContentFields,
-  language: Language,
-  value: string
-): void => {
-  typedTexts.set(content, { ...typedTexts.get(content), [language]: value });
-};
-
-const carryTypedText = (
-  from: ContentFields,
-  to: ContentFields
-): ContentFields => {
-  const typed = typedTexts.get(from);
-  if (typed !== undefined) {
-    typedTexts.set(to, typed);
-  }
-  return to;
-};
 
 const invalidDraftKey = (draft: CustomQuestionDraft): string => {
   const primaryLang = primaryLanguageOfDraft(draft);
@@ -247,6 +214,66 @@ const draftContent = (
     }
     return value;
   });
+
+const fieldsFromStored = (
+  stored: StoredCustomQuestion,
+  editingId: string,
+  builtIn: boolean
+): QuestionFields => {
+  const languages = LANGUAGES.filter(
+    (language) => stored.content[language] !== undefined
+  );
+  const keys = [
+    ...new Set(
+      languages.flatMap((language) =>
+        Object.keys(stored.content[language]?.ans ?? {})
+      )
+    ),
+  ].toSorted();
+  const question: ContentFields = {
+    text: fullText({}),
+    imageId: null,
+  };
+  const answers: ContentFields[] = keys.map(() => emptyContent());
+  let questionImageId: MediaId | null = null;
+  const answerImageIds: (MediaId | null)[] = keys.map(() => null);
+  for (const language of languages) {
+    const content = stored.content[language];
+    if (content === undefined) {
+      continue;
+    }
+    question.text[language] = content.q.text;
+    questionImageId = content.q.imageId ?? questionImageId;
+    for (const [index, key] of keys.entries()) {
+      const answer = content.ans[key];
+      const target = answers[index];
+      if (answer === undefined || target === undefined) {
+        continue;
+      }
+      target.text[language] = answer.text;
+      answerImageIds[index] = answer.imageId ?? answerImageIds[index] ?? null;
+    }
+  }
+  const padding =
+    answers.length >= MIN_ANSWERS
+      ? []
+      : Array.from({ length: MIN_ANSWERS - answers.length }, emptyContent);
+  return {
+    editingId,
+    builtIn,
+    categoria: stored.categoria,
+    primaryLang: stored.primaryLang,
+    question: { text: question.text, imageId: questionImageId },
+    answers: [
+      ...answers.map((answer, index) => ({
+        text: answer.text,
+        imageId: answerImageIds[index] ?? null,
+      })),
+      ...padding,
+    ],
+    correct: stored.v.split(""),
+  };
+};
 
 const fieldsFromDraft = (
   draft: CustomQuestionDraft,
@@ -418,6 +445,13 @@ const corpusDraft = async (
       }
     }
   }
+  const asset = builtinAssetOf(first.question, categoria);
+  if (asset !== undefined) {
+    const image = await loadBuiltinImage(asset.categoria, asset.index);
+    if (image !== undefined) {
+      q.image = image;
+    }
+  }
   return {
     categoria,
     primaryLang: languages.includes(currentLanguage())
@@ -452,31 +486,11 @@ const loadSource = (
       (question) => question.id === questionId
     );
     if (stored !== undefined) {
-      const draft = yield* Effect.promise(async () => {
-        try {
-          return await draftFromStored(stored);
-        } catch {
-          return null;
-        }
-      });
-      if (draft === null) {
-        return yield* Effect.fail("custom.errors.storage");
-      }
-      return yield* fieldsFromDraft(draft, stored.id, false, userData);
+      return fieldsFromStored(stored, stored.id, false);
     }
     const edit = questionEditOf(store, questionId);
     if (edit !== undefined) {
-      const draft = yield* Effect.promise(async () => {
-        try {
-          return await draftFromStored(edit);
-        } catch {
-          return null;
-        }
-      });
-      if (draft === null) {
-        return yield* Effect.fail("custom.errors.storage");
-      }
-      return yield* fieldsFromDraft(draft, edit.id, true, userData);
+      return fieldsFromStored(edit, edit.id, true);
     }
     const requested = props.category?.trim().toLowerCase();
     const categoria =
@@ -512,15 +526,177 @@ const loadMessage = (
     })
   );
 
+interface ImageDialogOptions<Msg> {
+  readonly slot: string;
+  readonly open: boolean;
+  readonly imageId: MediaId;
+  readonly title: string;
+  readonly replaceLabel: string;
+  readonly removeLabel: string;
+  readonly cancelLabel: string;
+  readonly applyLabel: string;
+  readonly areaLabel: string;
+  readonly dialLabel: string;
+  readonly cropHint: string;
+  readonly errorLabel: string;
+  readonly uploading: boolean;
+  readonly canApply: boolean;
+  readonly failed: boolean;
+  readonly onReady: Msg;
+  readonly onCropFailed: Msg;
+  readonly onApply: (file: File) => Msg;
+  readonly onChoose: (files: readonly File[]) => Msg;
+  readonly onRemove: Msg;
+  readonly onClose: Msg;
+}
+
+const ignore = (): undefined => undefined;
+
+const ImageDialog = <Msg>(h: Html.H<Msg>, options: ImageDialogOptions<Msg>) =>
+  AlertDialog(h, {
+    key: `image-dialog-${options.slot}`,
+    props: { open: options.open },
+    onEmit: {
+      RequestedOpen: ignore,
+      RequestedClose: () => options.onClose,
+      Settled: ignore,
+    },
+    view: (dialog) => {
+      const portal = dialog.portal(h.div);
+      return h.div.class("contents").children(
+        portal?.children(
+          dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/50")),
+          dialog
+            .viewport(
+              h.div.class(
+                "fixed inset-0 z-50 flex items-center justify-center p-4"
+              )
+            )
+            .children(
+              dialog
+                .popup(
+                  h.div
+                    .class(
+                      "bg-background relative flex w-full max-w-sm flex-col gap-4 rounded-xl border p-5 shadow-lg"
+                    )
+                    .attr("data-slot", "image-dialog")
+                )
+                .children(
+                  h.div
+                    .class("flex items-start justify-between gap-2")
+                    .children(
+                      dialog
+                        .title(h.h2.class("text-lg font-semibold"))
+                        .children(options.title),
+                      h.div
+                        .class("-mt-1 -mr-1 flex items-center gap-1")
+                        .children(
+                          Button(h, {
+                            size: "icon",
+                            class: "size-11",
+                            props: {
+                              disabled: options.uploading || !options.canApply,
+                            },
+                          })
+                            .attr("data-crop-apply", "")
+                            .attr("aria-label", options.applyLabel)
+                            .attr("title", options.applyLabel)
+                            .children(Icon(h, { icon: Check })),
+                          Button(h, {
+                            variant: "ghost",
+                            size: "icon",
+                            class: "size-11",
+                            onPress: options.onClose,
+                          })
+                            .attr("aria-label", options.cancelLabel)
+                            .attr("title", options.cancelLabel)
+                            .children(Icon(h, { icon: X }))
+                        )
+                    ),
+                  options.open
+                    ? ImageCropper(h, {
+                        key: `image-cropper-${options.imageId}`,
+                        props: {
+                          imageId: options.imageId,
+                          areaLabel: options.areaLabel,
+                          dialLabel: options.dialLabel,
+                        },
+                        onEmit: {
+                          Ready: () => options.onReady,
+                          Applied: ({ file }) => options.onApply(file),
+                          Failed: () => options.onCropFailed,
+                        },
+                      })
+                    : undefined,
+                  h.p
+                    .class("text-muted-foreground text-xs")
+                    .children(options.cropHint),
+                  options.failed
+                    ? h.p
+                        .class("text-destructive text-xs")
+                        .attr("role", "alert")
+                        .children(options.errorLabel)
+                    : undefined,
+                  h.div.class("flex items-center justify-end gap-4").children(
+                    h.label
+                      .class(
+                        cn(
+                          buttonVariants({ variant: "outline", size: "icon" }),
+                          "size-11 cursor-pointer"
+                        )
+                      )
+                      .attr("title", options.replaceLabel)
+                      .children(
+                        Icon(h, { icon: ImagePlus }),
+                        h.span.class("sr-only").children(options.replaceLabel),
+                        h.input
+                          .attr("type", "file")
+                          .attr("accept", "image/*")
+                          .attr("aria-label", options.replaceLabel)
+                          .class("sr-only")
+                          .value("")
+                          .on("change", ({ files }) => options.onChoose(files))
+                      ),
+                    Button(h, {
+                      variant: "destructive",
+                      size: "icon",
+                      class: "size-11",
+                      onPress: options.onRemove,
+                    })
+                      .attr("aria-label", options.removeLabel)
+                      .attr("title", options.removeLabel)
+                      .children(Icon(h, { icon: Trash2 }))
+                  )
+                )
+            )
+        )
+      );
+    },
+  });
+
 interface ImageFieldOptions<Msg> {
   readonly slot: string;
   readonly imageId: MediaId | null;
   readonly label: string;
+  readonly dialogLabel: string;
+  readonly replaceLabel: string;
+  readonly applyLabel: string;
+  readonly areaLabel: string;
+  readonly dialLabel: string;
+  readonly cropHint: string;
   readonly errorLabel: string;
   readonly processingLabel: string;
   readonly removeLabel: string;
+  readonly cancelLabel: string;
   readonly uploading: boolean;
   readonly failed: boolean;
+  readonly canApply: boolean;
+  readonly dialogOpen: boolean;
+  readonly onOpen: Msg;
+  readonly onClose: Msg;
+  readonly onReady: Msg;
+  readonly onCropFailed: Msg;
+  readonly onApply: (file: File) => Msg;
   readonly onChoose: (files: readonly File[]) => Msg;
   readonly onRemove: Msg;
 }
@@ -528,52 +704,75 @@ interface ImageFieldOptions<Msg> {
 const ImageField = <Msg>(h: Html.H<Msg>, options: ImageFieldOptions<Msg>) =>
   h.div.class("space-y-1").children(
     h.div.class("flex flex-wrap items-center gap-2").children(
-      h.label
-        .class(
-          "border-input bg-background text-foreground hover:bg-accent focus-within:ring-ring/50 inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors focus-within:ring-2"
-        )
-        .children(
-          Icon(h, { icon: ImagePlus, class: "size-4" }),
-          options.label,
-          h.input
-            .attr("type", "file")
-            .attr("accept", "image/*")
-            .class("sr-only")
-            .value("")
-            .on("change", ({ files }) => options.onChoose(files))
-        ),
       options.imageId === null
-        ? undefined
-        : StoredMediaImage(h, {
-            key: `${options.slot}-${options.imageId}`,
-            props: {
-              imageId: options.imageId,
-              class:
-                "border-border bg-muted/40 h-12 max-w-24 rounded border object-contain shadow-none",
-            },
-          }),
-      options.imageId === null
-        ? undefined
+        ? h.label
+            .class(
+              "border-input bg-background text-foreground hover:bg-accent focus-within:ring-ring/50 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border transition-colors focus-within:ring-2"
+            )
+            .children(
+              Icon(h, { icon: ImagePlus, class: "size-4" }),
+              h.span.class("sr-only").children(options.label),
+              h.input
+                .attr("type", "file")
+                .attr("accept", "image/*")
+                .class("sr-only")
+                .value("")
+                .on("change", ({ files }) => options.onChoose(files))
+            )
         : Button(h, {
-            variant: "ghost",
-            size: "icon-sm",
-            onPress: options.onRemove,
+            variant: "outline",
+            size: "icon",
+            class: "size-11 overflow-hidden p-0",
+            onPress: options.onOpen,
           })
-            .attr("aria-label", options.removeLabel)
-            .attr("title", options.removeLabel)
-            .children(Icon(h, { icon: Trash2 }))
+            .attr("aria-label", options.dialogLabel)
+            .attr("title", options.dialogLabel)
+            .children(
+              StoredMediaImage(h, {
+                key: `${options.slot}-${options.imageId}`,
+                props: {
+                  imageId: options.imageId,
+                  class: "h-full w-full object-cover",
+                },
+              })
+            ),
+      options.uploading
+        ? h.p
+            .class("text-muted-foreground text-xs")
+            .children(options.processingLabel)
+        : undefined
     ),
-    options.uploading
-      ? h.p
-          .class("text-muted-foreground text-xs")
-          .children(options.processingLabel)
-      : undefined,
     options.failed
       ? h.p
           .class("text-destructive text-xs")
           .attr("role", "alert")
           .children(options.errorLabel)
-      : undefined
+      : undefined,
+    options.imageId === null
+      ? undefined
+      : ImageDialog(h, {
+          slot: options.slot,
+          open: options.dialogOpen,
+          imageId: options.imageId,
+          title: options.dialogLabel,
+          replaceLabel: options.replaceLabel,
+          removeLabel: options.removeLabel,
+          cancelLabel: options.cancelLabel,
+          applyLabel: options.applyLabel,
+          areaLabel: options.areaLabel,
+          dialLabel: options.dialLabel,
+          cropHint: options.cropHint,
+          errorLabel: options.errorLabel,
+          uploading: options.uploading,
+          canApply: options.canApply,
+          failed: options.failed,
+          onReady: options.onReady,
+          onCropFailed: options.onCropFailed,
+          onApply: options.onApply,
+          onChoose: options.onChoose,
+          onRemove: options.onRemove,
+          onClose: options.onClose,
+        })
   );
 
 interface LanguageToggleOptions<Msg> {
@@ -726,6 +925,10 @@ const QuestionFormModel = Schema.Struct({
   sourceLoaded: Schema.Boolean,
   sourceFailed: Schema.Boolean,
   sourceKey: Schema.NullOr(Schema.String),
+  pendingRemoveAnswer: Schema.NullOr(Schema.Number),
+  imageDialogSlot: Schema.NullOr(Schema.String),
+  openCropAfterUpload: Schema.NullOr(Schema.String),
+  cropReady: Schema.Boolean,
 });
 
 type QuestionFormModel = typeof QuestionFormModel.Type;
@@ -823,6 +1026,8 @@ const resetFields = () =>
     imageErrorReason: "file" as const,
     addingLanguage: false,
     visibleLanguages: [currentLanguage()] as Language[],
+    openCropAfterUpload: null,
+    cropReady: false,
   }) satisfies UiStruct.EvolveFields<QuestionFormModel>;
 
 const QuestionFormBase = Html.component({
@@ -859,6 +1064,10 @@ const QuestionFormBase = Html.component({
       sourceLoaded: false,
       sourceFailed: false,
       sourceKey: null,
+      pendingRemoveAnswer: null,
+      imageDialogSlot: null,
+      openCropAfterUpload: null,
+      cropReady: false,
     };
   },
   update: ($, message) =>
@@ -866,8 +1075,8 @@ const QuestionFormBase = Html.component({
       ChangedUiLanguage: ({ language }) => {
         const untouched =
           $.model.editingId === null &&
-          !hasTypedFields($.model.question) &&
-          $.model.answers.every((answer) => !hasTypedFields(answer));
+          !hasFields($.model.question) &&
+          $.model.answers.every((answer) => !hasFields(answer));
         return $.evolve({
           uiLanguage: language,
           primaryLang: untouched ? language : $.model.primaryLang,
@@ -908,24 +1117,37 @@ const QuestionFormBase = Html.component({
             })
           : $.model,
       UpdatedQuestionText: ({ value }) => {
-        const { language, question } = $.model;
-        rememberTypedText(question, language, value);
-        const error = clearError(
-          clearError($.model.error, "custom.errors.question"),
-          "custom.errors.translation"
-        );
-        return error === $.model.error ? $.model : $.evolve({ error });
+        const { language } = $.model;
+        return $.evolve({
+          question: (question) => ({
+            ...question,
+            text: { ...question.text, [language]: value },
+          }),
+          error: (error) =>
+            clearError(
+              clearError(error, "custom.errors.question"),
+              "custom.errors.translation"
+            ),
+        });
       },
       UpdatedAnswerText: ({ index, value }) => {
-        const answer = $.model.answers[index];
-        if (answer !== undefined) {
-          rememberTypedText(answer, $.model.language, value);
-        }
-        const error = clearError(
-          clearError($.model.error, "custom.errors.answers"),
-          "custom.errors.translation"
-        );
-        return error === $.model.error ? $.model : $.evolve({ error });
+        const { language } = $.model;
+        return $.evolve({
+          answers: (answers) =>
+            answers.map((answer, position) =>
+              position === index
+                ? {
+                    ...answer,
+                    text: { ...answer.text, [language]: value },
+                  }
+                : answer
+            ),
+          error: (error) =>
+            clearError(
+              clearError(error, "custom.errors.answers"),
+              "custom.errors.translation"
+            ),
+        });
       },
       PressedAddAnswer: () =>
         $.model.answers.length >= MAX_ANSWERS
@@ -934,6 +1156,27 @@ const QuestionFormBase = Html.component({
               answers: [...$.model.answers, emptyContent()],
               error: (error) => clearError(error, "custom.errors.answers"),
             }),
+      RequestedRemoveAnswer: ({ index }) => {
+        const answer = $.model.answers[index];
+        if (
+          answer === undefined ||
+          $.model.answers.length <= MIN_ANSWERS ||
+          index < 0
+        ) {
+          return $.model;
+        }
+        if (hasFields(answer)) {
+          return $.evolve({ pendingRemoveAnswer: index });
+        }
+        const removed = keyAt(index);
+        return $.evolve({
+          answers: $.model.answers.filter((_, position) => position !== index),
+          correct: $.model.correct
+            .filter((key) => key !== removed)
+            .map((key) => shiftAnswerKey(key, removed)),
+        });
+      },
+      CancelledRemoveAnswer: () => $.evolve({ pendingRemoveAnswer: null }),
       PressedRemoveAnswer: ({ index }) => {
         const removed = keyAt(index);
         if (
@@ -941,13 +1184,15 @@ const QuestionFormBase = Html.component({
           index < 0 ||
           index >= $.model.answers.length
         ) {
-          return $.model;
+          return $.evolve({ pendingRemoveAnswer: null });
         }
         return $.evolve({
           answers: $.model.answers.filter((_, position) => position !== index),
           correct: $.model.correct
             .filter((key) => key !== removed)
             .map((key) => shiftAnswerKey(key, removed)),
+          pendingRemoveAnswer: null,
+          imageDialogSlot: null,
         });
       },
       ToggledCorrectAnswer: ({ key }) =>
@@ -958,6 +1203,34 @@ const QuestionFormBase = Html.component({
               : [...keys, key],
           error: (error) => clearError(error, "custom.errors.correct"),
         }),
+      OpenedImageDialog: ({ slot }) =>
+        $.evolve({
+          imageDialogSlot: slot,
+          openCropAfterUpload: null,
+          cropReady: false,
+        }),
+      ClosedImageDialog: () =>
+        $.evolve({
+          imageDialogSlot: null,
+          openCropAfterUpload: null,
+          cropReady: false,
+        }),
+      CropReady: ({ slot }) =>
+        $.model.imageDialogSlot === slot
+          ? $.evolve({ cropReady: true })
+          : $.model,
+      AppliedCrop: ({ slot, file }) =>
+        $.evolve({
+          uploadingSlot: slot,
+          imageErrorSlot: null,
+        }).run(UploadQuestionImage.make({ slot, file })),
+      FailedCrop: ({ slot }) =>
+        $.evolve({
+          imageDialogSlot: null,
+          cropReady: false,
+          imageErrorSlot: slot,
+          imageErrorReason: "file",
+        }),
       ChoseImage: ({ slot, files }) => {
         const [file] = files;
         if (file === undefined) {
@@ -966,46 +1239,48 @@ const QuestionFormBase = Html.component({
         if (!file.type.startsWith("image/")) {
           return $.evolve({ imageErrorSlot: slot, imageErrorReason: "file" });
         }
-        if (file.size > MAX_IMAGE_BYTES) {
-          return $.evolve({ imageErrorSlot: slot, imageErrorReason: "size" });
-        }
-        return $.evolve({ uploadingSlot: slot, imageErrorSlot: null }).run(
-          UploadQuestionImage.make({ slot, file })
-        );
+        return $.evolve({
+          uploadingSlot: slot,
+          imageErrorSlot: null,
+          openCropAfterUpload: slot,
+        }).run(UploadQuestionImage.make({ slot, file }));
       },
       RemovedImage: ({ slot }) =>
         slot === "question"
           ? $.evolve({
               imageErrorSlot: null,
-              question: (question) =>
-                carryTypedText(question, { ...question, imageId: null }),
+              imageDialogSlot: null,
+              openCropAfterUpload: null,
+              question: (question) => ({ ...question, imageId: null }),
             })
           : $.evolve({
               imageErrorSlot: null,
+              imageDialogSlot: null,
+              openCropAfterUpload: null,
               answers: (answers) =>
                 answers.map((answer, index) =>
-                  keyAt(index) === slot
-                    ? carryTypedText(answer, { ...answer, imageId: null })
-                    : answer
+                  keyAt(index) === slot ? { ...answer, imageId: null } : answer
                 ),
             }),
       SucceededUploadImage: ({ slot, imageId }) => {
+        const shared = {
+          uploadingSlot: null,
+          imageErrorSlot: null,
+          openCropAfterUpload: null,
+          imageDialogSlot: $.model.openCropAfterUpload === slot ? slot : null,
+          cropReady: false,
+        };
         if (slot === "question") {
           return $.evolve({
-            uploadingSlot: null,
-            imageErrorSlot: null,
-            question: (question) =>
-              carryTypedText(question, { ...question, imageId }),
+            ...shared,
+            question: (question) => ({ ...question, imageId }),
           });
         }
         return $.evolve({
-          uploadingSlot: null,
-          imageErrorSlot: null,
+          ...shared,
           answers: (answers) =>
             answers.map((answer, index) =>
-              keyAt(index) === slot
-                ? carryTypedText(answer, { ...answer, imageId })
-                : answer
+              keyAt(index) === slot ? { ...answer, imageId } : answer
             ),
         });
       },
@@ -1014,6 +1289,8 @@ const QuestionFormBase = Html.component({
           uploadingSlot: null,
           imageErrorSlot: slot,
           imageErrorReason: "file",
+          imageDialogSlot: null,
+          openCropAfterUpload: null,
         }),
       LoadedSource: ({ fields }) => {
         if (!sourceMatches($.props, fields)) {
@@ -1064,13 +1341,13 @@ const QuestionFormBase = Html.component({
           edited: $.model.editingBuiltIn,
           categoria: $.model.categoria,
           primaryLang: $.model.primaryLang,
-          question: withTypedText($.model.question),
-          answers: $.model.answers.map(withTypedText),
+          question: $.model.question,
+          answers: $.model.answers,
           correct: $.model.correct,
         };
-        return $.evolve({ status: "saving", error: null }).run(
-          SaveQuestion.make(args)
-        );
+        return $.evolve({ status: "saving", error: null })
+          .run(SaveQuestion.make(args))
+          .emit(QuestionFormEvents.CommandApplied());
       },
       SucceededSaveQuestion: ({ id, label }) =>
         $.evolve({
@@ -1078,27 +1355,91 @@ const QuestionFormBase = Html.component({
           categoria: fixedCategoryOf($.props.category, $.model.categoria),
           primaryLang: $.model.uiLanguage,
           status: "saved",
+          sourceKey: null,
         }).emit(QuestionFormEvents.Saved({ id, label })),
       FailedSaveQuestion: ({ reason }) => {
         const failed = $.evolve({ status: "idle", error: reason });
         const field = invalidFieldOf(reason);
         return field === null ? failed : failed.run(focusCommand(field));
       },
+      ResetSource: () =>
+        $.evolve({
+          ...resetFields(),
+          categoria: fixedCategoryOf($.props.category, $.model.categoria),
+          primaryLang: $.model.uiLanguage,
+          status: "idle",
+          sourceLoaded: true,
+          sourceFailed: false,
+          sourceKey: null,
+          uploadingSlot: null,
+          imageErrorSlot: null,
+        }),
+      ReportedFormState: () =>
+        $.emit(
+          QuestionFormEvents.FormState({
+            saving: $.model.status === "saving",
+            ready:
+              ($.props.questionId === undefined &&
+                $.props.draft === undefined) ||
+              ($.model.sourceLoaded && !$.model.sourceFailed),
+          })
+        ),
       PressedCancelEdit: () =>
         $.evolve({
           ...resetFields(),
           categoria: fixedCategoryOf($.props.category, $.model.categoria),
           primaryLang: $.model.uiLanguage,
           status: "idle",
-        }).emit(QuestionFormEvents.Cancelled()),
+          sourceKey: null,
+        })
+          .emit(QuestionFormEvents.Cancelled())
+          .emit(QuestionFormEvents.CommandApplied()),
     }),
-  subscriptions: ({ props }) => {
+  subscriptions: ({ model, props }) => {
     const sourceKey = sourceKeyOf(props);
+    const sourceSubscriptions = (() => {
+      if (sourceKey === null) {
+        return model.sourceKey === null
+          ? []
+          : [
+              Subscription.make("reset", "reset", () =>
+                Stream.make(QuestionFormMessage.ResetSource())
+              ),
+            ];
+      }
+      return sourceKey === model.sourceKey
+        ? []
+        : [
+            Subscription.make("source", sourceKey, () =>
+              Stream.fromEffect(loadMessage(props))
+            ),
+          ];
+    })();
     return [
-      sourceKey !== null &&
-        Subscription.make("source", sourceKey, () =>
-          Stream.fromEffect(loadMessage(props))
-        ),
+      ...sourceSubscriptions,
+      ...(props.commandKind === undefined || props.commandSeq === undefined
+        ? []
+        : [
+            Subscription.make(
+              "command",
+              `${props.commandKind}:${props.commandSeq}`,
+              () =>
+                Stream.make(
+                  props.commandKind === "submit"
+                    ? QuestionFormMessage.SubmittedForm()
+                    : QuestionFormMessage.PressedCancelEdit()
+                )
+            ),
+          ]),
+      Subscription.make(
+        "form-state",
+        [
+          model.status,
+          model.sourceLoaded ? "1" : "0",
+          model.sourceFailed ? "1" : "0",
+        ].join(":"),
+        () => Stream.make(QuestionFormMessage.ReportedFormState())
+      ),
       Subscription.make(
         "uiLanguage",
         Stream.fromEffect(I18n).pipe(
@@ -1173,6 +1514,19 @@ const QuestionFormBase = Html.component({
       .class("flex flex-col gap-4")
       .attr("data-slot", "question-form")
       .children(
+        ConfirmDialog(h, {
+          key: "confirm-remove-answer",
+          open: model.pendingRemoveAnswer !== null,
+          title: t("custom.removeAnswerTitle"),
+          description: t("custom.removeAnswerDescription"),
+          cancelLabel: t("common.cancel"),
+          confirmLabel: t("custom.removeAnswer"),
+          destructive: true,
+          onConfirm: QuestionFormMessage.PressedRemoveAnswer({
+            index: model.pendingRemoveAnswer ?? 0,
+          }),
+          onClose: QuestionFormMessage.CancelledRemoveAnswer(),
+        }),
         Form(h, {
           onEmit: () => QuestionFormMessage.SubmittedForm(),
           view: (form) =>
@@ -1209,7 +1563,7 @@ const QuestionFormBase = Html.component({
                 view: (field) =>
                   field.root(h.div.class("space-y-2")).children(
                     field
-                      .label(h.label.class(labelClass))
+                      .label(h.label.class("sr-only"))
                       .children(t("custom.question")),
                     LanguageToggle(h, {
                       label: QUESTION_TABS_LABEL,
@@ -1231,7 +1585,7 @@ const QuestionFormBase = Html.component({
                         .attr("data-slot", "textarea")
                         .attr("placeholder", t("custom.questionPlaceholder"))
                         .attr("rows", "3")
-                        .value(typedTextOf(model.question, model.language))
+                        .value(model.question.text[model.language])
                         .on("input", ({ value }) =>
                           QuestionFormMessage.UpdatedQuestionText({ value })
                         )
@@ -1240,11 +1594,35 @@ const QuestionFormBase = Html.component({
                       slot: "question",
                       imageId: model.question.imageId,
                       label: t("custom.addImage"),
+                      dialogLabel: t("custom.imageTitle"),
+                      replaceLabel: t("custom.replaceImage"),
+                      applyLabel: t("custom.applyCrop"),
+                      areaLabel: t("custom.cropArea"),
+                      dialLabel: t("custom.straighten"),
+                      cropHint: t("custom.cropHint"),
+                      cancelLabel: t("common.cancel"),
+                      dialogOpen: model.imageDialogSlot === "question",
+                      onOpen: QuestionFormMessage.OpenedImageDialog({
+                        slot: "question",
+                      }),
+                      onClose: QuestionFormMessage.ClosedImageDialog(),
                       errorLabel: imageErrorLabel("question"),
                       processingLabel: t("custom.processingImage"),
                       removeLabel: t("custom.removeImage"),
                       uploading: model.uploadingSlot === "question",
                       failed: model.imageErrorSlot === "question",
+                      canApply: model.cropReady,
+                      onReady: QuestionFormMessage.CropReady({
+                        slot: "question",
+                      }),
+                      onCropFailed: QuestionFormMessage.FailedCrop({
+                        slot: "question",
+                      }),
+                      onApply: (file) =>
+                        QuestionFormMessage.AppliedCrop({
+                          slot: "question",
+                          file,
+                        }),
                       onChoose: (files) =>
                         QuestionFormMessage.ChoseImage({
                           slot: "question",
@@ -1308,74 +1686,109 @@ const QuestionFormBase = Html.component({
                           )
                           .attrs({ role: "group", "aria-label": placeholder })
                           .children(
-                            h.div.class("flex items-center gap-2").children(
-                              h.label
-                                .class("flex min-w-0 flex-1 items-center gap-2")
-                                .children(
-                                  h.span.class("sr-only").children(placeholder),
-                                  Input(h, {
-                                    element: field.member(
-                                      h.input.ref(AnswerControl.at(index))
-                                    ),
-                                    value: typedTextOf(answer, model.language),
-                                    onUpdate: ({ value }) =>
-                                      QuestionFormMessage.UpdatedAnswerText({
-                                        index,
-                                        value,
-                                      }),
-                                  }).attr("placeholder", placeholder)
-                                ),
-                              Button(h, {
-                                variant: correct ? "default" : "outline",
-                                size: "icon",
-                                class: correct
-                                  ? "border-green-500 bg-green-500 text-green-950 hover:bg-green-500/90 dark:border-green-400 dark:bg-green-400 dark:text-green-950 dark:hover:bg-green-400/90"
-                                  : undefined,
-                                onPress:
-                                  QuestionFormMessage.ToggledCorrectAnswer({
-                                    key,
-                                  }),
-                              })
-                                .attr(
-                                  "aria-pressed",
-                                  correct ? "true" : "false"
-                                )
-                                .attr("aria-label", t("custom.markCorrect"))
-                                .children(Icon(h, { icon: Check })),
-                              model.answers.length > MIN_ANSWERS
-                                ? Button(h, {
-                                    variant: "ghost",
-                                    size: "icon",
-                                    onPress:
-                                      QuestionFormMessage.PressedRemoveAnswer({
-                                        index,
-                                      }),
-                                  })
-                                    .attr(
-                                      "aria-label",
-                                      t("custom.removeAnswer")
-                                    )
-                                    .children(Icon(h, { icon: Trash2 }))
-                                : undefined
-                            ),
-                            ImageField(h, {
-                              slot: key,
-                              imageId: answer.imageId,
-                              label: t("custom.addImage"),
-                              errorLabel: imageErrorLabel(key),
-                              processingLabel: t("custom.processingImage"),
-                              removeLabel: t("custom.removeImage"),
-                              uploading: model.uploadingSlot === key,
-                              failed: model.imageErrorSlot === key,
-                              onChoose: (files) =>
-                                QuestionFormMessage.ChoseImage({
+                            h.label
+                              .class("flex min-w-0 items-center gap-2")
+                              .children(
+                                h.span.class("sr-only").children(placeholder),
+                                Input(h, {
+                                  element: field.member(
+                                    h.input.ref(AnswerControl.at(index))
+                                  ),
+                                  value: answer.text[model.language],
+                                  onUpdate: ({ value }) =>
+                                    QuestionFormMessage.UpdatedAnswerText({
+                                      index,
+                                      value,
+                                    }),
+                                }).attr("placeholder", placeholder)
+                              ),
+                            h.div
+                              .class("flex items-center justify-end gap-4")
+                              .children(
+                                ImageField(h, {
                                   slot: key,
-                                  files,
+                                  imageId: answer.imageId,
+                                  label: t("custom.addImage"),
+                                  dialogLabel: t("custom.imageTitle"),
+                                  replaceLabel: t("custom.replaceImage"),
+                                  applyLabel: t("custom.applyCrop"),
+                                  areaLabel: t("custom.cropArea"),
+                                  dialLabel: t("custom.straighten"),
+                                  cropHint: t("custom.cropHint"),
+                                  cancelLabel: t("common.cancel"),
+                                  dialogOpen: model.imageDialogSlot === key,
+                                  onOpen: QuestionFormMessage.OpenedImageDialog(
+                                    {
+                                      slot: key,
+                                    }
+                                  ),
+                                  onClose:
+                                    QuestionFormMessage.ClosedImageDialog(),
+                                  errorLabel: imageErrorLabel(key),
+                                  processingLabel: t("custom.processingImage"),
+                                  removeLabel: t("custom.removeImage"),
+                                  uploading: model.uploadingSlot === key,
+                                  failed: model.imageErrorSlot === key,
+                                  canApply: model.cropReady,
+                                  onReady: QuestionFormMessage.CropReady({
+                                    slot: key,
+                                  }),
+                                  onCropFailed: QuestionFormMessage.FailedCrop({
+                                    slot: key,
+                                  }),
+                                  onApply: (file) =>
+                                    QuestionFormMessage.AppliedCrop({
+                                      slot: key,
+                                      file,
+                                    }),
+                                  onChoose: (files) =>
+                                    QuestionFormMessage.ChoseImage({
+                                      slot: key,
+                                      files,
+                                    }),
+                                  onRemove: QuestionFormMessage.RemovedImage({
+                                    slot: key,
+                                  }),
                                 }),
-                              onRemove: QuestionFormMessage.RemovedImage({
-                                slot: key,
-                              }),
-                            })
+                                model.answers.length > MIN_ANSWERS
+                                  ? Button(h, {
+                                      variant: "ghost",
+                                      size: "icon",
+                                      class: "size-11",
+                                      onPress:
+                                        QuestionFormMessage.RequestedRemoveAnswer(
+                                          {
+                                            index,
+                                          }
+                                        ),
+                                    })
+                                      .attr(
+                                        "aria-label",
+                                        t("custom.removeAnswer")
+                                      )
+                                      .children(Icon(h, { icon: Trash2 }))
+                                  : undefined,
+                                Button(h, {
+                                  variant: correct ? "default" : "outline",
+                                  size: "icon",
+                                  class: cn(
+                                    "size-11",
+                                    correct
+                                      ? "border-green-500 bg-green-500 text-green-950 hover:bg-green-500/90 dark:border-green-400 dark:bg-green-400 dark:text-green-950 dark:hover:bg-green-400/90"
+                                      : undefined
+                                  ),
+                                  onPress:
+                                    QuestionFormMessage.ToggledCorrectAnswer({
+                                      key,
+                                    }),
+                                })
+                                  .attr(
+                                    "aria-pressed",
+                                    correct ? "true" : "false"
+                                  )
+                                  .attr("aria-label", t("custom.markCorrect"))
+                                  .children(Icon(h, { icon: Check }))
+                              )
                           );
                       })
                     ),
@@ -1399,38 +1812,43 @@ const QuestionFormBase = Html.component({
                     .class("text-destructive text-sm")
                     .attr("role", "alert")
                     .children(t(model.error)),
-              h.div
-                .class(
-                  "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
-                )
-                .attr("data-slot", "question-actions")
-                .children(
-                  editing
-                    ? Button(h, {
-                        variant: "ghost",
-                        size: "sm",
-                        class: "text-muted-foreground self-start",
-                        onPress: QuestionFormMessage.PressedCancelEdit(),
-                      }).children(Icon(h, { icon: X }), t("custom.cancelEdit"))
-                    : undefined,
-                  Button(h, {
-                    size: "lg",
-                    class:
-                      "bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto sm:min-w-40",
-                    props: {
-                      type: "submit",
-                      disabled: model.status === "saving",
-                    },
-                  }).children(
-                    Icon(h, { icon: editing ? Check : Plus }),
-                    editing ? t("custom.update") : t("custom.save")
-                  ),
-                  model.status === "saved"
-                    ? h.span
-                        .class("text-xs text-green-600")
-                        .children(t("custom.saved"))
-                    : undefined
-                )
+              h.props.hideActions === true
+                ? undefined
+                : h.div
+                    .class(
+                      "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
+                    )
+                    .attr("data-slot", "question-actions")
+                    .children(
+                      editing
+                        ? Button(h, {
+                            variant: "ghost",
+                            size: "sm",
+                            class: "text-muted-foreground self-start",
+                            onPress: QuestionFormMessage.PressedCancelEdit(),
+                          }).children(
+                            Icon(h, { icon: X }),
+                            t("custom.cancelEdit")
+                          )
+                        : undefined,
+                      Button(h, {
+                        size: "lg",
+                        class:
+                          "bg-foreground text-background hover:bg-foreground/85 w-full sm:w-auto sm:min-w-40",
+                        props: {
+                          type: "submit",
+                          disabled: model.status === "saving",
+                        },
+                      }).children(
+                        Icon(h, { icon: editing ? Check : Plus }),
+                        editing ? t("custom.update") : t("custom.save")
+                      ),
+                      model.status === "saved"
+                        ? h.span
+                            .class("text-xs text-green-600")
+                            .children(t("custom.saved"))
+                        : undefined
+                    )
             ),
         })
       );

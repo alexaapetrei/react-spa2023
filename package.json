@@ -24,6 +24,7 @@
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c8278e18",
     "@fontsource-variable/geist": "^5.3.0",
     "@lucide/icons": "1.85.0",
+    "@zriz/core": "0.3.0",
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
