@@ -64,7 +64,13 @@ const sectionTitleKey = (section: RailSection): string => {
   return section === "questions" ? "nav.myQuestions" : "common.home";
 };
 
-type SectionContent<Msg> = ReturnType<Html.H<Msg>["section"]>;
+type SectionContent<Msg> = Html.Element<
+  Msg,
+  never,
+  Html.EventsOf<"section">,
+  HTMLElement,
+  "section"
+>;
 
 interface SectionBodyOptions {
   readonly language: Language;

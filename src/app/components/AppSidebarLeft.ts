@@ -1,29 +1,50 @@
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import {
-  BookOpen,
-  ChevronDown,
-  Globe,
-  House,
-  Moon,
-  Share2,
-  SquarePen,
-  Sun,
-} from "@lucide/icons";
+import { BookOpen, House, SquarePen } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema } from "effect";
 
+import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
+import {
+  CategoryCountsQuery,
+  categoryCountsOf,
+} from "@/app/queries/CategoryCounts.ts";
+import {
+  CustomQuestions,
+  customQuestionsOf,
+} from "@/app/queries/CustomQuestions.ts";
+import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
-import { languageLabels, translate } from "@/app/services/i18n.ts";
+import { translate } from "@/app/services/i18n.ts";
 import { THEMES } from "@/app/services/theme.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { Separator } from "@/app/ui/separator.ts";
-import { LANGUAGES, isLanguage } from "@/lib/db/types";
+import { Tooltip } from "@/app/ui/tooltip.ts";
+import { categoryStats } from "@/lib/db/progress";
+import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
-import { Modal } from "./Modal.ts";
-import { RestartProgress } from "./RestartProgress.ts";
-import { Social } from "./Social.ts";
+import {
+  HomeSection,
+  QuestionsSection,
+  RAIL_SECTIONS,
+  SetsSection,
+  questionRows,
+  setsRows,
+} from "./sidebar/AppSidebarSections.ts";
+import type {
+  QuestionRow,
+  RailSection,
+  SetRow,
+} from "./sidebar/AppSidebarSections.ts";
+import { SidebarUtilities } from "./SidebarUtilities.ts";
+
+type SectionElement<Msg> = Html.Element<
+  Msg,
+  never,
+  Html.EventsOf<"section">,
+  HTMLElement,
+  "section"
+>;
 
 const AppSidebarLeftMessage = UiSchema.TaggedEnum({
   PressedPanel: {
@@ -31,11 +52,10 @@ const AppSidebarLeftMessage = UiSchema.TaggedEnum({
     x: Schema.Number,
     y: Schema.Number,
   },
+  PickedSection: { section: Schema.Literals(RAIL_SECTIONS) },
   PickedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   ClickedNavigation: {},
-  OpenedShare: {},
-  ClosedShare: {},
   RequestedToggleSidebar: {},
 });
 
@@ -51,112 +71,88 @@ const AppSidebarLeftEvents = UiSchema.TaggedEnum({
   RequestedToggleSidebar: {},
 });
 
-const menuButtonClass =
-  "flex h-8 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 [&_svg]:size-4 [&_svg]:shrink-0";
+const sectionForRoute = (routeTag: string): RailSection => {
+  switch (routeTag) {
+    case "Sets":
+    case "Categoria":
+    case "Retake": {
+      return "sets";
+    }
+    case "CustomQuestions": {
+      return "questions";
+    }
+    default: {
+      return "home";
+    }
+  }
+};
 
-const activeClass =
-  "bg-sidebar-accent text-sidebar-accent-foreground font-medium";
+const sectionEntries = (language: Parameters<typeof translate>[0]) =>
+  [
+    {
+      section: "home",
+      label: translate(language, "common.home"),
+      icon: House,
+    },
+    {
+      section: "sets",
+      label: translate(language, "nav.sets"),
+      icon: BookOpen,
+    },
+    {
+      section: "questions",
+      label: translate(language, "nav.myQuestions"),
+      icon: SquarePen,
+    },
+  ] as const;
 
-const themeButtonClass = (selected: boolean) =>
+const sectionButtonClass = (active: boolean) =>
   cn(
-    "flex min-h-9 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium transition-colors",
-    selected
-      ? "bg-white text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white"
-      : "text-muted-foreground hover:text-foreground"
+    "flex h-11 w-full items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none",
+    active
+      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+      : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
   );
 
-const navigationItems = (language: Language) => [
-  {
-    href: AppRoute.Home.href(),
-    label: translate(language, "common.home"),
-    icon: House,
-    active: (routeTag: string) => routeTag === "Home",
-  },
-  {
-    href: AppRoute.Sets.href(),
-    label: translate(language, "nav.sets"),
-    icon: BookOpen,
-    active: (routeTag: string) =>
-      routeTag === "Sets" || routeTag === "Categoria" || routeTag === "Retake",
-  },
-  {
-    href: AppRoute.CustomQuestions.href(),
-    label: translate(language, "nav.myQuestions"),
-    icon: SquarePen,
-    active: (routeTag: string) => routeTag === "CustomQuestions",
-  },
-];
-
-const LanguageSelect = (
-  h: Html.H<typeof AppSidebarLeftMessage.Type>,
-  options: {
-    readonly language: Language;
-    readonly triggerClass: string;
-    readonly collapsed: boolean;
+const continueRow = (rows: readonly SetRow[]): SetRow | null => {
+  let best: SetRow | null = null;
+  for (const row of rows) {
+    if (row.answered > 0 && (best === null || row.answered > best.answered)) {
+      best = row;
+    }
   }
-) => {
-  const languageCode = options.language.toUpperCase();
-  const hideWhenCollapsed = options.collapsed ? "md:hidden" : undefined;
+  return best;
+};
 
-  return h.div
-    .class(
-      cn(
-        "relative",
-        options.collapsed &&
-          "md:hover:bg-sidebar-accent md:hover:text-sidebar-accent-foreground md:has-[:focus-visible]:ring-ring/50 md:h-8 md:rounded-md md:has-[:focus-visible]:ring-2"
-      )
-    )
-    .attr(
-      "title",
-      options.collapsed ? languageLabels[options.language] : undefined
-    )
-    .children(
-      Icon(h, {
-        icon: Globe,
-        class: cn(
-          "pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2",
-          hideWhenCollapsed
-        ),
-      }),
-      h.select
-        .class(
-          cn(
-            options.triggerClass,
-            "cursor-pointer appearance-none pr-8 pl-8",
-            options.collapsed &&
-              "md:absolute md:inset-0 md:z-10 md:pr-0 md:pl-0 md:opacity-0"
-          )
-        )
-        .attr("aria-label", translate(options.language, "common.language"))
-        .on("change", ({ value }) =>
-          isLanguage(value)
-            ? AppSidebarLeftMessage.PickedLanguage({ language: value })
-            : undefined
-        )
-        .children(
-          LANGUAGES.map((code: Language) =>
-            h.option
-              .key(code)
-              .attr("value", code)
-              .attr("selected", code === options.language ? "" : undefined)
-              .children(languageLabels[code])
-          )
-        ),
-      options.collapsed
-        ? h.span
-            .class(
-              "pointer-events-none hidden text-xs font-semibold md:absolute md:inset-0 md:flex md:items-center md:justify-center"
-            )
-            .children(languageCode)
-        : undefined,
-      Icon(h, {
-        icon: ChevronDown,
-        class: cn(
-          "pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2",
-          hideWhenCollapsed
-        ),
-      })
-    );
+const sectionContent = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly section: RailSection;
+    readonly language: Language;
+    readonly setRows: readonly SetRow[];
+    readonly questionRows: readonly QuestionRow[];
+    readonly home: {
+      readonly answered: number;
+      readonly total: number;
+      readonly accuracy: number;
+      readonly continueHref: string;
+      readonly continueLabel: string;
+    };
+  }
+): SectionElement<Msg> => {
+  if (options.section === "sets") {
+    return SetsSection(h, {
+      language: options.language,
+      rows: options.setRows,
+    });
+  }
+  if (options.section === "questions") {
+    return QuestionsSection(h, {
+      language: options.language,
+      rows: options.questionRows,
+    });
+  }
+  return HomeSection(h, { language: options.language, ...options.home });
 };
 
 export const AppSidebarLeft = Html.component({
@@ -169,47 +165,103 @@ export const AppSidebarLeft = Html.component({
     routeTag: Schema.String,
   }),
   model: Schema.Struct({
-    shareOpen: Schema.Boolean,
+    section: Schema.Literals(RAIL_SECTIONS),
   }),
   message: AppSidebarLeftMessage,
   events: AppSidebarLeftEvents,
+  queries: {
+    categories: {
+      query: Categories,
+      args: () => ({}),
+    },
+    customQuestions: {
+      query: CustomQuestions,
+      args: () => ({}),
+    },
+    progress: {
+      query: Progress,
+      args: () => ({}),
+    },
+    categoryCounts: {
+      query: CategoryCountsQuery,
+      args: () => ({}),
+    },
+  },
 }).make({
-  init: () => ({ shareOpen: false }),
+  init: ($) => ({ section: sectionForRoute($.props.routeTag) }),
   update: ($, message) =>
     AppSidebarLeftMessage.match(message, {
       PressedPanel: ({ pointerId, x, y }) =>
         $.emit(AppSidebarLeftEvents.PressedPanel({ pointerId, x, y })),
+      PickedSection: ({ section }) => $.evolve({ section }),
       PickedLanguage: ({ language }) =>
         $.emit(AppSidebarLeftEvents.RequestedLanguage({ language })),
       RequestedTheme: ({ theme }) =>
         $.emit(AppSidebarLeftEvents.RequestedTheme({ theme })),
       ClickedNavigation: () =>
         $.emit(AppSidebarLeftEvents.DismissedNavigation()),
-      OpenedShare: () => $.evolve({ shareOpen: true }),
-      ClosedShare: () => $.evolve({ shareOpen: false }),
       RequestedToggleSidebar: () =>
         $.emit(AppSidebarLeftEvents.RequestedToggleSidebar()),
     }),
   view: (h, model) => {
-    const { language, resolvedTheme, collapsed, mobileOpen, routeTag } =
-      h.props;
+    const { language, resolvedTheme, collapsed, mobileOpen } = h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
-    const items = navigationItems(language);
-    const menuButton = (active: boolean) =>
-      cn(
-        menuButtonClass,
-        active && activeClass,
-        collapsed && "md:size-8 md:justify-center md:p-2"
-      );
+    const categories = categoriesOf(h.queries.categories);
+    const customQuestions = customQuestionsOf(h.queries.customQuestions);
+    const customCounts = categoryCountsOf(h.queries.categoryCounts);
+    const progress = progressOf(h.queries.progress);
+    const setRows = setsRows({
+      categories,
+      customCounts,
+      progress,
+      language,
+    });
+    const questionList: readonly QuestionRow[] = questionRows({
+      categories,
+      customQuestions,
+      language,
+    });
+    let answered = 0;
+    let total = 0;
+    let correct = 0;
+    for (const row of setRows) {
+      answered += row.answered;
+      total += row.total;
+    }
+    for (const category of categories) {
+      correct += categoryStats(progress, category.id).correct;
+    }
+    const accuracy =
+      answered === 0 ? 0 : Math.round((correct / answered) * 100);
+    const next = continueRow(setRows);
+    const continueHref =
+      next === null
+        ? AppRoute.Sets.href()
+        : AppRoute.Categoria.href({
+            params: { categoria: next.id, nr: String(next.answered) },
+          });
+    const continueLabel = next?.label ?? translate(language, "nav.sets");
+
+    const content = sectionContent(h, {
+      section: model.section,
+      language,
+      setRows,
+      questionRows: questionList,
+      home: {
+        answered,
+        total,
+        accuracy,
+        continueHref,
+        continueLabel,
+      },
+    });
 
     return h.aside
       .class(
         cn(
-          "drawer-panel bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-10 flex w-72 shrink-0 touch-pan-y flex-col overflow-hidden border-r transition-[width] duration-200 ease-linear md:sticky md:top-0 md:z-auto md:h-svh md:translate-none",
+          "drawer-panel bg-sidebar text-sidebar-foreground fixed inset-y-0 left-0 z-10 flex w-72 shrink-0 touch-pan-y flex-col overflow-hidden border-r transition-[width] duration-200 ease-linear md:hidden",
           collapsed ? "md:w-12" : "md:w-64",
-          mobileOpen
-            ? "visible"
-            : "pointer-events-none invisible md:pointer-events-auto md:visible"
+          mobileOpen ? "visible" : "pointer-events-none invisible"
         )
       )
       .on("pointerdown", ({ pointerId, x, y, pointerType }) =>
@@ -255,104 +307,65 @@ export const AppSidebarLeft = Html.component({
                       .class("text-sidebar-foreground/70 truncate text-xs")
                       .children(translate(language, "nav.tagline"))
                   )
-              ),
-            h.div.class("mt-2").children(
-              LanguageSelect(h, {
-                language,
-                triggerClass: menuButton(false),
-                collapsed,
-              })
-            ),
-            h.fieldset
-              .class(
-                cn(
-                  "bg-muted/70 grid min-w-0 grid-cols-2 gap-1 rounded-xl border p-1",
-                  collapsed &&
-                    "md:grid-cols-1 md:gap-0.5 md:border-0 md:bg-transparent md:p-0"
-                )
               )
-              .attr("aria-label", translate(language, "nav.theme"))
+          ),
+          h.div.class("shrink-0 p-2").children(
+            h.div
+              .class("grid grid-cols-3 gap-1")
+              .attr("role", "group")
+              .attr("aria-label", translate(language, "nav.sections"))
               .children(
-                ...(
-                  [
-                    { theme: "light", icon: Sun, key: "nav.light" },
-                    { theme: "dark", icon: Moon, key: "nav.dark" },
-                  ] as const
-                ).map((entry) =>
-                  h.button
-                    .class(
-                      cn(
-                        themeButtonClass(resolvedTheme === entry.theme),
-                        collapsed && "md:size-8 md:min-h-8 md:px-0"
-                      )
-                    )
-                    .attr("type", "button")
-                    .attr(
-                      "aria-pressed",
-                      resolvedTheme === entry.theme ? "true" : "false"
-                    )
-                    .attr("aria-label", translate(language, entry.key))
-                    .attr("title", translate(language, entry.key))
-                    .on(
-                      "click",
-                      AppSidebarLeftMessage.RequestedTheme({
-                        theme: entry.theme,
-                      })
-                    )
+                ...sectionEntries(language).map((entry) =>
+                  Tooltip(h, { label: entry.label, side: "bottom" })
+                    .key(entry.section)
                     .children(
-                      Icon(h, { icon: entry.icon, class: "size-4 shrink-0" }),
-                      h.span
-                        .class(cn("truncate", hideOnCollapse))
-                        .children(translate(language, entry.key))
+                      h.button
+                        .class(
+                          sectionButtonClass(model.section === entry.section)
+                        )
+                        .attr("type", "button")
+                        .attr(
+                          "aria-pressed",
+                          model.section === entry.section ? "true" : "false"
+                        )
+                        .attr("aria-label", entry.label)
+                        .attr("data-section", entry.section)
+                        .on(
+                          "click",
+                          AppSidebarLeftMessage.PickedSection({
+                            section: entry.section,
+                          })
+                        )
+                        .children(
+                          Icon(h, { icon: entry.icon, class: "size-4" })
+                        )
                     )
                 )
               )
           ),
           h.div
-            .class("relative flex w-full min-w-0 shrink-0 flex-col p-2")
-            .children(
-              h.ul.class("flex w-full min-w-0 flex-col gap-2").children(
-                ...items.map((item) =>
-                  h.li.class("group/menu-item relative").children(
-                    h.a
-                      .class(menuButton(item.active(routeTag)))
-                      .attr("href", item.href)
-                      .on("click", AppSidebarLeftMessage.ClickedNavigation())
-                      .children(
-                        Icon(h, { icon: item.icon }),
-                        h.span
-                          .class(cn("truncate", hideOnCollapse))
-                          .children(item.label)
-                      )
-                  )
-                )
-              )
-            ),
-          h.div
-            .class("relative flex w-full min-w-0 shrink-0 flex-col p-2")
-            .children(
-              h.ul.class("flex w-full min-w-0 flex-col gap-2").children(
-                h.li.class("group/menu-item relative").children(
-                  h.button
-                    .class(menuButton(false))
-                    .attr("type", "button")
-                    .on("click", AppSidebarLeftMessage.OpenedShare())
-                    .children(
-                      Icon(h, { icon: Share2 }),
-                      h.span
-                        .class(cn("truncate", hideOnCollapse))
-                        .children(translate(language, "nav.share"))
-                    )
-                )
-              )
-            ),
+            .class(
+              "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-2"
+            )
+            .on("click", AppSidebarLeftMessage.ClickedNavigation())
+            .children(content),
           h.div.class("mt-auto flex shrink-0 flex-col gap-2 p-2").children(
-            Separator(h, { class: "mx-0" }),
-            RestartProgress(h, {
-              key: "restart",
-              props: { language, collapsed },
+            SidebarUtilities(h, {
+              key: "utilities",
+              props: {
+                language,
+                resolvedTheme,
+                compact: false,
+              },
               onEmit: {
-                Restarted: () => AppSidebarLeftMessage.ClickedNavigation(),
+                RequestedLanguage: ({ language: nextLanguage }) =>
+                  AppSidebarLeftMessage.PickedLanguage({
+                    language: nextLanguage,
+                  }),
+                RequestedTheme: ({ theme }) =>
+                  AppSidebarLeftMessage.RequestedTheme({ theme }),
+                DismissedNavigation: () =>
+                  AppSidebarLeftMessage.ClickedNavigation(),
               },
             })
           ),
@@ -365,18 +378,7 @@ export const AppSidebarLeft = Html.component({
             .attr("title", "Toggle Sidebar")
             .attr("tabindex", "-1")
             .on("click", AppSidebarLeftMessage.RequestedToggleSidebar())
-        ),
-        Modal(h, {
-          key: "share",
-          props: { open: model.shareOpen },
-          onRequestClose: () => AppSidebarLeftMessage.ClosedShare(),
-          title: translate(language, "common.share"),
-          description: translate(language, "common.disourage"),
-          hideHeader: true,
-          wide: true,
-          closeLabel: translate(language, "common.cancel"),
-          children: Social(h, { language }),
-        })
+        )
       );
   },
 });

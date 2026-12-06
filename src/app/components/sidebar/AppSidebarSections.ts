@@ -7,6 +7,7 @@ import type { StoredCategory } from "@/lib/db/categories";
 import { labelFor } from "@/lib/db/categories";
 import type { StoredCustomQuestion } from "@/lib/db/custom-questions";
 import { categoryStats } from "@/lib/db/progress";
+import type { QuizProgress } from "@/lib/db/progress";
 import type { Language } from "@/lib/db/types";
 
 export const RAIL_SECTIONS = ["home", "sets", "questions"] as const;
@@ -27,7 +28,13 @@ export interface QuestionRow {
   readonly builtIn: boolean;
 }
 
-type SectionElement<Msg> = ReturnType<Html.H<Msg>["section"]>;
+type SectionElement<Msg> = Html.Element<
+  Msg,
+  never,
+  Html.EventsOf<"section">,
+  HTMLElement,
+  "section"
+>;
 
 const sectionClass = "flex flex-col gap-2";
 
@@ -59,23 +66,14 @@ export const setsRows = (options: {
     readonly id: string;
     readonly count: number;
   }[];
-  readonly progress: {
-    readonly corecte: readonly string[];
-    readonly gresite: readonly string[];
-  };
+  readonly progress: QuizProgress;
   readonly language: Language;
 }): readonly SetRow[] =>
   options.categories.map((category) => {
     const custom = options.customCounts.find(
       (entry) => entry.id === category.id
     );
-    const stats = categoryStats(
-      {
-        corecte: options.progress.corecte,
-        gresite: options.progress.gresite,
-      },
-      category.id
-    );
+    const stats = categoryStats(options.progress, category.id);
     return {
       answered: stats.correct + stats.wrong,
       id: category.id,

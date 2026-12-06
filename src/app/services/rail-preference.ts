@@ -13,14 +13,20 @@ const storage = (): Storage | undefined => {
   }
 };
 
-const readItem = (key: string): string | null =>
-  storage()?.getItem(key) ?? null;
+const readItem = (key: string): string | null => {
+  try {
+    return storage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
 
-const writeItem = (key: string, value: string): void => {
+const writeItem = (key: string, value: string): boolean => {
   try {
     storage()?.setItem(key, value);
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 };
 

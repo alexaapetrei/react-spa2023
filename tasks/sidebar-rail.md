@@ -2,6 +2,24 @@
 
 Locked specification for the sidebar rebuild. Every slice works from this file. Do not reinterpret it; if something is missing, stop and report instead of inventing an interface.
 
+## Completion
+
+The shell renders the desktop rail and panel, with the mobile drawer hidden at `md`.
+The shared pointer and focus region spans the rail and panel. Leaving it dismisses
+an unpinned preview; keyboard focus within it keeps the preview reachable. Escape
+closes a preview and returns focus to the header menu button. Outside presses
+close the preview without intercepting the target control.
+
+The rail highlights the current route. Its expanded state identifies the section
+shown in the panel. Selecting a rail link navigates and pins the panel; pinning a
+hovered section retains that section. At 768–1199 px the menu button toggles an
+overlay preview without changing the saved pin preference. At 1200 px and up it
+toggles the inline panel. Resizing a pinned panel below 1200 px switches it to a
+dismissible preview. Mobile retains its 288 px drawer and existing gesture model.
+
+Verification for this task is `vp check` only, per the user's instruction. Runtime,
+build and test-suite checks remain for the later PR gate.
+
 ## Goal
 
 Desktop gains a two-level sidebar: a 60 px icon rail and a 355 px panel that shows the contents of the selected section. The panel previews on hover and pins on click. Mobile keeps the existing swipe drawer and its gesture model, unchanged.
@@ -75,7 +93,7 @@ export interface QuestionRow {
 export const setsRows: (options: {
   readonly categories: readonly StoredCategory[];
   readonly customCounts: readonly { readonly id: string; readonly count: number }[];
-  readonly progress: { readonly corecte: Readonly<Record<string, string[]>>; readonly gresite: Readonly<Record<string, string[]>> };
+  readonly progress: QuizProgress;
   readonly language: Language;
 }) => readonly SetRow[];
 
@@ -112,7 +130,9 @@ export const QuestionsSection: <Msg>(
 ) => Html.Element<Msg>;
 ```
 
-`Html.Element<Msg>` is the return type used across the codebase for element builders; if the exact exported name differs, use the type of `h.div` from `Html.H<Msg>` and say so in your report.
+Section helpers return `Html.Element<Msg, never, Html.EventsOf<"section">,
+HTMLElement, "section">`. Do not use `ReturnType<Html.H<Msg>["section"]>`: the
+callable builder is generic, so that annotation widens requirements to `unknown`.
 
 Reuse `corpusQuestionCount` from `src/app/pages/custom-questions/counts.ts` and `categoryStats` from `src/lib/db/progress.ts`. Do not reimplement counting.
 
@@ -167,6 +187,7 @@ props: Schema.Struct({
   resolvedTheme: Schema.Literals(["light", "dark"]),
   section: Schema.Literals(RAIL_SECTIONS),
   previewing: Schema.Boolean,
+  previewSection: Schema.Literals(RAIL_SECTIONS),
 });
 
 message and events: TaggedEnum with
@@ -180,6 +201,9 @@ Renders the logo mark, then the three section links with `Icon` and `Tooltip`, a
 Each section is an `<a>` with `href` to `AppRoute.Home`, `AppRoute.Sets` or `AppRoute.CustomQuestions`, `aria-controls="sidebar-panel"`, `aria-expanded` from `previewing`, `data-section="<id>"`, and a 44 px hit area. Pointer enter and keyboard focus emit `HoveredSection` and `FocusedSection`; click emits `SelectedSection`. The rail never closes the panel itself: the parent owns the pointer region, so there is no `LeftRail` event.
 
 The panel header owns the pin control, so the rail has no pin button.
+The rail also forwards `RequestedLanguage`, `RequestedTheme`, and
+`DismissedNavigation` from its shared utilities. `previewSection` controls which
+link reports `aria-expanded`; `section` controls the current-route indicator.
 
 ### `src/app/components/AppSidebarPanel.ts`
 
