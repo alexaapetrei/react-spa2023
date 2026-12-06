@@ -62,7 +62,7 @@ The three sections, in rail order:
 
 - `home`: a continue card (last answered set, or a start link when there is no progress) and overall answered and accuracy.
 - `sets`: every set with its label and answered out of total, as a list of links to `/categoria/<id>/<answered>`.
-- `questions`: every category with its saved question count, as links to `/intrebari?category=<id>`, plus a new question link to `/intrebari`.
+- `questions`: the category manager. Every category with its saved question count, a New category action, rename and delete for custom categories, and remove and restore for built-in ones. Selecting a row navigates to `/intrebari?category=<id>`.
 
 Rows are 44 px minimum. Two lines maximum: label, then meta. No nested buttons inside a row link.
 
@@ -83,25 +83,12 @@ export interface SetRow {
   readonly answered: number;
 }
 
-export interface QuestionRow {
-  readonly id: string;
-  readonly label: string;
-  readonly count: number;
-  readonly builtIn: boolean;
-}
-
 export const setsRows: (options: {
   readonly categories: readonly StoredCategory[];
   readonly customCounts: readonly { readonly id: string; readonly count: number }[];
   readonly progress: QuizProgress;
   readonly language: Language;
 }) => readonly SetRow[];
-
-export const questionRows: (options: {
-  readonly categories: readonly StoredCategory[];
-  readonly customQuestions: readonly StoredCustomQuestion[];
-  readonly language: Language;
-}) => readonly QuestionRow[];
 
 export const HomeSection: <Msg>(
   h: Html.H<Msg>,
@@ -120,14 +107,6 @@ export const SetsSection: <Msg>(
   options: { readonly language: Language; readonly rows: readonly SetRow[] }
 ) => Html.Element<Msg>;
 
-export const QuestionsSection: <Msg>(
-  h: Html.H<Msg>,
-  options: {
-    readonly language: Language;
-    readonly rows: readonly QuestionRow[];
-    readonly activeId?: string | undefined;
-  }
-) => Html.Element<Msg>;
 ```
 
 Section helpers return `Html.Element<Msg, never, Html.EventsOf<"section">,
@@ -135,6 +114,8 @@ HTMLElement, "section">`. Do not use `ReturnType<Html.H<Msg>["section"]>`: the
 callable builder is generic, so that annotation widens requirements to `unknown`.
 
 Reuse `corpusQuestionCount` from `src/app/pages/custom-questions/counts.ts` and `categoryStats` from `src/lib/db/progress.ts`. Do not reimplement counting.
+
+The `questions` section is not a section helper. Both hosts render `CategoryPanel` from `src/app/pages/custom-questions/CategoryPanel.ts` with `variant: "rail"` and `heading: false`, and forward `Selected` as category navigation. `CategoryPanel` owns its own queries, its editor, and its dialogs, so the sidebar does not duplicate any of that. The page no longer renders a category rail, and the mobile category sheet and its header trigger are gone.
 
 ### `src/app/ui/tooltip.ts`
 
@@ -225,7 +206,7 @@ events: TaggedEnum with
 queries: categories, customQuestions, progress, categoryCounts
 ```
 
-Renders a header with the section title and, when `canPin`, a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`. The body scrolls and renders `HomeSection`, `SetsSection` or `QuestionsSection` with `heading: false`, because the header already names the section. No footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
+Renders a header with the section title and, when `canPin`, a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`. The body scrolls and renders `HomeSection`, `SetsSection` or the category manager with `heading: false`, because the header already names the section. No footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
 
 Width is `w-[355px]` in both modes. Positioning comes from the mode prop, not from CSS: preview is `absolute top-0 left-[60px] z-40 h-svh rounded-r-xl border shadow-2xl`, pinned is `sticky top-0 z-auto h-svh`. Both start with `hidden md:flex`.
 

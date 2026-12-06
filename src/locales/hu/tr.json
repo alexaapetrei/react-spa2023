@@ -135,10 +135,6 @@
     "saved": "Kérdés elmentve",
     "savedTitle": "A kérdéseid",
     "savedHint": "Helyben, ezen az eszközön tárolva.",
-    "openCategories": "Kategóriák megnyitása",
-    "pullCategories": "Húzd le a kategóriák megnyitásához",
-    "closeCategories": "Kategóriák bezárása",
-    "categoryPeekCount": "{{count}} kérdés",
     "builtInCategories": "Meglévő kategóriák",
     "emptyCategoryHint": "Add hozzá az első kérdést lent.",
     "empty": "Még nem adtál hozzá kérdést.",
@@ -255,9 +251,7 @@
   },
   "sidebar": {
     "continue": "Folytatás ott, ahol abbahagytad",
-    "emptyQuestions": "Még nincs mentett kérdésed.",
     "emptySets": "Még nincsenek feladatsorok.",
-    "newQuestion": "Új kérdés",
     "overallProgress": "Összesített haladás",
     "startSet": "Feladatsor indítása"
   }

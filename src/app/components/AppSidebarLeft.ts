@@ -4,15 +4,12 @@ import { BookOpen, House, SquarePen } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema } from "effect";
 
+import { CategoryPanel } from "@/app/pages/custom-questions/CategoryPanel.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CategoryCountsQuery,
   categoryCountsOf,
 } from "@/app/queries/CategoryCounts.ts";
-import {
-  CustomQuestions,
-  customQuestionsOf,
-} from "@/app/queries/CustomQuestions.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
@@ -25,26 +22,12 @@ import type { Language } from "@/lib/db/types";
 
 import {
   HomeSection,
-  QuestionsSection,
   RAIL_SECTIONS,
   SetsSection,
-  questionRows,
   setsRows,
 } from "./sidebar/AppSidebarSections.ts";
-import type {
-  QuestionRow,
-  RailSection,
-  SetRow,
-} from "./sidebar/AppSidebarSections.ts";
+import type { RailSection, SetRow } from "./sidebar/AppSidebarSections.ts";
 import { SidebarUtilities } from "./SidebarUtilities.ts";
-
-type SectionElement<Msg> = Html.Element<
-  Msg,
-  never,
-  Html.EventsOf<"section">,
-  HTMLElement,
-  "section"
->;
 
 const AppSidebarLeftMessage = UiSchema.TaggedEnum({
   PressedPanel: {
@@ -53,6 +36,7 @@ const AppSidebarLeftMessage = UiSchema.TaggedEnum({
     y: Schema.Number,
   },
   PickedSection: { section: Schema.Literals(RAIL_SECTIONS) },
+  PickedCategory: { id: Schema.String },
   PickedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   ClickedNavigation: {},
@@ -65,11 +49,14 @@ const AppSidebarLeftEvents = UiSchema.TaggedEnum({
     x: Schema.Number,
     y: Schema.Number,
   },
+  SelectedCategory: { id: Schema.String },
   RequestedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedTheme: { theme: Schema.Literals(THEMES) },
   DismissedNavigation: {},
   RequestedToggleSidebar: {},
 });
+
+const noop = (): undefined => undefined;
 
 const sectionForRoute = (routeTag: string): RailSection => {
   switch (routeTag) {
@@ -124,13 +111,13 @@ const continueRow = (rows: readonly SetRow[]): SetRow | null => {
   return best;
 };
 
-const sectionContent = <Msg>(
-  h: Html.H<Msg>,
+const sectionContent = (
+  h: Html.H<typeof AppSidebarLeftMessage.Type>,
   options: {
     readonly section: RailSection;
     readonly language: Language;
     readonly setRows: readonly SetRow[];
-    readonly questionRows: readonly QuestionRow[];
+    readonly activeCategory?: string | undefined;
     readonly home: {
       readonly answered: number;
       readonly total: number;
@@ -139,7 +126,7 @@ const sectionContent = <Msg>(
       readonly continueLabel: string;
     };
   }
-): SectionElement<Msg> => {
+) => {
   if (options.section === "sets") {
     return SetsSection(h, {
       language: options.language,
@@ -147,9 +134,20 @@ const sectionContent = <Msg>(
     });
   }
   if (options.section === "questions") {
-    return QuestionsSection(h, {
-      language: options.language,
-      rows: options.questionRows,
+    return CategoryPanel(h, {
+      key: "categories",
+      props: {
+        selected: options.activeCategory,
+        variant: "rail" as const,
+        heading: false,
+      },
+      onEmit: {
+        Selected: ({ id }) => AppSidebarLeftMessage.PickedCategory({ id }),
+        RequestedClose: noop,
+        RequestedReveal: noop,
+        ChangedView: noop,
+        CommandApplied: noop,
+      },
     });
   }
   return HomeSection(h, { language: options.language, ...options.home });
@@ -163,6 +161,7 @@ export const AppSidebarLeft = Html.component({
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
     routeTag: Schema.String,
+    activeCategory: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({
     section: Schema.Literals(RAIL_SECTIONS),
@@ -172,10 +171,6 @@ export const AppSidebarLeft = Html.component({
   queries: {
     categories: {
       query: Categories,
-      args: () => ({}),
-    },
-    customQuestions: {
-      query: CustomQuestions,
       args: () => ({}),
     },
     progress: {
@@ -194,6 +189,10 @@ export const AppSidebarLeft = Html.component({
       PressedPanel: ({ pointerId, x, y }) =>
         $.emit(AppSidebarLeftEvents.PressedPanel({ pointerId, x, y })),
       PickedSection: ({ section }) => $.evolve({ section }),
+      PickedCategory: ({ id }) =>
+        $.emit(AppSidebarLeftEvents.SelectedCategory({ id })).emit(
+          AppSidebarLeftEvents.DismissedNavigation()
+        ),
       PickedLanguage: ({ language }) =>
         $.emit(AppSidebarLeftEvents.RequestedLanguage({ language })),
       RequestedTheme: ({ theme }) =>
@@ -204,21 +203,16 @@ export const AppSidebarLeft = Html.component({
         $.emit(AppSidebarLeftEvents.RequestedToggleSidebar()),
     }),
   view: (h, model) => {
-    const { language, resolvedTheme, collapsed, mobileOpen } = h.props;
+    const { language, resolvedTheme, collapsed, mobileOpen, activeCategory } =
+      h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
     const categories = categoriesOf(h.queries.categories);
-    const customQuestions = customQuestionsOf(h.queries.customQuestions);
     const customCounts = categoryCountsOf(h.queries.categoryCounts);
     const progress = progressOf(h.queries.progress);
     const setRows = setsRows({
       categories,
       customCounts,
       progress,
-      language,
-    });
-    const questionList: readonly QuestionRow[] = questionRows({
-      categories,
-      customQuestions,
       language,
     });
     let answered = 0;
@@ -246,7 +240,7 @@ export const AppSidebarLeft = Html.component({
       section: model.section,
       language,
       setRows,
-      questionRows: questionList,
+      activeCategory,
       home: {
         answered,
         total,
@@ -347,7 +341,11 @@ export const AppSidebarLeft = Html.component({
             .class(
               "flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-2"
             )
-            .on("click", AppSidebarLeftMessage.ClickedNavigation())
+            .on("click", () =>
+              model.section === "questions"
+                ? undefined
+                : AppSidebarLeftMessage.ClickedNavigation()
+            )
             .children(content),
           h.div.class("mt-auto flex shrink-0 flex-col gap-2 p-2").children(
             SidebarUtilities(h, {

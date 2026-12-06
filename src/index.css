@@ -322,16 +322,6 @@ html::view-transition-new(action-bar) {
   }
 }
 
-/* Mobile category drawer: a fixed-height bottom sheet. */
-.category-sheet {
-  translate: 0 var(--category-y, 0px);
-  transition: translate 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.category-sheet[data-dragging] {
-  transition: none;
-}
-
 /* Question editor: a fixed-height bottom sheet that slides between snap points. */
 .question-sheet {
   translate: 0 var(--sheet-y, 0px);
@@ -386,10 +376,7 @@ html::view-transition-new(action-bar) {
     transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
   }
 
-  html:has([data-slot="category-sheet"][data-open]) [data-slot="shell-header"],
   html:has([data-slot="question-sheet"][data-open]) [data-slot="shell-header"],
-  html:has([data-slot="category-sheet"][data-open])
-    [data-slot="page-background"],
   html:has([data-slot="question-sheet"][data-open])
     [data-slot="page-background"] {
     transform: translateY(8px) scale(0.94);
@@ -434,7 +421,6 @@ html::view-transition-new(action-bar) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .category-sheet,
   .question-sheet,
   .question-sheet-backdrop,
   [data-slot="question-sheet"] [data-slot="question-actions"] {

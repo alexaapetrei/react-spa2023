@@ -4,15 +4,12 @@ import { PanelLeft } from "@lucide/icons";
 import { cn } from "cn";
 import { Schema } from "effect";
 
+import { CategoryPanel } from "@/app/pages/custom-questions/CategoryPanel.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CategoryCountsQuery,
   categoryCountsOf,
 } from "@/app/queries/CategoryCounts.ts";
-import {
-  CustomQuestions,
-  customQuestionsOf,
-} from "@/app/queries/CustomQuestions.ts";
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
@@ -23,19 +20,14 @@ import type { Language } from "@/lib/db/types";
 
 import {
   HomeSection,
-  QuestionsSection,
   RAIL_SECTIONS,
   SetsSection,
-  questionRows,
   setsRows,
 } from "./sidebar/AppSidebarSections.ts";
-import type {
-  QuestionRow,
-  RailSection,
-  SetRow,
-} from "./sidebar/AppSidebarSections.ts";
+import type { RailSection, SetRow } from "./sidebar/AppSidebarSections.ts";
 
 const AppSidebarPanelMessage = UiSchema.TaggedEnum({
+  SelectedCategory: { id: Schema.String },
   RequestedTogglePin: {},
   HoveredPanel: {},
   LeftPanel: {},
@@ -47,6 +39,7 @@ const AppSidebarPanelMessage = UiSchema.TaggedEnum({
 });
 
 const AppSidebarPanelEvents = UiSchema.TaggedEnum({
+  SelectedCategory: { id: Schema.String },
   RequestedTogglePin: {},
   HoveredPanel: {},
   LeftPanel: {},
@@ -57,6 +50,8 @@ const AppSidebarPanelEvents = UiSchema.TaggedEnum({
   },
 });
 
+const noop = (): undefined => undefined;
+
 const sectionTitleKey = (section: RailSection): string => {
   if (section === "sets") {
     return "nav.sets";
@@ -64,19 +59,10 @@ const sectionTitleKey = (section: RailSection): string => {
   return section === "questions" ? "nav.myQuestions" : "common.home";
 };
 
-type SectionContent<Msg> = Html.Element<
-  Msg,
-  never,
-  Html.EventsOf<"section">,
-  HTMLElement,
-  "section"
->;
-
 interface SectionBodyOptions {
   readonly language: Language;
   readonly section: RailSection;
   readonly sets: readonly SetRow[];
-  readonly questions: readonly QuestionRow[];
   readonly answered: number;
   readonly total: number;
   readonly accuracy: number;
@@ -85,10 +71,10 @@ interface SectionBodyOptions {
   readonly activeCategory?: string | undefined;
 }
 
-const SectionBody = <Msg>(
-  h: Html.H<Msg>,
+const SectionBody = (
+  h: Html.H<typeof AppSidebarPanelMessage.Type>,
   options: SectionBodyOptions
-): SectionContent<Msg> => {
+) => {
   if (options.section === "home") {
     return HomeSection(h, {
       language: options.language,
@@ -107,11 +93,20 @@ const SectionBody = <Msg>(
       heading: false,
     });
   }
-  return QuestionsSection(h, {
-    language: options.language,
-    rows: options.questions,
-    activeId: options.activeCategory,
-    heading: false,
+  return CategoryPanel(h, {
+    key: "categories",
+    props: {
+      selected: options.activeCategory,
+      variant: "rail" as const,
+      heading: false,
+    },
+    onEmit: {
+      Selected: ({ id }) => AppSidebarPanelMessage.SelectedCategory({ id }),
+      RequestedClose: noop,
+      RequestedReveal: noop,
+      ChangedView: noop,
+      CommandApplied: noop,
+    },
   });
 };
 
@@ -135,10 +130,6 @@ export const AppSidebarPanel = Html.component({
       query: Categories,
       args: () => ({}),
     },
-    customQuestions: {
-      query: CustomQuestions,
-      args: () => ({}),
-    },
     progress: {
       query: Progress,
       args: () => ({}),
@@ -152,6 +143,8 @@ export const AppSidebarPanel = Html.component({
   init: () => ({}),
   update: ($, message) =>
     AppSidebarPanelMessage.match(message, {
+      SelectedCategory: ({ id }) =>
+        $.emit(AppSidebarPanelEvents.SelectedCategory({ id })),
       RequestedTogglePin: () =>
         $.emit(AppSidebarPanelEvents.RequestedTogglePin()),
       HoveredPanel: () => $.emit(AppSidebarPanelEvents.HoveredPanel()),
@@ -162,7 +155,6 @@ export const AppSidebarPanel = Html.component({
   view: (h, _model) => {
     const { language, section, mode, canPin, activeCategory } = h.props;
     const categories = categoriesOf(h.queries.categories);
-    const customQuestions = customQuestionsOf(h.queries.customQuestions);
     const progress = progressOf(h.queries.progress);
     const setRows = setsRows({
       categories,
@@ -191,7 +183,6 @@ export const AppSidebarPanel = Html.component({
       language,
       section,
       sets: setRows,
-      questions: questionRows({ categories, customQuestions, language }),
       answered,
       total,
       accuracy,

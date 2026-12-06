@@ -1,14 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlCommand } from "@effect/ui/html";
-import {
-  ChevronLeft,
-  MoreVertical,
-  Pencil,
-  Plus,
-  Trash2,
-  X,
-} from "@lucide/icons";
+import { ChevronLeft, MoreVertical, Pencil, Plus, Trash2 } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 
@@ -328,6 +321,7 @@ const CategoryPanelBase = Html.component({
   props: Schema.Struct({
     selected: Schema.optional(Schema.String),
     variant: Schema.optional(Schema.Literals(["rail", "sheet"])),
+    heading: Schema.optional(Schema.Boolean),
     commandKind: Schema.optionalKey(Schema.Literals(["new", "save", "back"])),
     commandSeq: Schema.optionalKey(Schema.Number),
   }),
@@ -631,6 +625,7 @@ const CategoryPanelBase = Html.component({
     };
     const status = renderStatus();
     const sheet = h.props.variant === "sheet";
+    const heading = (h.props.heading ?? true) && !sheet;
     const orderedLabelLanguages = [
       ...(model.visibleLanguages.includes(model.language)
         ? [model.language]
@@ -845,38 +840,22 @@ const CategoryPanelBase = Html.component({
         sheet
           ? undefined
           : h.div.class("flex items-center justify-between gap-2").children(
-              ...(sheet
-                ? [
-                    Button(h, {
-                      variant: "outline",
-                      size: "sm",
-                      onPress: CategoryPanelMessage.RequestedCreate(),
-                    }).children(Icon(h, { icon: Plus }), t("categories.new")),
-                    Button(h, {
-                      variant: "ghost",
-                      size: "icon",
-                      onPress: CategoryPanelMessage.RequestedClose(),
-                    })
-                      .attr("aria-label", t("custom.closeCategories"))
-                      .attr("title", t("custom.closeCategories"))
-                      .children(Icon(h, { icon: X, class: "size-6" })),
-                  ]
-                : [
-                    h.h2
-                      .class("text-base font-semibold")
-                      .children(t("categories.title")),
-                    Button(h, {
-                      variant: "outline",
-                      size: "sm",
-                      onPress: CategoryPanelMessage.RequestedCreate(),
-                    }).children(Icon(h, { icon: Plus }), t("categories.new")),
-                  ])
+              heading
+                ? h.h2
+                    .class("text-base font-semibold")
+                    .children(t("categories.title"))
+                : undefined,
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                onPress: CategoryPanelMessage.RequestedCreate(),
+              }).children(Icon(h, { icon: Plus }), t("categories.new"))
             ),
-        sheet
-          ? undefined
-          : h.p
+        heading
+          ? h.p
               .class("text-muted-foreground text-sm")
-              .children(t("categories.subtitle")),
+              .children(t("categories.subtitle"))
+          : undefined,
         status,
         h.nav
           .class("flex flex-col gap-0.5")

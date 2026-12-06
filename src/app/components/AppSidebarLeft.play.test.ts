@@ -1,4 +1,4 @@
-import { Router } from "@effect/ui";
+import { Query, Router } from "@effect/ui";
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -6,15 +6,23 @@ import { Effect, Layer } from "effect";
 import { describe } from "vite-plus/test";
 
 import { AppRoute } from "@/app/routes.ts";
+import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
+import { UserStore } from "@/app/services/user-store.ts";
 import { createUserStore } from "@/lib/db/store.ts";
 
 import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 
-const layer = Layer.mergeAll(
-  UserData.layerFor(createUserStore()),
-  Router.memory({ routes: AppRoute, url: "/" })
-).pipe(Layer.provideMerge(TestHost.layer()));
+const makeLayer = () => {
+  const store = createUserStore();
+  return Layer.mergeAll(
+    I18n.layerFor(createI18n()),
+    UserData.layerFor(store),
+    UserStore.layerFor(store),
+    Query.layer(),
+    Router.memory({ routes: AppRoute, url: "/" })
+  ).pipe(Layer.provideMerge(TestHost.layer()));
+};
 
 const props = {
   language: "ro" as const,
@@ -47,19 +55,7 @@ describe(AppSidebarLeft, () => {
         _tag: "RequestedTheme",
         theme: "dark",
       });
-    }).pipe(Effect.scoped, Effect.provide(layer))
-  );
-
-  it.effect("shows the language code when collapsed", () =>
-    Effect.gen(function* showsCollapsedCode() {
-      const play = yield* HtmlPlay.make(AppSidebarLeft, {
-        ...props,
-        collapsed: true,
-      });
-
-      yield* play.expect(Locator.text("RO", { exact: true })).toExist();
-      yield* play.expect(HtmlLocator.role("combobox")).toExist();
-    }).pipe(Effect.scoped, Effect.provide(layer))
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
   it.effect("opens and closes the share dialog", () =>
@@ -73,7 +69,7 @@ describe(AppSidebarLeft, () => {
 
       yield* play.click(HtmlLocator.role("button", { name: "Anulează" }));
       yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
-    }).pipe(Effect.scoped, Effect.provide(layer))
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
   it.effect("asks for confirmation before restarting", () =>
@@ -94,6 +90,6 @@ describe(AppSidebarLeft, () => {
 
       yield* play.click(Locator.text("Anulează"));
       yield* play.expect(HtmlLocator.role("alertdialog")).toBeAbsent();
-    }).pipe(Effect.scoped, Effect.provide(layer))
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 });

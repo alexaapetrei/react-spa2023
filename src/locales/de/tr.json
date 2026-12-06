@@ -135,10 +135,6 @@
     "saved": "Frage gespeichert",
     "savedTitle": "Deine Fragen",
     "savedHint": "Lokal auf diesem Gerät gespeichert.",
-    "openCategories": "Kategorien öffnen",
-    "pullCategories": "Ziehen, um Kategorien zu öffnen",
-    "closeCategories": "Kategorien schließen",
-    "categoryPeekCount": "{{count}} Fragen",
     "builtInCategories": "Vorhandene Kategorien",
     "emptyCategoryHint": "Füge unten die erste Frage hinzu.",
     "empty": "Du hast noch keine Fragen hinzugefügt.",
@@ -255,9 +251,7 @@
   },
   "sidebar": {
     "continue": "Weiter, wo du aufgehört hast",
-    "emptyQuestions": "Noch keine gespeicherten Fragen.",
     "emptySets": "Noch keine Lernsets.",
-    "newQuestion": "Neue Frage",
     "overallProgress": "Gesamtfortschritt",
     "startSet": "Set starten"
   }
