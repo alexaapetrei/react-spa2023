@@ -1,7 +1,14 @@
 /* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlCommand } from "@effect/ui/html";
-import { MoreVertical, Pencil, Plus, Trash2, X } from "@lucide/icons";
+import {
+  ChevronLeft,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 
@@ -67,6 +74,14 @@ const CategoryCounts = Schema.Struct({
 const CategoryPanelEvents = UiSchema.TaggedEnum({
   Selected: { id: Schema.String },
   RequestedClose: {},
+  RequestedReveal: { reveal: Schema.Literals(["half", "full"]) },
+  ChangedView: {
+    view: Schema.Literals(["list", "edit"]),
+    editingId: Schema.optionalKey(Schema.String),
+    canSave: Schema.Boolean,
+    saving: Schema.Boolean,
+  },
+  CommandApplied: {},
 });
 
 const CategoryPanelMessage = UiSchema.TaggedEnum({
@@ -76,6 +91,7 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
   AddedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedCreate: {},
   RequestedClose: {},
+  ReportedView: {},
   SelectedCategory: { id: Schema.String },
   UpdatedLabel: {
     language: Schema.Literals(LANGUAGES),
@@ -133,6 +149,7 @@ const CategoryPanelModel = Schema.Struct({
   counts: Schema.NullOr(CategoryCounts),
   slide: Schema.Number,
   armed: Schema.Boolean,
+  viewDirection: Schema.Literals(["forward", "back"]),
 });
 
 const CategoryCommandArgs = Schema.Struct({
@@ -276,6 +293,25 @@ const rowButtonClass =
 const rowKeyClass =
   "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold";
 
+const canSaveWith = (
+  labels: Record<Language, string>,
+  status: string
+): boolean =>
+  status !== "saving" &&
+  LANGUAGES.some((language) => labels[language].trim().length > 0);
+
+const commandMessageOf = (
+  kind: "new" | "save" | "back"
+): typeof CategoryPanelMessage.Type => {
+  if (kind === "new") {
+    return CategoryPanelMessage.RequestedCreate();
+  }
+  if (kind === "save") {
+    return CategoryPanelMessage.Submitted();
+  }
+  return CategoryPanelMessage.CancelledEdit();
+};
+
 const CategoryNameControl = Html.ref("CategoryPanelName", "input");
 
 const focusName = (caret: number) => [
@@ -292,6 +328,8 @@ const CategoryPanelBase = Html.component({
   props: Schema.Struct({
     selected: Schema.optional(Schema.String),
     variant: Schema.optional(Schema.Literals(["rail", "sheet"])),
+    commandKind: Schema.optionalKey(Schema.Literals(["new", "save", "back"])),
+    commandSeq: Schema.optionalKey(Schema.Number),
   }),
   model: CategoryPanelModel,
   message: CategoryPanelMessage,
@@ -321,6 +359,7 @@ const CategoryPanelBase = Html.component({
     slide: 0,
     armed: false,
     editingId: null,
+    viewDirection: "forward",
   }),
   update: ($, message) =>
     CategoryPanelMessage.match(message, {
@@ -352,14 +391,29 @@ const CategoryPanelBase = Html.component({
       RequestedCreate: () =>
         $.evolve({
           creating: true,
+          viewDirection: "forward",
           editingId: null,
           labelLanguage: $.model.language,
           visibleLanguages: [$.model.language],
           addingLanguage: false,
           labels: emptyLabels(),
           status: "idle",
-        }).run(...focusName(0)),
+        })
+          .emit(CategoryPanelEvents.RequestedReveal({ reveal: "full" }))
+          .emit(CategoryPanelEvents.CommandApplied())
+          .run(...focusName(0)),
       RequestedClose: () => $.emit(CategoryPanelEvents.RequestedClose()),
+      ReportedView: () =>
+        $.emit(
+          CategoryPanelEvents.ChangedView({
+            view: $.model.creating ? "edit" : "list",
+            ...($.model.editingId === null
+              ? {}
+              : { editingId: $.model.editingId }),
+            canSave: canSaveWith($.model.labels, $.model.status),
+            saving: $.model.status === "saving",
+          })
+        ),
       SelectedCategory: ({ id }) =>
         $.emit(CategoryPanelEvents.Selected({ id })),
       UpdatedLabel: ({ language, value }) =>
@@ -375,26 +429,30 @@ const CategoryPanelBase = Html.component({
           return $.evolve({ status: "idle" });
         }
         const { editingId } = $.model;
-        return $.evolve({ status: "saving" }).run(
-          CategoryCommand.make(
-            editingId === null
-              ? { action: "save", labels: $.model.labels }
-              : { action: "rename", id: editingId, labels: $.model.labels }
+        return $.evolve({ status: "saving" })
+          .run(
+            CategoryCommand.make(
+              editingId === null
+                ? { action: "save", labels: $.model.labels }
+                : { action: "rename", id: editingId, labels: $.model.labels }
+            )
           )
-        );
+          .emit(CategoryPanelEvents.CommandApplied());
       },
       Saved: () =>
         $.evolve({
           labels: emptyLabels(),
           editingId: null,
           creating: false,
+          viewDirection: "back",
           status: $.model.editingId === null ? "saved" : "edited",
-        }),
+        }).emit(CategoryPanelEvents.RequestedReveal({ reveal: "half" })),
       Failed: () => $.evolve({ status: "error" }),
       RequestedEdit: ({ id, labels }) => {
         const { language } = $.model;
         return $.evolve({
           creating: true,
+          viewDirection: "forward",
           editingId: id,
           labelLanguage: language,
           visibleLanguages: [
@@ -412,7 +470,9 @@ const CategoryPanelBase = Html.component({
             hu: labels.hu,
           },
           status: "idle",
-        }).run(...focusName(labels[language].length));
+        })
+          .emit(CategoryPanelEvents.RequestedReveal({ reveal: "full" }))
+          .run(...focusName(labels[language].length));
       },
       CancelledEdit: () =>
         $.evolve({
@@ -420,7 +480,10 @@ const CategoryPanelBase = Html.component({
           editingId: null,
           labels: emptyLabels(),
           status: "idle",
-        }),
+          viewDirection: "back",
+        })
+          .emit(CategoryPanelEvents.RequestedReveal({ reveal: "half" }))
+          .emit(CategoryPanelEvents.CommandApplied()),
       RequestedRemove: ({ id }) => $.evolve({ pendingRemove: id }),
       CancelledRemove: () => $.evolve({ pendingRemove: null }),
       ConfirmedRemove: () => {
@@ -475,24 +538,47 @@ const CategoryPanelBase = Html.component({
         }),
       DeleteFailed: () => $.evolve({ status: "deleteError" }),
     }),
-  subscriptions: () => [
-    Subscription.make(
-      "language",
-      Stream.fromEffect(I18n).pipe(
-        Stream.flatMap((i18n) => i18n.language),
-        Stream.map((language) =>
-          CategoryPanelMessage.ChangedLanguage({ language })
+  subscriptions: ({ model, props }) => {
+    const { commandKind, commandSeq } = props;
+    return [
+      Subscription.make(
+        "view",
+        [
+          model.creating ? "edit" : "list",
+          model.editingId ?? "",
+          canSaveWith(model.labels, model.status) ? "1" : "0",
+          model.status,
+          ...LANGUAGES.map((language) => model.labels[language]),
+        ].join("\u0000"),
+        () => Stream.make(CategoryPanelMessage.ReportedView())
+      ),
+      ...(commandKind === undefined || commandSeq === undefined
+        ? []
+        : [
+            Subscription.make("command", `${commandKind}:${commandSeq}`, () =>
+              Stream.make(commandMessageOf(commandKind))
+            ),
+          ]),
+      Subscription.make(
+        "language",
+        Stream.fromEffect(I18n).pipe(
+          Stream.flatMap((i18n) => i18n.language),
+          Stream.map((language) =>
+            CategoryPanelMessage.ChangedLanguage({ language })
+          )
         )
-      )
-    ),
-  ],
+      ),
+    ];
+  },
   // eslint-disable-next-line complexity
   view: (h, model) => {
     const t = (key: string, vars?: Record<string, string>): string =>
       translate(model.language, key, vars);
     const categories = categoriesOf(h.queries.categories);
     const hidden = hiddenCategoriesOf(h.queries.categories);
-    const customCategories = categories.filter((category) => !category.builtIn);
+    const customCategories = categories
+      .filter((category) => !category.builtIn)
+      .toReversed();
     const builtInCategories = categories.filter((category) => category.builtIn);
     const customCounts = customQuestionCounts(
       customQuestionsOf(h.queries.customQuestions)
@@ -626,171 +712,188 @@ const CategoryPanelBase = Html.component({
         );
     };
 
-    const editor = model.creating
-      ? h.div
-          .class("border-border/60 flex flex-col gap-3 border-b pb-4")
-          .attr("data-slot", "category-editor")
-          .children(
-            h.div
-              .class("border-border flex items-center gap-1 border-b")
-              .children(
-                ...orderedLabelLanguages.map((language) =>
-                  h.button
-                    .class(
-                      cn(
-                        "-mb-px border-b-2 px-3 py-1.5 text-xs font-semibold",
-                        model.labelLanguage === language
-                          ? "border-primary text-foreground"
-                          : "text-muted-foreground border-transparent"
-                      )
-                    )
-                    .attr("type", "button")
-                    .on("click", () =>
-                      CategoryPanelMessage.PickedLabelLanguage({ language })
-                    )
-                    .children(languageLabels[language])
-                ),
-                remainingLabelLanguages.length === 0
-                  ? undefined
-                  : h.button
-                      .class(
-                        "-mb-px border-b-2 border-transparent px-2 py-1.5 text-muted-foreground"
-                      )
-                      .attr("type", "button")
-                      .attr("aria-label", t("categories.addLanguage"))
-                      .on("click", CategoryPanelMessage.ToggledAddLanguage())
-                      .children(Icon(h, { icon: Plus, class: "size-4" }))
-              ),
-            model.addingLanguage && remainingLabelLanguages.length > 0
-              ? h.div.class("flex flex-wrap gap-1").children(
-                  ...remainingLabelLanguages.map((language) =>
-                    h.button
-                      .class(
-                        "border-border rounded-md border px-2 py-1 text-xs font-semibold"
-                      )
-                      .attr("type", "button")
-                      .on("click", () =>
-                        CategoryPanelMessage.AddedLanguage({ language })
-                      )
-                      .children(languageLabels[language])
+    const editorBody = h.div
+      .class("flex flex-col gap-3")
+      .attr("data-slot", "category-editor")
+      .children(
+        h.div.class("border-border flex items-center gap-1 border-b").children(
+          ...orderedLabelLanguages.map((language) =>
+            h.button
+              .class(
+                cn(
+                  "-mb-px border-b-2 px-3 py-1.5 text-xs font-semibold",
+                  model.labelLanguage === language
+                    ? "border-primary text-foreground"
+                    : "text-muted-foreground border-transparent"
+                )
+              )
+              .attr("type", "button")
+              .on("click", () =>
+                CategoryPanelMessage.PickedLabelLanguage({ language })
+              )
+              .children(languageLabels[language])
+          ),
+          remainingLabelLanguages.length === 0
+            ? undefined
+            : h.button
+                .class(
+                  "-mb-px border-b-2 border-transparent px-2 py-1.5 text-muted-foreground"
+                )
+                .attr("type", "button")
+                .attr("aria-label", t("categories.addLanguage"))
+                .on("click", CategoryPanelMessage.ToggledAddLanguage())
+                .children(Icon(h, { icon: Plus, class: "size-4" }))
+        ),
+        model.addingLanguage && remainingLabelLanguages.length > 0
+          ? h.div.class("flex flex-wrap gap-1").children(
+              ...remainingLabelLanguages.map((language) =>
+                h.button
+                  .class(
+                    "border-border rounded-md border px-2 py-1 text-xs font-semibold"
+                  )
+                  .attr("type", "button")
+                  .on("click", () =>
+                    CategoryPanelMessage.AddedLanguage({ language })
+                  )
+                  .children(languageLabels[language])
+              )
+            )
+          : undefined,
+        h.label.class("flex flex-col gap-1").children(
+          h.span.class(labelClass).children(t("categories.name")),
+          Input(h, {
+            element: h.input.ref(CategoryNameControl),
+            value: model.labels[model.labelLanguage],
+            class: "w-full",
+            onUpdate: ({ value }) =>
+              CategoryPanelMessage.UpdatedLabel({
+                language: model.labelLanguage,
+                value,
+              }),
+          }).on(
+            "keydown",
+            ({ key, composing }) =>
+              key === "Enter" && !composing
+                ? CategoryPanelMessage.Submitted()
+                : undefined,
+            { preventDefault: true }
+          )
+        ),
+        status
+      );
+
+    if (model.creating) {
+      return h.div
+        .key("edit")
+        .class("category-view flex flex-col gap-4")
+        .attr("data-slot", "category-manager")
+        .attr("data-nav", model.viewDirection)
+        .attr("data-view", "edit")
+        .children(
+          sheet
+            ? undefined
+            : h.div
+                .class(
+                  cn(
+                    "flex items-center gap-2",
+                    sheet && "bg-popover sticky top-0 z-10 -mx-4 px-4 py-2"
                   )
                 )
-              : undefined,
-            h.label.class("flex flex-col gap-1").children(
-              h.span.class(labelClass).children(t("categories.name")),
-              Input(h, {
-                element: h.input.ref(CategoryNameControl),
-                value: model.labels[model.labelLanguage],
-                class: "w-full",
-                onUpdate: ({ value }) =>
-                  CategoryPanelMessage.UpdatedLabel({
-                    language: model.labelLanguage,
-                    value,
-                  }),
-              }).on(
-                "keydown",
-                ({ key, composing }) =>
-                  key === "Enter" && !composing
-                    ? CategoryPanelMessage.Submitted()
-                    : undefined,
-                { preventDefault: true }
-              )
-            ),
-            h.div
-              .class("flex w-full items-center justify-between gap-2")
-              .children(
-                Button(h, {
-                  variant: "ghost",
-                  size: "sm",
-                  class: "text-muted-foreground",
-                  onPress: CategoryPanelMessage.CancelledEdit(),
-                }).children(t("categories.cancelEdit")),
-                Button(h, {
-                  size: "sm",
-                  props: {
-                    disabled:
-                      model.status === "saving" ||
-                      !LANGUAGES.some(
-                        (language) => model.labels[language].trim().length > 0
-                      ),
-                  },
-                  onPress: CategoryPanelMessage.Submitted(),
-                }).children(
-                  model.editingId === null
-                    ? t("categories.add")
-                    : t("categories.saveChanges")
-                )
-              ),
-            status
-          )
-      : status;
-
-    return h.div
-      .class("flex flex-col gap-4")
-      .attr("data-slot", "category-manager")
-      .children(
-        h.div
-          .class(
-            cn(
-              "flex items-center justify-between gap-2",
-              sheet && "bg-popover sticky top-0 z-10 -mx-4 px-4 py-2"
-            )
-          )
-          .children(
-            ...(sheet
-              ? [
-                  Button(h, {
-                    variant: "outline",
-                    size: "sm",
-                    onPress: CategoryPanelMessage.RequestedCreate(),
-                  }).children(Icon(h, { icon: Plus }), t("categories.new")),
+                .children(
                   Button(h, {
                     variant: "ghost",
                     size: "icon",
-                    onPress: CategoryPanelMessage.RequestedClose(),
+                    onPress: CategoryPanelMessage.CancelledEdit(),
                   })
-                    .attr("aria-label", t("custom.closeCategories"))
-                    .attr("title", t("custom.closeCategories"))
-                    .children(Icon(h, { icon: X, class: "size-6" })),
-                ]
-              : [
+                    .attr("aria-label", t("common.back"))
+                    .attr("title", t("common.back"))
+                    .children(Icon(h, { icon: ChevronLeft, class: "size-5" })),
                   h.h2
-                    .class("text-base font-semibold")
-                    .children(t("categories.title")),
+                    .class("min-w-0 flex-1 truncate text-base font-semibold")
+                    .children(
+                      model.editingId === null
+                        ? t("categories.new")
+                        : t("categories.edit")
+                    ),
                   Button(h, {
-                    variant: "outline",
                     size: "sm",
-                    onPress: CategoryPanelMessage.RequestedCreate(),
-                  }).children(Icon(h, { icon: Plus }), t("categories.new")),
-                ])
-          ),
+                    props: {
+                      disabled:
+                        model.status === "saving" ||
+                        !LANGUAGES.some(
+                          (language) => model.labels[language].trim().length > 0
+                        ),
+                    },
+                    onPress: CategoryPanelMessage.Submitted(),
+                  }).children(
+                    model.editingId === null
+                      ? t("categories.add")
+                      : t("categories.saveChanges")
+                  )
+                ),
+          editorBody
+        );
+    }
+
+    return h.div
+      .key("list")
+      .class("category-view flex flex-col gap-4")
+      .attr("data-slot", "category-manager")
+      .attr("data-nav", model.viewDirection)
+      .attr("data-view", "list")
+      .children(
+        sheet
+          ? undefined
+          : h.div.class("flex items-center justify-between gap-2").children(
+              ...(sheet
+                ? [
+                    Button(h, {
+                      variant: "outline",
+                      size: "sm",
+                      onPress: CategoryPanelMessage.RequestedCreate(),
+                    }).children(Icon(h, { icon: Plus }), t("categories.new")),
+                    Button(h, {
+                      variant: "ghost",
+                      size: "icon",
+                      onPress: CategoryPanelMessage.RequestedClose(),
+                    })
+                      .attr("aria-label", t("custom.closeCategories"))
+                      .attr("title", t("custom.closeCategories"))
+                      .children(Icon(h, { icon: X, class: "size-6" })),
+                  ]
+                : [
+                    h.h2
+                      .class("text-base font-semibold")
+                      .children(t("categories.title")),
+                    Button(h, {
+                      variant: "outline",
+                      size: "sm",
+                      onPress: CategoryPanelMessage.RequestedCreate(),
+                    }).children(Icon(h, { icon: Plus }), t("categories.new")),
+                  ])
+            ),
         sheet
           ? undefined
           : h.p
               .class("text-muted-foreground text-sm")
               .children(t("categories.subtitle")),
-        model.creating && model.editingId !== null ? undefined : editor,
+        status,
         h.nav
           .class("flex flex-col gap-0.5")
           .attr("aria-label", t("categories.title"))
           .children(
+            customCategories.length === 0
+              ? undefined
+              : h.p
+                  .class(groupLabelClass)
+                  .children(t("categories.yourCategories")),
+            ...customCategories.map((category) => row(category)),
             builtInCategories.length === 0
               ? undefined
               : h.p
                   .class(groupLabelClass)
                   .children(t("custom.builtInCategories")),
             ...builtInCategories.map((category) => row(category)),
-            customCategories.length === 0
-              ? undefined
-              : h.p
-                  .class(groupLabelClass)
-                  .children(t("categories.yourCategories")),
-            ...customCategories.flatMap((category) => [
-              row(category),
-              model.creating && model.editingId === category.id
-                ? editor
-                : undefined,
-            ]),
             hidden.length === 0
               ? undefined
               : h.section

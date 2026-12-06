@@ -105,6 +105,9 @@ export const AppShellMessage = UiSchema.TaggedEnum({
   },
   CancelledCategoryTrigger: { pointerId: Schema.Number },
   ToggledCategorySheet: { pointerId: Schema.Number },
+  ChangedCategoryReveal: {
+    reveal: Schema.Literals(["closed", "half", "full"]),
+  },
   ClosedCategorySheet: {},
   SelectedCategory: { id: Schema.String },
 });
@@ -160,8 +163,8 @@ const categoryFullHeight = (): number =>
     Math.round((globalThis.innerHeight || 800) - CATEGORY_BOTTOM_GAP)
   );
 
-const categoryHalfHeight = (): number =>
-  Math.max(0, Math.round((globalThis.innerHeight || 800) / 2));
+const categoryPeekHeight = (): number =>
+  Math.max(0, Math.round((globalThis.innerHeight || 800) * 0.67));
 
 const categoryHeightOf = (
   reveal: CategoryReveal,
@@ -173,7 +176,7 @@ const categoryHeightOf = (
   if (reveal === "full") {
     return categoryFullHeight();
   }
-  return reveal === "half" ? categoryHalfHeight() : 0;
+  return reveal === "half" ? categoryPeekHeight() : 0;
 };
 
 const categoryExpandedOf = (
@@ -329,6 +332,7 @@ const ShellHeader = (
     .class(
       "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center border-b px-3 backdrop-blur"
     )
+    .attr("data-slot", "shell-header")
     .children(
       h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
         Button(h, {
@@ -369,33 +373,6 @@ const ShellHeader = (
                   options.categoryTrigger.open ? "true" : "false"
                 )
                 .attr("aria-controls", "category-sheet-panel")
-                .on(
-                  "pointerdown",
-                  ({ pointerId, y }) =>
-                    AppShellMessage.PressedCategoryTrigger({
-                      pointerId,
-                      y,
-                      t: performance.now(),
-                    }),
-                  { capturePointer: true }
-                )
-                .on("pointermove", ({ pointerId, y }) =>
-                  AppShellMessage.MovedCategoryTrigger({
-                    pointerId,
-                    y,
-                    t: performance.now(),
-                  })
-                )
-                .on("pointerup", ({ pointerId, y }) =>
-                  AppShellMessage.ReleasedCategoryTrigger({
-                    pointerId,
-                    y,
-                    t: performance.now(),
-                  })
-                )
-                .on("pointercancel", ({ pointerId }) =>
-                  AppShellMessage.CancelledCategoryTrigger({ pointerId })
-                )
                 .on("click", ({ pointerId }) =>
                   AppShellMessage.ToggledCategorySheet({ pointerId })
                 )
@@ -832,7 +809,7 @@ const AppShellBase = Html.component({
         if (categoryDrag === null || categoryDrag.pointerId !== pointerId) {
           return $.model;
         }
-        const delta = y - categoryDrag.startY;
+        const delta = categoryDrag.startY - y;
         return $.evolve({
           categoryDrag: () => ({
             ...categoryDrag,
@@ -859,7 +836,7 @@ const AppShellBase = Html.component({
               reveal === "closed" ? "half" : "closed",
           });
         }
-        const velocity = velocityOver(
+        const velocity = -velocityOver(
           categoryDrag.samples.map((sample) => ({
             t: sample.t,
             x: sample.y,
@@ -867,7 +844,7 @@ const AppShellBase = Html.component({
           t
         );
         const finalHeight = clamp(
-          categoryDrag.startHeight + y - categoryDrag.startY,
+          categoryDrag.startHeight + categoryDrag.startY - y,
           0,
           categoryDrag.maxHeight
         );
@@ -908,6 +885,11 @@ const AppShellBase = Html.component({
           categoryReveal: (reveal) => (reveal === "closed" ? "half" : "closed"),
         });
       },
+      ChangedCategoryReveal: ({ reveal }) =>
+        $.evolve({
+          categoryReveal: reveal,
+          categoryDrag: () => null,
+        }),
       ClosedCategorySheet: () =>
         $.evolve({
           categoryReveal: "closed",
@@ -1115,7 +1097,7 @@ const AppShellBase = Html.component({
                 open: categoryExpanded,
                 dragging: model.categoryDrag !== null,
                 height: categoryFullHeight(),
-                clip: Math.max(0, categoryFullHeight() - categoryHeight),
+                offset: Math.max(0, categoryFullHeight() - categoryHeight),
                 selected: selectedCategory?.id,
               },
               onEmit: {
@@ -1143,6 +1125,8 @@ const AppShellBase = Html.component({
                   AppShellMessage.CancelledCategoryTrigger({ pointerId }),
                 ToggledHandle: ({ pointerId }) =>
                   AppShellMessage.ToggledCategorySheet({ pointerId }),
+                RequestedReveal: ({ reveal }) =>
+                  AppShellMessage.ChangedCategoryReveal({ reveal }),
               },
             })
           : undefined,

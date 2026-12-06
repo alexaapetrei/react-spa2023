@@ -1,5 +1,5 @@
-import { Component, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html";
+import { Subscription, UiSchema } from "@effect/ui";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { X } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
@@ -16,10 +16,11 @@ import { QuestionForm } from "./QuestionForm.ts";
 
 const CLOSED_HEIGHT = 0;
 const TOP_GAP = 16;
-const HALF_RATIO = 0.5;
+const HALF_RATIO = 0.67;
 const DRAG_SLOP = 10;
 const FLING_VELOCITY = 0.5;
 const SETTLE_MS = 220;
+const KEYBOARD_THRESHOLD = 120;
 
 const Reveal = Schema.Literals(["half", "full"]);
 
@@ -63,12 +64,25 @@ const QuestionSheetMessage = UiSchema.TaggedEnum({
   Cancelled: {},
   SettledClose: { token: Schema.Number },
   ViewportChanged: { viewport: Schema.Number },
-  FocusedSheet: {},
+  FormState: { saving: Schema.Boolean, ready: Schema.Boolean },
+  RanFormCommand: { kind: Schema.Literals(["submit", "cancel"]) },
+  ClearedCommand: {},
   FocusRestored: {},
 });
 
 const viewportHeight = (): number =>
   globalThis.visualViewport?.height ?? globalThis.innerHeight ?? 800;
+
+const keyboardInset = (): number => {
+  const viewport = globalThis.visualViewport;
+  if (viewport === undefined || viewport === null) {
+    return 0;
+  }
+  return Math.max(
+    0,
+    Math.round(globalThis.innerHeight - viewport.height - viewport.offsetTop)
+  );
+};
 
 const fullHeight = (): number =>
   Math.max(CLOSED_HEIGHT, Math.round(viewportHeight() - TOP_GAP));
@@ -100,8 +114,6 @@ const sheetProgressOf = (height: number): number => {
   const full = fullHeight();
   return full === 0 ? 0 : clamp(height / full, 0, 1);
 };
-
-const FocusTarget = Html.ref("QuestionSheetFocus", "button");
 
 let previousFocus: HTMLElement | null = null;
 
@@ -206,9 +218,14 @@ const targetLevel = (
   return level === 1 ? "half" : "closed";
 };
 
-interface HandleOptions<Msg> {
+interface SheetHeaderOptions<Msg> {
   readonly title: string;
+  readonly resizeLabel: string;
+  readonly saveLabel: string;
   readonly closeLabel: string;
+  readonly saveDisabled: boolean;
+  readonly onSave: Msg;
+  readonly onClose: Msg;
   readonly onPressed: (input: {
     pointerId: number;
     y: number;
@@ -221,20 +238,37 @@ interface HandleOptions<Msg> {
     t: number;
   }) => Msg;
   readonly onCancelled: (input: { pointerId: number }) => Msg;
-  readonly onClose: Msg;
 }
 
-const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
+const emptyIf = (on: boolean): string | undefined => (on ? "" : undefined);
+
+const saveLabelOf = (t: (key: string) => string, questionId: string): string =>
+  questionId === "" ? t("custom.save") : t("custom.update");
+
+const SheetHeader = <Msg>(h: Html.H<Msg>, options: SheetHeaderOptions<Msg>) =>
   h.div
     .class(
-      "bg-popover text-popover-foreground flex h-[72px] flex-none items-center gap-1 border-b pr-2 pl-4"
+      "bg-popover text-popover-foreground flex h-14 flex-none items-center gap-2 border-b pr-2 pl-4"
     )
+    .attr("data-slot", "question-sheet-header")
     .children(
-      h.div
+      Button(h, {
+        variant: "outline",
+        size: "sm",
+        props: { disabled: options.saveDisabled },
+        onPress: options.onSave,
+      }).children(options.saveLabel),
+      h.strong
+        .class("sr-only")
+        .attr("id", "question-sheet-title")
+        .children(options.title),
+      h.button
         .class(
-          "flex h-full min-w-0 flex-1 touch-none flex-col justify-center gap-1 select-none"
+          "text-muted-foreground hover:text-foreground flex h-full min-w-20 flex-1 touch-none items-center justify-center select-none"
         )
+        .attr("type", "button")
         .attr("data-slot", "question-sheet-handle")
+        .attr("aria-label", options.resizeLabel)
         .on("pointerdown", ({ pointerId, y }) =>
           options.onPressed({ pointerId, y, t: performance.now() })
         )
@@ -248,19 +282,12 @@ const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
           options.onCancelled({ pointerId })
         )
         .children(
-          h.span.class(
-            "bg-muted-foreground/70 mx-auto mb-1 block h-1 w-9 rounded-full"
-          ),
-          h.strong
-            .class("truncate text-sm")
-            .attr("id", "question-sheet-title")
-            .children(options.title)
+          h.span.class("bg-muted-foreground/70 block h-1 w-9 rounded-full")
         ),
       Button(h, {
-        element: h.button.ref(FocusTarget),
-        variant: "ghost",
-        size: "icon-lg",
-        class: "shrink-0",
+        variant: "outline",
+        size: "icon",
+        class: "size-11",
         onPress: options.onClose,
       })
         .attr("data-slot", "question-sheet-close")
@@ -271,29 +298,50 @@ const Handle = <Msg>(h: Html.H<Msg>, options: HandleOptions<Msg>) =>
 interface ContentOptions<Msg> {
   readonly open: boolean;
   readonly visible: boolean;
+  readonly height: number;
+  readonly hideActions: boolean;
+  readonly commandKind: "submit" | "cancel" | undefined;
+  readonly commandSeq: number;
+  readonly onFormState: (state: {
+    readonly saving: boolean;
+    readonly ready: boolean;
+  }) => Msg;
+  readonly onCommandApplied: () => Msg;
   readonly questionId: string;
   readonly category: string | undefined;
   readonly onSaved: (input: { id: string; label: string }) => Msg;
   readonly onCancelled: () => Msg;
 }
 
+const HEADER_HEIGHT = 56;
+
 const Content = <Msg>(h: Html.H<Msg>, options: ContentOptions<Msg>) =>
   h.div
-    .class("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4")
+    .class(
+      "min-h-0 flex-none overflow-y-auto overscroll-contain px-4 pt-4 pb-40"
+    )
+    .style({
+      height: `${Math.max(0, options.height - HEADER_HEIGHT)}px`,
+    })
     .attr("id", "question-sheet-content")
     .attr("hidden", options.visible ? undefined : "")
     .attr("aria-hidden", options.open ? undefined : "true")
     .attr("inert", options.open ? undefined : "")
     .children(
-      options.visible
+      options.visible || options.questionId !== ""
         ? QuestionForm(h, {
             props: {
               questionId: options.questionId || undefined,
               category: options.category,
+              hideActions: options.hideActions,
+              commandKind: options.commandKind,
+              commandSeq: options.commandSeq,
             },
             onEmit: {
               Saved: ({ id, label }) => options.onSaved({ id, label }),
               Cancelled: () => options.onCancelled(),
+              FormState: (state) => options.onFormState(state),
+              CommandApplied: () => options.onCommandApplied(),
             },
           })
         : undefined
@@ -405,6 +453,12 @@ const QuestionSheetBase = Html.component({
     closing: Schema.Boolean,
     closeToken: Schema.Number,
     viewport: Schema.Number,
+    formSaving: Schema.Boolean,
+    formReady: Schema.Boolean,
+    keyboardOpen: Schema.Boolean,
+    revealBeforeKeyboard: Schema.NullOr(Schema.Literals(["half", "full"])),
+    commandKind: Schema.NullOr(Schema.Literals(["submit", "cancel"])),
+    commandSeq: Schema.Number,
   }),
   message: QuestionSheetMessage,
   events: QuestionSheetEvents,
@@ -415,6 +469,12 @@ const QuestionSheetBase = Html.component({
     closing: false,
     closeToken: 0,
     viewport: viewportHeight(),
+    formSaving: false,
+    formReady: false,
+    keyboardOpen: false,
+    revealBeforeKeyboard: null,
+    commandKind: null,
+    commandSeq: 0,
   }),
   update: ($, message) =>
     QuestionSheetMessage.match(message, {
@@ -513,10 +573,40 @@ const QuestionSheetBase = Html.component({
         $.model.closing && $.model.closeToken === token
           ? $.evolve({ closing: false })
           : $.model,
-      ViewportChanged: ({ viewport }) =>
-        viewport === $.model.viewport ? $.model : $.evolve({ viewport }),
-      FocusedSheet: () =>
-        $.run(HtmlCommand.focus(FocusTarget, () => Component.noop)),
+      ViewportChanged: ({ viewport }) => {
+        if (viewport === $.model.viewport) {
+          return $.model;
+        }
+        const shrunk = viewport < $.model.viewport - KEYBOARD_THRESHOLD;
+        const grown = viewport > $.model.viewport + KEYBOARD_THRESHOLD;
+        if (shrunk && $.props.open && !$.model.keyboardOpen) {
+          return $.evolve({
+            viewport,
+            keyboardOpen: true,
+            revealBeforeKeyboard: $.props.reveal,
+          }).emit(QuestionSheetEvents.RequestedReveal({ reveal: "full" }));
+        }
+        if (grown && $.model.keyboardOpen) {
+          return $.evolve({
+            viewport,
+            keyboardOpen: false,
+            revealBeforeKeyboard: null,
+          }).emit(
+            QuestionSheetEvents.RequestedReveal({
+              reveal: $.model.revealBeforeKeyboard ?? "half",
+            })
+          );
+        }
+        return $.evolve({ viewport });
+      },
+      FormState: ({ saving, ready }) =>
+        $.evolve({ formSaving: saving, formReady: ready }),
+      RanFormCommand: ({ kind }) =>
+        $.evolve({
+          commandKind: kind,
+          commandSeq: $.model.commandSeq + 1,
+        }),
+      ClearedCommand: () => $.evolve({ commandKind: null }),
       FocusRestored: () => $.model,
     }),
   subscriptions: ({ model, props }) => [
@@ -547,7 +637,7 @@ const QuestionSheetBase = Html.component({
               document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
-            return QuestionSheetMessage.FocusedSheet();
+            return QuestionSheetMessage.FocusRestored();
           }
           previousFocus?.focus();
           previousFocus = null;
@@ -609,20 +699,32 @@ const QuestionSheetBase = Html.component({
         .style({
           height: `${fullHeight()}px`,
           "--sheet-y": `${sheetOffsetOf(height)}px`,
+          bottom: `${keyboardInset()}px`,
         })
+        .attr("data-keyboard", emptyIf(model.keyboardOpen))
         .children(
-          Handle(h, {
+          SheetHeader(h, {
             title,
+            resizeLabel: t("common.resize"),
+            saveLabel: saveLabelOf(t, h.props.questionId),
             closeLabel: t("custom.closeEditQuestion"),
+            saveDisabled: !model.formReady || model.formSaving,
+            onSave: QuestionSheetMessage.RanFormCommand({ kind: "submit" }),
+            onClose: QuestionSheetMessage.RanFormCommand({ kind: "cancel" }),
             onPressed: QuestionSheetMessage.PressedHandle,
             onMoved: QuestionSheetMessage.MovedHandle,
             onReleased: QuestionSheetMessage.ReleasedHandle,
             onCancelled: QuestionSheetMessage.CancelledHandle,
-            onClose: QuestionSheetMessage.RequestedClose(),
           }),
           Content(h, {
             open,
             visible,
+            height: open || dragging ? height : fullHeight(),
+            hideActions: true,
+            commandKind: model.commandKind ?? undefined,
+            commandSeq: model.commandSeq,
+            onFormState: (state) => QuestionSheetMessage.FormState(state),
+            onCommandApplied: () => QuestionSheetMessage.ClearedCommand(),
             questionId: h.props.questionId,
             category: h.props.category,
             onSaved: QuestionSheetMessage.Saved,

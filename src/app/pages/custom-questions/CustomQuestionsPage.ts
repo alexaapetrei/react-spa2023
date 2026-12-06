@@ -28,6 +28,12 @@ const CustomQuestionsMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   SavedQuestion: { id: Schema.String, label: Schema.String },
   SelectedCategory: { id: Schema.String },
+  ChangedCategoryReveal: { reveal: Schema.Literals(["half", "full"]) },
+  ChangedCategoryView: {
+    view: Schema.Literals(["list", "edit"]),
+    canSave: Schema.Boolean,
+  },
+  CommandApplied: {},
   ClosedCategorySheet: {},
 });
 
@@ -38,6 +44,8 @@ const CustomQuestionsModel = Schema.Struct({
   editingLabel: Schema.String,
   editorOpen: Schema.Boolean,
   editorReveal: Schema.Literals(["half", "full"]),
+  categoryReveal: Schema.Literals(["half", "full"]),
+  categoryView: Schema.Literals(["list", "edit"]),
   tab: Schema.Literals(["saved", "transfer"]),
 });
 
@@ -60,6 +68,8 @@ export const CustomQuestionsPage = Html.component({
     editingLabel: "",
     editorOpen: false,
     editorReveal: "half",
+    categoryReveal: "half",
+    categoryView: "list",
     tab: "saved",
   }),
   update: ($, message) =>
@@ -94,6 +104,10 @@ export const CustomQuestionsPage = Html.component({
             { category: id }
           ).pipe(Command.asNoop)
         ),
+      ChangedCategoryReveal: ({ reveal }) =>
+        $.evolve({ categoryReveal: reveal }),
+      ChangedCategoryView: ({ view }) => $.evolve({ categoryView: view }),
+      CommandApplied: () => $.model,
       ClosedCategorySheet: () => $.model,
     }),
   subscriptions: () => [
@@ -126,12 +140,18 @@ export const CustomQuestionsPage = Html.component({
         onEmit: {
           Selected: ({ id }) => CustomQuestionsMessage.SelectedCategory({ id }),
           RequestedClose: () => CustomQuestionsMessage.ClosedCategorySheet(),
+          RequestedReveal: ({ reveal }) =>
+            CustomQuestionsMessage.ChangedCategoryReveal({ reveal }),
+          ChangedView: ({ view, canSave }) =>
+            CustomQuestionsMessage.ChangedCategoryView({ view, canSave }),
+          CommandApplied: () => CustomQuestionsMessage.CommandApplied(),
         },
       });
 
     const renderLoading = () =>
       h.div
         .class("bg-muted h-48 animate-pulse rounded-xl")
+        .attr("data-slot", "page-background")
         .attr("aria-hidden", "true");
 
     const renderNoCategories = () =>
@@ -181,34 +201,37 @@ export const CustomQuestionsPage = Html.component({
         );
 
     const panels = (category: StoredCategory | undefined) =>
-      h.div.class("flex min-w-0 flex-col gap-6").children(
-        tabRow(),
-        h.div
-          .attr("id", "custom-questions-saved")
-          .attr("role", "tabpanel")
-          .attr("aria-labelledby", "custom-questions-tab-saved")
-          .attr("hidden", model.tab === "saved" ? undefined : "")
-          .children(
-            category === undefined
-              ? renderNoCategories()
-              : QuestionList(h, {
-                  key: "list",
-                  props: { category: category.id },
-                  onEmit: {
-                    RequestedCreate: () =>
-                      CustomQuestionsMessage.RequestedCreate(),
-                    RequestedEdit: ({ id, label }) =>
-                      CustomQuestionsMessage.RequestedEdit({ id, label }),
-                  },
-                })
-          ),
-        h.div
-          .attr("id", "custom-questions-transfer")
-          .attr("role", "tabpanel")
-          .attr("aria-labelledby", "custom-questions-tab-transfer")
-          .attr("hidden", model.tab === "transfer" ? undefined : "")
-          .children(ZipPanel(h, { key: "zip" }))
-      );
+      h.div
+        .class("flex min-w-0 flex-col gap-6")
+        .attr("data-slot", "page-background")
+        .children(
+          tabRow(),
+          h.div
+            .attr("id", "custom-questions-saved")
+            .attr("role", "tabpanel")
+            .attr("aria-labelledby", "custom-questions-tab-saved")
+            .attr("hidden", model.tab === "saved" ? undefined : "")
+            .children(
+              category === undefined
+                ? renderNoCategories()
+                : QuestionList(h, {
+                    key: "list",
+                    props: { category: category.id },
+                    onEmit: {
+                      RequestedCreate: () =>
+                        CustomQuestionsMessage.RequestedCreate(),
+                      RequestedEdit: ({ id, label }) =>
+                        CustomQuestionsMessage.RequestedEdit({ id, label }),
+                    },
+                  })
+            ),
+          h.div
+            .attr("id", "custom-questions-transfer")
+            .attr("role", "tabpanel")
+            .attr("aria-labelledby", "custom-questions-tab-transfer")
+            .attr("hidden", model.tab === "transfer" ? undefined : "")
+            .children(ZipPanel(h, { key: "zip" }))
+        );
 
     const renderWorkspace = () => {
       if (selected === undefined) {
@@ -216,6 +239,8 @@ export const CustomQuestionsPage = Html.component({
       }
       return h.div
         .class("grid gap-8 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]")
+        .attr("data-category-view", model.categoryReveal)
+        .attr("data-category-panel-view", model.categoryView)
         .children(
           h.aside
             .class(
@@ -225,7 +250,9 @@ export const CustomQuestionsPage = Html.component({
             .attr("aria-label", translate(language, "categories.title"))
             .attr("tabindex", "0")
             .children(
-              model.wide ? categoryManager("categories-rail") : undefined
+              categoryRailMatches()
+                ? categoryManager("categories-rail")
+                : undefined
             ),
           panels(selected)
         );

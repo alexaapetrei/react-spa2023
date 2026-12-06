@@ -391,26 +391,28 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
   );
 
-  it.effect("pulls the category drawer down from the trigger", () =>
-    Effect.gen(function* pullsCategories() {
+  it.effect("toggles the category drawer from the trigger", () =>
+    Effect.gen(function* togglesCategories() {
       defineMatchMedia(true);
 
       const play = yield* HtmlPlay.make(App, {
         route: AppRoute.CustomQuestions({ search: {} }),
       });
 
-      yield* play.fire(categoryTrigger(), "pointerdown", touch(100, 60));
-      yield* play.fire(categoryTrigger(), "pointermove", touch(100, 500));
-      yield* play.fire(categoryTrigger(), "pointerup", touch(100, 500));
-
+      yield* play.click(categoryTrigger());
       yield* play.expect(categorySheet()).toHaveAttribute("data-open", "");
       yield* play
         .expect(categoryTrigger())
         .toHaveAttribute("aria-expanded", "true");
+
+      yield* play.click(categoryTrigger());
+      yield* play
+        .expect(categoryTrigger())
+        .toHaveAttribute("aria-expanded", "false");
     }).pipe(Effect.scoped, Effect.provide(makeLayer("/intrebari")))
   );
 
-  it.effect("pushes the category drawer up from its bottom handle", () =>
+  it.effect("closes the category drawer by pulling it down", () =>
     Effect.gen(function* pushesCategories() {
       defineMatchMedia(true);
 
@@ -422,9 +424,9 @@ describe("App shell", () => {
       yield* play.expect(categorySheet()).toHaveAttribute("data-open", "");
 
       const handle = Locator.attr("data-slot", "category-handle");
-      yield* play.fire(handle, "pointerdown", touch(100, 600));
-      yield* play.fire(handle, "pointermove", touch(100, 100));
-      yield* play.fire(handle, "pointerup", touch(100, 100));
+      yield* play.fire(handle, "pointerdown", touch(100, 300));
+      yield* play.fire(handle, "pointermove", touch(100, 700));
+      yield* play.fire(handle, "pointerup", touch(100, 700));
 
       yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
       yield* play
