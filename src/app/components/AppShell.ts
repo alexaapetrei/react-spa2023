@@ -40,6 +40,7 @@ import { ChangeTheme } from "./ChangeTheme.ts";
 import { selectedCategoryOf } from "./drawer/category.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
 import { LockPageScroll } from "./drawer/scroll-lock.ts";
+import { RAIL_SECTIONS } from "./sidebar/AppSidebarSections.ts";
 import {
   SWIPE_THRESHOLD,
   blocksDrawerSwipe,
@@ -59,6 +60,12 @@ export const AppShellMessage = UiSchema.TaggedEnum({
   ChangedTheme: { theme: Schema.Literals(THEMES) },
   ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
   ChangedPin: { pinned: Schema.Boolean },
+  ChangedViewport: { wide: Schema.Boolean },
+  HoveredRailSection: { section: Schema.Literals(RAIL_SECTIONS) },
+  FocusedRailSection: { section: Schema.Literals(RAIL_SECTIONS) },
+  SelectedRailSection: { section: Schema.Literals(RAIL_SECTIONS) },
+  RequestedTogglePin: {},
+  LeftSidebar: {},
   ToggledSidebar: {},
   ToggledRightRail: {},
   RequestedLanguageSidebarLeft: { language: Schema.Literals(LANGUAGES) },
@@ -255,6 +262,39 @@ const categoryDragPointerEvents = (): Stream.Stream<ShellMessage> =>
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", release);
           window.removeEventListener("pointercancel", cancel);
+        })
+      );
+      yield* Effect.never;
+    })
+  );
+
+const WIDE_VIEWPORT_QUERY = "(min-width: 1200px)";
+
+const isWideViewport = (): boolean => {
+  if (typeof globalThis.matchMedia !== "function") {
+    return false;
+  }
+  return globalThis.matchMedia(WIDE_VIEWPORT_QUERY).matches;
+};
+
+const viewportEvents = (): Stream.Stream<ShellMessage> =>
+  Stream.callback<ShellMessage>((queue) =>
+    Effect.gen(function* watchViewport() {
+      if (typeof globalThis.matchMedia !== "function") {
+        yield* Effect.never;
+        return;
+      }
+      const media = globalThis.matchMedia(WIDE_VIEWPORT_QUERY);
+      const emit = (): void => {
+        Queue.offerUnsafe(
+          queue,
+          AppShellMessage.ChangedViewport({ wide: media.matches })
+        );
+      };
+      media.addEventListener("change", emit);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          media.removeEventListener("change", emit);
         })
       );
       yield* Effect.never;
@@ -538,6 +578,10 @@ const AppShellBase = Html.component({
     leftCollapsed: Schema.Boolean,
     rightCollapsed: Schema.Boolean,
     railPinned: Schema.Boolean,
+    railPreview: Schema.Boolean,
+    railHoverSection: Schema.NullOr(Schema.Literals(RAIL_SECTIONS)),
+    railSection: Schema.NullOr(Schema.Literals(RAIL_SECTIONS)),
+    railWide: Schema.Boolean,
     leftMobileOpen: Schema.Boolean,
     rightMobileOpen: Schema.Boolean,
     swipe: Schema.NullOr(
@@ -590,6 +634,8 @@ const AppShellBase = Html.component({
     categoryReveal: "closed" as const,
     categoryDrag: null,
     suppressCategoryPointerId: null,
+    railPreview: false,
+    railHoverSection: null,
   }),
 }).make({
   init: () => ({
@@ -599,6 +645,10 @@ const AppShellBase = Html.component({
     leftCollapsed: false,
     rightCollapsed: false,
     railPinned: currentRailPinned(),
+    railPreview: false,
+    railHoverSection: null,
+    railSection: null,
+    railWide: isWideViewport(),
     leftMobileOpen: false,
     rightMobileOpen: false,
     swipe: null,
@@ -613,6 +663,25 @@ const AppShellBase = Html.component({
       ChangedTheme: ({ theme }) => $.evolve({ theme }),
       ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
       ChangedPin: ({ pinned }) => $.evolve({ railPinned: pinned }),
+      ChangedViewport: ({ wide }) => $.evolve({ railWide: wide }),
+      HoveredRailSection: ({ section }) =>
+        $.evolve({ railHoverSection: section, railPreview: true }),
+      FocusedRailSection: ({ section }) =>
+        $.evolve({ railHoverSection: section, railPreview: true }),
+      SelectedRailSection: ({ section }) =>
+        $.evolve({
+          railSection: section,
+          railHoverSection: null,
+          railPreview: false,
+          railPinned: true,
+        }).run(ChangeRailPin.make({ pinned: true })),
+      RequestedTogglePin: () =>
+        $.evolve({
+          railPinned: (pinned) => !pinned,
+          railPreview: (preview) => ($.model.railPinned ? false : preview),
+        }).run(ChangeRailPin.make({ pinned: !$.model.railPinned })),
+      LeftSidebar: () =>
+        $.evolve({ railPreview: false, railHoverSection: null }),
       ToggledSidebar: () =>
         isMobileViewport()
           ? ($.model.leftMobileOpen ? drawerClosed() : drawerOpened(),
@@ -620,7 +689,9 @@ const AppShellBase = Html.component({
               leftMobileOpen: (open) => !open,
               rightMobileOpen: () => false,
             }))
-          : $.evolve({ leftCollapsed: (collapsed) => !collapsed }),
+          : $.evolve({
+              railPinned: (pinned) => !pinned,
+            }).run(ChangeRailPin.make({ pinned: !$.model.railPinned })),
       ToggledRightRail: () =>
         isMobileViewport()
           ? ($.model.rightMobileOpen ? drawerClosed() : drawerOpened(),
@@ -947,6 +1018,7 @@ const AppShellBase = Html.component({
         )
       )
     ),
+    Subscription.make("viewport", viewportEvents()),
     Subscription.make(
       "railPin",
       Stream.fromEffect(RailPreference).pipe(

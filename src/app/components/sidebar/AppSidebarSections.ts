@@ -107,15 +107,18 @@ export const HomeSection = <Msg>(
     readonly accuracy: number;
     readonly continueHref: string;
     readonly continueLabel: string;
+    readonly heading?: boolean | undefined;
   }
 ): SectionElement<Msg> =>
   h.section
     .class(sectionClass)
     .attr("data-slot", "sidebar-home")
     .children(
-      h.h2
-        .class(headingClass)
-        .children(translate(options.language, "common.home")),
+      options.heading === false
+        ? undefined
+        : h.h2
+            .class(headingClass)
+            .children(translate(options.language, "common.home")),
       h.div
         .class("flex flex-col gap-1")
         .children(
@@ -162,15 +165,21 @@ export const HomeSection = <Msg>(
 
 export const SetsSection = <Msg>(
   h: Html.H<Msg>,
-  options: { readonly language: Language; readonly rows: readonly SetRow[] }
+  options: {
+    readonly language: Language;
+    readonly rows: readonly SetRow[];
+    readonly heading?: boolean | undefined;
+  }
 ): SectionElement<Msg> =>
   h.section
     .class(sectionClass)
     .attr("data-slot", "sidebar-sets")
     .children(
-      h.h2
-        .class(headingClass)
-        .children(translate(options.language, "nav.sets")),
+      options.heading === false
+        ? undefined
+        : h.h2
+            .class(headingClass)
+            .children(translate(options.language, "nav.sets")),
       options.rows.length === 0
         ? h.p
             .class(emptyClass)
@@ -209,15 +218,18 @@ export const QuestionsSection = <Msg>(
     readonly language: Language;
     readonly rows: readonly QuestionRow[];
     readonly activeId?: string | undefined;
+    readonly heading?: boolean | undefined;
   }
 ): SectionElement<Msg> =>
   h.section
     .class(sectionClass)
     .attr("data-slot", "sidebar-questions")
     .children(
-      h.h2
-        .class(headingClass)
-        .children(translate(options.language, "nav.myQuestions")),
+      options.heading === false
+        ? undefined
+        : h.h2
+            .class(headingClass)
+            .children(translate(options.language, "nav.myQuestions")),
       h.a
         .class(rowClass)
         .attr("href", AppRoute.CustomQuestions.href())
