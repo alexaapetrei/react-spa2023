@@ -10,7 +10,7 @@ Desktop gains a two-level sidebar: a 60 px icon rail and a 355 px panel that sho
 
 1. The panel shows per-section lists, not one shared list.
 2. The pinned state persists across reloads.
-3. On a question route, a pinned panel closes the progress rail below 1440 px. The user can reopen it from the header.
+3. On a question route, the question card adapts to its own width through a container query instead of the progress rail being forced closed. This keeps the header toggle honest and is why `TestView.ts` uses `@xl/card:` variants.
 4. Mobile drawer contents change to a section switch plus the same section lists. Its geometry, swipe handling, overlay, parallax and settle animation do not change.
 5. The rail never renders below 48 rem. The panel never renders as a preview below 48 rem.
 
@@ -172,13 +172,14 @@ props: Schema.Struct({
 message and events: TaggedEnum with
   HoveredSection: { section: Schema.Literals(RAIL_SECTIONS) }
   FocusedSection: { section: Schema.Literals(RAIL_SECTIONS) }
-  LeftRail: {}
-  RequestedTogglePin: {}
+  SelectedSection: { section: Schema.Literals(RAIL_SECTIONS) }
 ```
 
-Renders the logo mark, then the three section buttons with `Icon` and `Tooltip`, an active indicator for `section`, `aria-expanded` set from `previewing`, and `SidebarUtilities` with `compact: true` at the bottom. Width class `w-[60px]`, `shrink-0`, full height, `data-slot="sidebar-rail"`.
+Renders the logo mark, then the three section links with `Icon` and `Tooltip`, an active indicator for `section`, `aria-expanded` set from `previewing`, and `SidebarUtilities` with `compact: true` at the bottom. Root classes start with `hidden md:flex`, plus `w-[60px] shrink-0 flex-col sticky top-0 h-svh border-r`. Attribute `data-slot="sidebar-rail"`.
 
-Buttons carry `aria-controls="sidebar-panel"` and `data-section="<id>"`.
+Each section is an `<a>` with `href` to `AppRoute.Home`, `AppRoute.Sets` or `AppRoute.CustomQuestions`, `aria-controls="sidebar-panel"`, `aria-expanded` from `previewing`, `data-section="<id>"`, and a 44 px hit area. Pointer enter and keyboard focus emit `HoveredSection` and `FocusedSection`; click emits `SelectedSection`. The rail never closes the panel itself: the parent owns the pointer region, so there is no `LeftRail` event.
+
+The panel header owns the pin control, so the rail has no pin button.
 
 ### `src/app/components/AppSidebarPanel.ts`
 
@@ -187,6 +188,8 @@ props: Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   section: Schema.Literals(RAIL_SECTIONS),
   mode: Schema.Literals(["preview", "pinned"]),
+  canPin: Schema.Boolean,
+  activeCategory: Schema.optional(Schema.String),
 });
 
 events: TaggedEnum with
@@ -198,9 +201,11 @@ events: TaggedEnum with
 queries: categories, customQuestions, progress, categoryCounts
 ```
 
-Renders a header with the section title and a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`, a scrollable body that renders `HomeSection`, `SetsSection` or `QuestionsSection`, and no footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
+Renders a header with the section title and, when `canPin`, a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`. The body scrolls and renders `HomeSection`, `SetsSection` or `QuestionsSection` with `heading: false`, because the header already names the section. No footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
 
-Width classes: `w-[355px]` when pinned, `w-[355px]` when previewing. Positioning comes from the mode prop, not from CSS: preview is `absolute inset-y-0 left-[60px] z-40`, pinned is `sticky top-0 h-svh z-auto`.
+Width is `w-[355px]` in both modes. Positioning comes from the mode prop, not from CSS: preview is `absolute top-0 left-[60px] z-40 h-svh rounded-r-xl border shadow-2xl`, pinned is `sticky top-0 z-auto h-svh`. Both start with `hidden md:flex`.
+
+`mode` is `pinned` only when the caller is at least 1200 px wide; below that a pinned panel falls back to preview, which is why `canPin` exists.
 
 ## i18n
 
