@@ -34,7 +34,7 @@ export const Progress = <Msg>(h: Html.H<Msg>, options: ProgressOptions) =>
             .children(
               progress.indicator(
                 h.div
-                  .class("bg-primary size-full transition-all")
+                  .class("bg-foreground size-full transition-all")
                   .attr("data-slot", "progress-indicator")
               )
             )
