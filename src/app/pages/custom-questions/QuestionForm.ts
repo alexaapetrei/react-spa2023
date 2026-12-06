@@ -1154,13 +1154,17 @@ const QuestionFormBase = Html.component({
             ),
         });
       },
-      PressedAddAnswer: () =>
-        $.model.answers.length >= MAX_ANSWERS
+      PressedAddAnswer: () => {
+        const index = $.model.answers.length;
+        return index >= MAX_ANSWERS
           ? $.model
           : $.evolve({
               answers: [...$.model.answers, emptyContent()],
               error: (error) => clearError(error, "custom.errors.answers"),
-            }),
+            }).run(
+              HtmlCommand.focus(AnswerControl.at(index), () => Component.noop)
+            );
+      },
       RequestedRemoveAnswer: ({ index }) => {
         const answer = $.model.answers[index];
         if (

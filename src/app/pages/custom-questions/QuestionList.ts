@@ -1,10 +1,12 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlCommand } from "@effect/ui/html";
 import { Pencil, RotateCcw, Search, Trash2, X } from "@lucide/icons";
+import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { StoredMediaImage } from "@/app/components/StoredMediaImage.ts";
+import { correctKeysOf } from "@/app/pages/categoria/TestView.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
@@ -24,7 +26,6 @@ import { labelOf } from "@/lib/db/categories";
 import { contentText } from "@/lib/db/corpus/corpus";
 import { normalizeSearchText } from "@/lib/db/corpus/search-text";
 import {
-  answerKeysOf,
   mergedBuiltInQuestion,
   toQuizQuestion,
 } from "@/lib/db/custom-question-codec";
@@ -160,6 +161,46 @@ const builtInContent = (
   };
 };
 
+interface RowAnswer {
+  readonly text: string;
+  readonly correct: boolean;
+}
+
+const answersOf = (quiz: Category, language: Language): RowAnswer[] => {
+  const correct = new Set(correctKeysOf(quiz));
+  return Object.entries(quiz.ans)
+    .map(([key, answer]) => ({
+      text: contentText(answer, language),
+      correct: correct.has(key),
+    }))
+    .filter((answer) => answer.text.length > 0);
+};
+
+const rowClass = "flex flex-col gap-2 py-2 md:flex-row md:items-start md:gap-4";
+
+const rowImageClass =
+  "border-border bg-muted/40 max-h-40 w-full rounded border object-cover md:order-first md:h-24 md:w-40 md:max-h-none md:shrink-0";
+
+const answerList = <Msg>(h: Html.H<Msg>, answers: readonly RowAnswer[]) =>
+  answers.length === 0
+    ? undefined
+    : h.ul
+        .class("flex flex-col gap-0.5 text-xs")
+        .children(
+          ...answers.map((answer) =>
+            h.li
+              .class(
+                cn(
+                  "rounded-md px-2 py-1 leading-snug",
+                  answer.correct
+                    ? "bg-green-600/10 text-green-600"
+                    : "bg-muted text-muted-foreground"
+                )
+              )
+              .children(answer.text)
+          )
+        );
+
 const quizSearch = (quiz: Category, language: Language): string =>
   normalizeSearchText(
     [
@@ -183,7 +224,6 @@ interface QuestionRowOptions<Msg> {
   readonly question: StoredCustomQuestion;
   readonly language: Language;
   readonly categoryName: string;
-  readonly answersLabel: string;
   readonly editLabel: string;
   readonly deleteLabel: string;
   readonly showCategory: boolean;
@@ -193,26 +233,22 @@ interface QuestionRowOptions<Msg> {
 
 const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
   const content = questionContent(options.question, options.language);
+  const answers = answersOf(
+    storedQuiz(options.question, options.language),
+    options.language
+  );
   return h.article
-    .class("flex flex-col gap-2 py-2")
+    .class(rowClass)
     .attr("data-slot", "question-row")
     .children(
-      h.div.class("min-w-0 w-full space-y-2 py-1").children(
-        h.p
-          .class("text-sm leading-relaxed font-medium break-words")
-          .children(content.text),
-        h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
-          options.showCategory
-            ? Badge(h, { variant: "outline", class: "shrink-0" }).children(
-                options.categoryName
-              )
-            : undefined,
-          h.span
-            .class("text-muted-foreground text-xs")
-            .children(
-              `${answerKeysOf(options.question).length} ${options.answersLabel}`
-            ),
-          h.div.class("ml-auto flex items-center gap-4").children(
+      h.div.class("min-w-0 w-full flex-1 space-y-2 py-1").children(
+        h.div.class("flex items-start gap-2").children(
+          h.p
+            .class(
+              "min-w-0 flex-1 text-sm leading-relaxed font-medium break-words"
+            )
+            .children(content.text),
+          h.div.class("flex shrink-0 items-center gap-2").children(
             Button(h, {
               variant: "secondary",
               size: "icon-lg",
@@ -233,17 +269,26 @@ const QuestionRow = <Msg>(h: Html.H<Msg>, options: QuestionRowOptions<Msg>) => {
               .children(Icon(h, { icon: Trash2 }))
           )
         ),
-        content.imageId === undefined
-          ? undefined
-          : StoredMediaImage(h, {
-              key: `${options.question.id}-image`,
-              props: {
-                imageId: content.imageId,
-                class:
-                  "border-border bg-muted/40 max-h-40 w-full rounded border object-cover",
-              },
-            })
-      )
+        answerList(h, answers),
+        options.showCategory
+          ? h.div
+              .class("flex min-w-0 flex-wrap items-center gap-2")
+              .children(
+                Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                  options.categoryName
+                )
+              )
+          : undefined
+      ),
+      content.imageId === undefined
+        ? undefined
+        : StoredMediaImage(h, {
+            key: `${options.question.id}-image`,
+            props: {
+              imageId: content.imageId,
+              class: rowImageClass,
+            },
+          })
     );
 };
 
@@ -252,9 +297,7 @@ interface BuiltInRowOptions<Msg> {
   readonly categoria: string;
   readonly edit: StoredQuestionEdit | undefined;
   readonly language: Language;
-  readonly builtInLabel: string;
   readonly editedLabel: string;
-  readonly answersLabel: string;
   readonly editLabel: string;
   readonly resetLabel: string;
   readonly onEdit: (label: string) => Msg;
@@ -281,44 +324,34 @@ const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
           key: `${options.question.id}-image`,
           props: {
             imageId: content.imageId,
-            class:
-              "border-border bg-muted/40 max-h-40 w-full rounded border object-cover",
+            class: rowImageClass,
           },
         });
   const builtinImage =
     asset === undefined
       ? undefined
-      : h.img
-          .class(
-            "border-border bg-muted/40 max-h-40 w-full rounded border object-cover"
-          )
-          .attrs({
-            src: builtinAssetPath(asset),
-            alt: "",
-            loading: "lazy",
-            decoding: "async",
-          });
+      : h.img.class(rowImageClass).attrs({
+          src: builtinAssetPath(asset),
+          alt: "",
+          loading: "lazy",
+          decoding: "async",
+        });
+  const answers = answersOf(
+    builtInQuiz(options.question, options.edit, options.language),
+    options.language
+  );
   return h.article
-    .class("flex flex-col gap-2 py-2")
+    .class(rowClass)
     .attr("data-slot", "built-in-question-row")
     .children(
-      h.div.class("min-w-0 w-full space-y-2 py-1").children(
-        h.p
-          .class("text-sm leading-relaxed font-medium break-words")
-          .children(content.text),
-        h.div.class("flex min-w-0 flex-wrap items-center gap-2").children(
-          Badge(h, { variant: "secondary", class: "shrink-0" }).children(
-            options.builtInLabel
-          ),
-          options.edit === undefined
-            ? undefined
-            : Badge(h, { variant: "outline", class: "shrink-0" }).children(
-                options.editedLabel
-              ),
-          h.span
-            .class("text-muted-foreground text-xs")
-            .children(`${content.answers} ${options.answersLabel}`),
-          h.div.class("ml-auto flex items-center gap-4").children(
+      h.div.class("min-w-0 w-full flex-1 space-y-2 py-1").children(
+        h.div.class("flex items-start gap-2").children(
+          h.p
+            .class(
+              "min-w-0 flex-1 text-sm leading-relaxed font-medium break-words"
+            )
+            .children(content.text),
+          h.div.class("flex shrink-0 items-center gap-2").children(
             Button(h, {
               variant: "secondary",
               size: "icon-lg",
@@ -341,8 +374,18 @@ const BuiltInRow = <Msg>(h: Html.H<Msg>, options: BuiltInRowOptions<Msg>) => {
                   .children(Icon(h, { icon: RotateCcw }))
           )
         ),
-        storedImage ?? builtinImage
-      )
+        answerList(h, answers),
+        options.edit === undefined
+          ? undefined
+          : h.div
+              .class("flex min-w-0 flex-wrap items-center gap-2")
+              .children(
+                Badge(h, { variant: "outline", class: "shrink-0" }).children(
+                  options.editedLabel
+                )
+              )
+      ),
+      storedImage ?? builtinImage
     );
 };
 
@@ -476,7 +519,6 @@ const QuestionListBase = Html.component({
     const categories = categoriesOf(h.queries.categories);
     const editLabel = translate(language, "custom.editQuestion");
     const deleteLabel = translate(language, "custom.delete");
-    const answersLabel = translate(language, "custom.answers");
     const builtInQuestions =
       category === undefined
         ? []
@@ -510,8 +552,12 @@ const QuestionListBase = Html.component({
         .attr("data-slot", "question-list")
         .children(
           h.div.class("flex items-center gap-2").children(
-            model.searching
-              ? Input(h, {
+            h.div
+              .class(
+                cn("min-w-0 flex-1", model.searching ? "" : "hidden md:block")
+              )
+              .children(
+                Input(h, {
                   element: h.input.ref(SearchControl),
                   value: model.filter,
                   onUpdate: ({ value }) =>
@@ -526,25 +572,49 @@ const QuestionListBase = Html.component({
                     "aria-label",
                     translate(language, "custom.filterQuestions")
                   )
-              : Button(h, {
-                  class: "flex-1",
-                  onPress: QuestionListMessage.PressedCreate(),
-                }).children(translate(language, "custom.openCreateQuestion")),
-            Button(h, {
-              variant: "outline",
-              size: "icon",
-              onPress: model.searching
-                ? QuestionListMessage.ClosedSearch()
-                : QuestionListMessage.OpenedSearch(),
-            })
-              .attr(
-                "aria-label",
-                translate(
-                  language,
-                  model.searching ? "common.cancel" : "custom.filterQuestions"
+              ),
+            h.div
+              .class(
+                cn(
+                  "flex min-w-0 items-center gap-2",
+                  model.searching ? "md:flex-none" : "flex-1 md:flex-none"
                 )
               )
-              .children(Icon(h, { icon: model.searching ? X : Search }))
+              .children(
+                h.div
+                  .class(
+                    cn(
+                      "flex-1 md:flex-none",
+                      model.searching ? "hidden md:block" : ""
+                    )
+                  )
+                  .children(
+                    Button(h, {
+                      class: "w-full md:w-auto",
+                      onPress: QuestionListMessage.PressedCreate(),
+                    }).children(
+                      translate(language, "custom.openCreateQuestion")
+                    )
+                  ),
+                Button(h, {
+                  variant: "outline",
+                  size: "icon",
+                  class: "md:hidden",
+                  onPress: model.searching
+                    ? QuestionListMessage.ClosedSearch()
+                    : QuestionListMessage.OpenedSearch(),
+                })
+                  .attr(
+                    "aria-label",
+                    translate(
+                      language,
+                      model.searching
+                        ? "common.cancel"
+                        : "custom.filterQuestions"
+                    )
+                  )
+                  .children(Icon(h, { icon: model.searching ? X : Search }))
+              )
           ),
           ...(empty
             ? [
@@ -571,7 +641,6 @@ const QuestionListBase = Html.component({
                         question.categoria,
                         language
                       ),
-                      answersLabel,
                       editLabel,
                       deleteLabel,
                       showCategory: category === undefined,
@@ -596,9 +665,7 @@ const QuestionListBase = Html.component({
                       categoria: category ?? "",
                       edit: editsById.get(question.id),
                       language,
-                      builtInLabel: translate(language, "custom.builtIn"),
                       editedLabel: translate(language, "custom.edited"),
-                      answersLabel,
                       editLabel,
                       resetLabel: translate(language, "custom.reset"),
                       onEdit: (label) =>

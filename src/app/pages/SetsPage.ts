@@ -1,10 +1,11 @@
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { MoreVertical } from "@lucide/icons";
+import { MoreVertical, Plus } from "@lucide/icons";
 import { Effect, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
+import { NewCategoryDialog } from "@/app/components/NewCategoryDialog.ts";
 import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
 import {
   CustomQuestions,
@@ -107,22 +108,36 @@ const SetCard = Html.component({
           )
           .children(
             Card(h, {
-              class: "hover:bg-accent/50 cursor-pointer transition-colors",
+              class:
+                "hover:bg-accent/50 h-24 cursor-pointer justify-between gap-1 transition-colors [--card-spacing:--spacing(3)]",
             })
               .attr("data-empty", total === 0 ? "true" : undefined)
               .children(
-                CardHeader(h, { class: "pb-2" }).children(
+                CardHeader(h, { class: "px-4" }).children(
                   CardTitle(h, {
-                    class: "text-center text-2xl font-black",
+                    class: `line-clamp-2 text-base leading-tight font-semibold break-words${builtIn ? " pr-6" : ""}`,
                   }).children(label)
                 ),
-                CardContent(h, { class: "space-y-2" }).children(
+                CardContent(h, { class: "space-y-1 px-4" }).children(
                   ProgressBar(h, { value: percentage }),
                   h.div
-                    .class("text-muted-foreground flex justify-between text-xs")
+                    .class(
+                      "text-muted-foreground flex items-center justify-between gap-2 text-xs"
+                    )
                     .children(
-                      h.span.class("text-green-600").children(String(correct)),
-                      h.span.class("text-red-600").children(String(wrong))
+                      h.span
+                        .class("flex items-center gap-3")
+                        .children(
+                          h.span
+                            .class("text-green-600 tabular-nums")
+                            .children(String(correct)),
+                          h.span
+                            .class("text-red-600 tabular-nums")
+                            .children(String(wrong))
+                        ),
+                      h.span
+                        .class("tabular-nums")
+                        .children(`${Math.round(percentage)}%`)
                     )
                 )
               )
@@ -165,6 +180,7 @@ const SetsPageModel = Schema.Struct({
   language: Schema.Literals(LANGUAGES),
   openMenu: Schema.NullOr(Schema.String),
   pendingRemove: Schema.NullOr(Schema.String),
+  creating: Schema.Boolean,
 });
 
 const SetsPageMessage = UiSchema.TaggedEnum({
@@ -174,6 +190,8 @@ const SetsPageMessage = UiSchema.TaggedEnum({
   RequestedRemove: { id: Schema.String },
   CancelledRemove: {},
   ConfirmedRemove: {},
+  OpenedCreate: {},
+  ClosedCreate: {},
 });
 
 class HideBuiltInCategory extends Command.Service<HideBuiltInCategory>()(
@@ -228,7 +246,7 @@ const categoryGrid = <Msg>(
     readonly onRemove: (id: string) => Msg;
   }
 ) =>
-  h.div.class("grid grid-cols-2 gap-3 sm:grid-cols-4").children(
+  h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
     ...options.categories.map((category) => {
       const { id } = category;
       const { correct, wrong } = options.stats[id] ?? {
@@ -305,6 +323,7 @@ const SetsPageBase = Html.component({
     language: currentLanguage(),
     openMenu: null,
     pendingRemove: null,
+    creating: false,
   }),
   update: ($, message) =>
     SetsPageMessage.match(message, {
@@ -325,6 +344,8 @@ const SetsPageBase = Html.component({
               HideBuiltInCategory.make({ id })
             );
       },
+      OpenedCreate: () => $.evolve({ creating: true }),
+      ClosedCreate: () => $.evolve({ creating: false }),
     }),
   subscriptions: () => [
     Subscription.make(
@@ -345,11 +366,28 @@ const SetsPageBase = Html.component({
       model.pendingRemove === null
         ? undefined
         : categories.find((category) => category.id === model.pendingRemove);
+    const createTile = () =>
+      Button(h, {
+        variant: "outline",
+        class:
+          "hover:bg-muted/60 h-24 w-full flex-col gap-1 border-2 border-dashed text-base whitespace-normal",
+        onPress: SetsPageMessage.OpenedCreate(),
+      }).children(
+        Icon(h, { icon: Plus, class: "size-6" }),
+        h.span
+          .class("text-base font-semibold")
+          .children(translate(model.language, "categories.new")),
+        h.span
+          .class("text-muted-foreground text-xs font-normal")
+          .children(translate(model.language, "categories.createHint"))
+      );
+
     return h.div.class("mx-auto flex max-w-2xl flex-col gap-6").children(
+      createTile(),
       AsyncResult.match(h.queries.categoria, {
         onInitial: () =>
           h.div
-            .class("grid grid-cols-2 gap-3 sm:grid-cols-4")
+            .class("grid grid-cols-1 gap-3 sm:grid-cols-2")
             .children(
               ...CATEGORY_IDS.map(() =>
                 Skeleton(h, { class: "h-24 rounded-xl" })
@@ -395,6 +433,13 @@ const SetsPageBase = Html.component({
         confirmLabel: translate(model.language, "removed.removeAction"),
         onConfirm: SetsPageMessage.ConfirmedRemove(),
         onClose: SetsPageMessage.CancelledRemove(),
+      }),
+      NewCategoryDialog(h, {
+        key: "new-category",
+        props: { open: model.creating },
+        onEmit: {
+          Closed: () => SetsPageMessage.ClosedCreate(),
+        },
       })
     );
   },

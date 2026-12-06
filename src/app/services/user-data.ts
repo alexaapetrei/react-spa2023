@@ -4,6 +4,7 @@ import type { MergeableStore, Store } from "tinybase";
 import { Categories } from "@/app/queries/Categories.ts";
 import { CategoryCountsQuery } from "@/app/queries/CategoryCounts.ts";
 import { CustomQuestions } from "@/app/queries/CustomQuestions.ts";
+import { LastCategory } from "@/app/queries/LastCategory.ts";
 import { Progress } from "@/app/queries/Progress.ts";
 import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
 import {
@@ -340,6 +341,7 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     | CustomQuestions
     | Categories
     | CategoryCountsQuery
+    | LastCategory
     | QuestionEdits,
     never,
     UserStore
@@ -355,6 +357,7 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     CustomQuestions.layer,
     Categories.layer,
     CategoryCountsQuery.layer,
+    LastCategory.layer,
     QuestionEdits.layer
   );
 
@@ -366,6 +369,7 @@ export class UserData extends Context.Service<UserData, UserDataShape>()(
     | CustomQuestions
     | Categories
     | CategoryCountsQuery
+    | LastCategory
     | QuestionEdits
   > {
     return UserData.layer.pipe(Layer.provide(UserStore.layerFor(store)));

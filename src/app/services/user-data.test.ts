@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, vi } from "vite-plus/test";
 import type { Categories } from "@/app/queries/Categories";
 import type { CategoryCountsQuery } from "@/app/queries/CategoryCounts";
 import type { CustomQuestions } from "@/app/queries/CustomQuestions";
+import type { LastCategory } from "@/app/queries/LastCategory";
 import type { Progress } from "@/app/queries/Progress";
 import type { QuestionEdits } from "@/app/queries/QuestionEdits";
 import { UserData } from "@/app/services/user-data";
@@ -39,6 +40,7 @@ const withUserData = <A, E, R>(
     | CustomQuestions
     | Categories
     | CategoryCountsQuery
+    | LastCategory
     | QuestionEdits
   >
 > =>

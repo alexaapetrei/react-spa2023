@@ -36,6 +36,7 @@ const AppSidebarPanelMessage = UiSchema.TaggedEnum({
     x: Schema.Number,
     y: Schema.Number,
   },
+  DismissedNavigation: {},
 });
 
 const AppSidebarPanelEvents = UiSchema.TaggedEnum({
@@ -48,6 +49,7 @@ const AppSidebarPanelEvents = UiSchema.TaggedEnum({
     x: Schema.Number,
     y: Schema.Number,
   },
+  DismissedNavigation: {},
 });
 
 const noop = (): undefined => undefined;
@@ -69,6 +71,7 @@ interface SectionBodyOptions {
   readonly continueHref: string;
   readonly continueLabel: string;
   readonly activeCategory?: string | undefined;
+  readonly activeSet?: string | undefined;
 }
 
 const SectionBody = (
@@ -90,6 +93,7 @@ const SectionBody = (
     return SetsSection(h, {
       language: options.language,
       rows: options.sets,
+      activeCategory: options.activeSet,
       heading: false,
     });
   }
@@ -121,6 +125,7 @@ export const AppSidebarPanel = Html.component({
     mode: Schema.Literals(["preview", "pinned"]),
     canPin: Schema.Boolean,
     activeCategory: Schema.optional(Schema.String),
+    activeSet: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({}),
   message: AppSidebarPanelMessage,
@@ -151,9 +156,12 @@ export const AppSidebarPanel = Html.component({
       LeftPanel: () => $.emit(AppSidebarPanelEvents.LeftPanel()),
       PressedPanel: ({ pointerId, x, y }) =>
         $.emit(AppSidebarPanelEvents.PressedPanel({ pointerId, x, y })),
+      DismissedNavigation: () =>
+        $.emit(AppSidebarPanelEvents.DismissedNavigation()),
     }),
   view: (h, _model) => {
-    const { language, section, mode, canPin, activeCategory } = h.props;
+    const { language, section, mode, canPin, activeCategory, activeSet } =
+      h.props;
     const categories = categoriesOf(h.queries.categories);
     const progress = progressOf(h.queries.progress);
     const setRows = setsRows({
@@ -189,6 +197,7 @@ export const AppSidebarPanel = Html.component({
       continueHref,
       continueLabel: continueRow?.label ?? translate(language, "nav.sets"),
       activeCategory,
+      activeSet,
     });
 
     return h.aside
@@ -229,7 +238,13 @@ export const AppSidebarPanel = Html.component({
                     )
                   )
                   .attr("aria-pressed", pinned ? "true" : "false")
-                  .attr("title", translate(language, "nav.sections"))
+                  .attr(
+                    "title",
+                    translate(
+                      language,
+                      pinned ? "nav.unpinPanel" : "nav.pinPanel"
+                    )
+                  )
                   .children(Icon(h, { icon: PanelLeft }))
               : undefined
           ),

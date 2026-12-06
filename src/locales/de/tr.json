@@ -14,15 +14,12 @@
     "back": "Zurück",
     "category": "Kategorie",
     "question": "Frage",
-    "encourage": "Du schaffst das, starte jetzt einen Test!",
-    "disourage": "Sei kein Idiot, teile!",
     "reset": "zurücksetzen",
     "right": "richtig",
     "wrong": "falsch",
     "next": "weiter",
     "home": "Zuhause",
     "share": "teilen",
-    "menu": "Menü",
     "cancel": "Abbrechen",
     "ok": "OK",
     "resetConfirmTitle": "Fortschritt zurücksetzen?",
@@ -33,6 +30,11 @@
     "resetCategoryConfirmText": "Dies löscht deinen Fortschritt nur für diese Kategorie. Es kann nicht rückgängig gemacht werden.",
     "undo": "Rückgängig",
     "dismiss": "Schließen"
+  },
+  "share": {
+    "title": "Danke!",
+    "text": "Schön, dass du mit UrsSur lernst. Wenn du helfen möchtest, teile es mit einem Freund – jeder Mensch, der uns findet, zählt.",
+    "message": "Ich lerne mit UrsSur. Probier es auch aus:"
   },
   "test": {
     "done": "Gute Arbeit, du hast den Satz fertiggestellt. Bearbeite nun die Fragen, bei denen du Fehler gemacht hast",
@@ -79,6 +81,7 @@
     "closePreview": "Vorschau schließen",
     "panelLabel": "Bereichsinhalt",
     "pinPanel": "Panel anheften",
+    "openMenu": "Menü öffnen",
     "railLabel": "Hauptnavigation",
     "sections": "Bereiche",
     "unpinPanel": "Panel lösen"
@@ -91,6 +94,7 @@
   "categories": {
     "title": "Kategorien",
     "subtitle": "Erstelle eigene Kategorien. Namen sind in jeder Sprache optional, mindestens einer ist erforderlich.",
+    "createHint": "Erstelle dein eigenes Fragenset",
     "new": "Neue Kategorie",
     "name": "Name",
     "addLanguage": "Sprache hinzufügen",
@@ -232,11 +236,15 @@
     "removeTitle": "Aus Sets entfernen?",
     "removeDescription": "„{{category}}“ wird aus deinen Sets entfernt. Nichts wird gelöscht — deine Fragen in dieser Kategorie ({{questions}}), dein Fortschritt und deine Bilder bleiben auf diesem Gerät. Du kannst die Kategorie unter „Eigene Fragen“ wiederherstellen.",
     "cardTitle": "Diese Kategorie wurde aus deinen Sets entfernt",
-    "cardDescription": "Stelle sie wieder her, um ihre Fragen, Bilder und ihren Fortschritt zurückzuholen."
+    "cardDescription": "Stelle sie wieder her, um ihre Fragen, Bilder und ihren Fortschritt zurückzuholen.",
+    "hide": "Aus Sets ausblenden"
   },
   "home": {
     "welcome": "Willkommen bei UrsSur",
-    "intro": "Lerne die Theorie für den Führerschein mit gezielten Übungssets. Wähle eine Kategorie, beantworte die Fragen in deinem Tempo und wiederhole Fragen, bei denen du noch üben möchtest."
+    "intro": "Erstelle deine eigenen Quizze zu jedem Thema und übe für Prüfungen. Enthält Sets für die rumänische Führerscheinprüfung und einen Business-Test.",
+    "resetTitle": "Fortschritt zurücksetzen",
+    "wish": "Viel Erfolg auf deiner Lernreise!",
+    "languages": "Verfügbar in vier Sprachen."
   },
   "search": {
     "title": "Suche",

@@ -41,7 +41,6 @@ const RestartProgressBase = Html.component({
   name: "RestartProgress",
   props: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
-    collapsed: Schema.Boolean,
   }),
   model: Schema.Struct({ confirming: Schema.Boolean }),
   message: RestartProgressMessage,
@@ -58,25 +57,17 @@ const RestartProgressBase = Html.component({
           .run(ClearProgress.make(), goHome()),
     }),
   view: (h, model) => {
-    const { language, collapsed } = h.props;
+    const { language } = h.props;
     const label = translate(language, "common.reset");
-    const labelNode = collapsed ? h.span.class("md:hidden") : h.span;
     return h.div.class("contents").children(
       Button(h, {
         variant: "destructive",
-        size: "sm",
-        class: collapsed ? "w-full md:mx-auto md:size-8 md:px-0" : "w-full",
+        class: "h-12 w-full px-4 text-base",
         onPress: RestartProgressMessage.OpenedConfirm(),
       })
         .attr("aria-label", label)
         .attr("title", label)
-        .children(
-          Icon(h, {
-            icon: Trash,
-            class: collapsed ? "size-4 md:mr-0" : "mr-2 size-4",
-          }),
-          labelNode.children(label)
-        ),
+        .children(Icon(h, { icon: Trash, class: "size-4" }), label),
       ConfirmDialog(h, {
         key: "confirm",
         open: model.confirming,

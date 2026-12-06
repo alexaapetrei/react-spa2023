@@ -7,15 +7,23 @@ Locked specification for the sidebar rebuild. Every slice works from this file. 
 The shell renders the desktop rail and panel, with the mobile drawer hidden at `md`.
 The shared pointer and focus region spans the rail and panel. Leaving it dismisses
 an unpinned preview; keyboard focus within it keeps the preview reachable. Escape
-closes a preview and returns focus to the header menu button. Outside presses
-close the preview without intercepting the target control.
+closes a preview. Outside presses close the preview without intercepting the
+target control.
 
 The rail highlights the current route. Its expanded state identifies the section
 shown in the panel. Selecting a rail link navigates and pins the panel; pinning a
-hovered section retains that section. At 768–1199 px the menu button toggles an
-overlay preview without changing the saved pin preference. At 1200 px and up it
-toggles the inline panel. Resizing a pinned panel below 1200 px switches it to a
+hovered section retains that section. At 768–1199 px the panel previews as an
+overlay without changing the saved pin preference. At 1200 px and up it toggles
+the inline panel. Resizing a pinned panel below 1200 px switches it to a
 dismissible preview. Mobile retains its 288 px drawer and existing gesture model.
+
+The shell has no top bar. Pages fill the frame from the top edge, and the sidebar
+is the only navigation. On a question route a single fixed, transparent icon at
+the top right opens the progress rail; it is the only shell control left on that
+page. On mobile, with no drawer or dialog open, a touch drag on the main content
+reveals the drawers: right for the left drawer, left for the progress rail. The
+drag may start on any control, link or field. Only an open dialog, modal or
+question sheet blocks it, because the swipe belongs to that overlay.
 
 Verification for this task is `vp check` only, per the user's instruction. Runtime,
 build and test-suite checks remain for the later PR gate.
@@ -28,7 +36,7 @@ Desktop gains a two-level sidebar: a 60 px icon rail and a 355 px panel that sho
 
 1. The panel shows per-section lists, not one shared list.
 2. The pinned state persists across reloads.
-3. On a question route, the question card adapts to its own width through a container query instead of the progress rail being forced closed. This keeps the header toggle honest and is why `TestView.ts` uses `@xl/card:` variants.
+3. On a question route, the question card adapts to its own width through a container query instead of the progress rail being forced closed. This keeps the progress trigger honest and is why `TestView.ts` uses `@xl/card:` variants.
 4. Mobile drawer contents change to a section switch plus the same section lists. Its geometry, swipe handling, overlay, parallax and settle animation do not change.
 5. The rail never renders below 48 rem. The panel never renders as a preview below 48 rem.
 
@@ -60,9 +68,9 @@ Preview and pinned must be the same element with different positioning classes. 
 
 The three sections, in rail order:
 
-- `home`: a continue card (last answered set, or a start link when there is no progress) and overall answered and accuracy.
-- `sets`: every set with its label and answered out of total, as a list of links to `/categoria/<id>/<answered>`.
-- `questions`: the category manager. Every category with its saved question count, a New category action, rename and delete for custom categories, and remove and restore for built-in ones. Selecting a row navigates to `/intrebari?category=<id>`.
+- `home`: a continue card (last answered set, or a start link when there is no progress), overall answered and accuracy, and the sidebar utilities as a footer: language, theme, share and reset. The utilities render only here; the rail carries none.
+- `sets`: every set with its label and answered out of total, as a list of links to `/categoria/<id>/<answered>`. The last opened set is marked: the row takes `data-active="true"`, `aria-current="true"` and the same `bg-sidebar-active` fill as the active rail section. The mark comes from the `lastCategoria` value in the user store, written when a category is opened, so it survives a reload and stays on after you leave the set. Only this list marks a row; the category manager keeps its own URL-driven selection.
+- `questions`: the category manager. Every category with its saved question count, a New category action, rename and delete for custom categories, and hide and restore for built-in ones. A built-in row shows an eye-off action that hides it at once, with no confirmation; the hidden category moves to the Removed categories list, where Restore undoes it. Selecting a row pushes `/intrebari?category=<id>`, from any page, so it opens the question editor rather than staying on the quiz. Only this list marks a row; the sets list carries the last-opened mark.
 
 Rows are 44 px minimum. Two lines maximum: label, then meta. No nested buttons inside a row link.
 
@@ -206,7 +214,7 @@ events: TaggedEnum with
 queries: categories, customQuestions, progress, categoryCounts
 ```
 
-Renders a header with the section title and, when `canPin`, a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`. The body scrolls and renders `HomeSection`, `SetsSection` or the category manager with `heading: false`, because the header already names the section. No footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
+Renders a header with the section title and, when `canPin`, a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`. The body scrolls and renders `HomeSection`, `SetsSection` or the category manager with `heading: false`, because the header already names the section. On the home section the panel adds the utilities footer below the body. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
 
 Width is `w-[355px]` in both modes. Positioning comes from the mode prop, not from CSS: preview is `absolute top-0 left-[60px] z-40 h-svh rounded-r-xl border shadow-2xl`, pinned is `sticky top-0 z-auto h-svh`. Both start with `hidden md:flex`.
 

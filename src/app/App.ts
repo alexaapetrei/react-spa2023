@@ -1,4 +1,11 @@
-import { Component, Head, Router, Subscription, UiSchema } from "@effect/ui";
+import {
+  Command,
+  Component,
+  Head,
+  Router,
+  Subscription,
+  UiSchema,
+} from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Schema, Stream } from "effect";
 
@@ -16,6 +23,7 @@ import { SetsPage } from "./pages/SetsPage.ts";
 import { Categories, categoriesOf } from "./queries/Categories.ts";
 import { AppRoute, documentTitle, parseQuestionLocation } from "./routes.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
+import { RememberCategory } from "./services/remember-category.ts";
 import {
   RESOLVED_THEMES,
   ThemeService,
@@ -34,7 +42,16 @@ const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
+  OpenedCategory: { id: Schema.String },
 });
+
+const openedCategory = (route: AppRoute): string | undefined => {
+  if (route._tag === "Categoria" || route._tag === "Retake") {
+    const id = route.params.categoria.trim().toLowerCase();
+    return id.length === 0 ? undefined : id;
+  }
+  return route._tag === "CustomQuestions" ? route.search.category : undefined;
+};
 
 const AppBase = Html.component({
   name: "App",
@@ -62,39 +79,51 @@ const AppBase = Html.component({
       ChangedRoute: ({ route }) => $.evolve({ route }),
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
+      OpenedCategory: ({ id }) =>
+        $.run(RememberCategory.make({ id }).pipe(Command.asNoop)),
     }),
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) =>
-      AppMessage.ChangedRoute({ route })
-    ),
-    Router.prefetch(AppRoute, {
-      Home: () => [],
-      Sets: () => [],
-      Categoria: ({ params }) => [
-        Router.page(QuizPage, {
-          location: parseQuestionLocation(params),
-        }),
-      ],
-      Retake: () => [],
-      CustomQuestions: () => [],
-      Search: () => [],
-      NotFound: () => [],
-    }),
-    Subscription.make(
-      "language",
-      Stream.fromEffect(I18n).pipe(
-        Stream.flatMap((i18n) => i18n.language),
-        Stream.map((language) => AppMessage.ChangedLanguage({ language }))
-      )
-    ),
-    Subscription.make(
-      "resolvedTheme",
-      Stream.fromEffect(ThemeService).pipe(
-        Stream.flatMap((service) => service.resolved),
-        Stream.map((resolved) => AppMessage.ChangedResolvedTheme({ resolved }))
-      )
-    ),
-  ],
+  subscriptions: ({ model }) => {
+    const opened = openedCategory(model.route);
+    return [
+      Router.subscription(AppRoute, model.route, (route) =>
+        AppMessage.ChangedRoute({ route })
+      ),
+      opened === undefined
+        ? undefined
+        : Subscription.make("openedCategory", opened, (id) =>
+            Stream.make(AppMessage.OpenedCategory({ id }))
+          ),
+      Router.prefetch(AppRoute, {
+        Home: () => [],
+        Sets: () => [],
+        Categoria: ({ params }) => [
+          Router.page(QuizPage, {
+            location: parseQuestionLocation(params),
+          }),
+        ],
+        Retake: () => [],
+        CustomQuestions: () => [],
+        Search: () => [],
+        NotFound: () => [],
+      }),
+      Subscription.make(
+        "language",
+        Stream.fromEffect(I18n).pipe(
+          Stream.flatMap((i18n) => i18n.language),
+          Stream.map((language) => AppMessage.ChangedLanguage({ language }))
+        )
+      ),
+      Subscription.make(
+        "resolvedTheme",
+        Stream.fromEffect(ThemeService).pipe(
+          Stream.flatMap((service) => service.resolved),
+          Stream.map((resolved) =>
+            AppMessage.ChangedResolvedTheme({ resolved })
+          )
+        )
+      ),
+    ];
+  },
   head: ({ model, queries }) => {
     const categories =
       queries?.categories === undefined ? [] : categoriesOf(queries.categories);
@@ -151,4 +180,7 @@ const AppBase = Html.component({
     }),
 });
 
-export const App = Component.provide(AppBase, [ThemeService.layer]);
+export const App = Component.provide(AppBase, [
+  ThemeService.layer,
+  RememberCategory.layer,
+]);

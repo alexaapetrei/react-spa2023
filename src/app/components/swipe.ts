@@ -9,19 +9,10 @@ export const PARALLAX = 0.3;
 export const MOBILE_BREAKPOINT_QUERY = "(max-width: 767px)";
 
 const SWIPE_BLOCKERS = [
-  "a[href]",
-  "button",
-  "input",
-  "label",
-  "select",
-  "textarea",
-  "[contenteditable='true']",
   "[data-dialog-portal]",
+  "[data-slot='question-sheet'][data-open]",
   "[role='alertdialog']",
-  "[role='button']",
   "[role='dialog']",
-  "[role='link']",
-  "[role='slider']",
 ].join(", ");
 
 export const blocksDrawerSwipe = (element: Element | null): boolean =>

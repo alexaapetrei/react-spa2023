@@ -96,8 +96,10 @@ describe(QuestionList, () => {
       yield* play.expect(Locator.text("Newer question")).toExist();
       yield* play.expect(Locator.text("Motociclete")).toExist();
       yield* play.expect(Locator.text("Autoturisme")).toExist();
-      yield* play.expect(Locator.text("2 Variante de răspuns")).toExist();
-      yield* play.expect(Locator.text("3 Variante de răspuns")).toExist();
+      yield* play.expect(Locator.text("Right")).toHaveCount(1);
+      yield* play.expect(Locator.text("Wrong")).toHaveCount(1);
+      yield* play.expect(Locator.text("One")).toHaveCount(1);
+      yield* play.expect(Locator.className("text-green-600")).toHaveCount(2);
 
       const text = play.root.text();
       assert.ok(
@@ -297,7 +299,7 @@ describe(QuestionList, () => {
         yield* play.expect(Locator.text("Second prompt")).toExist();
         yield* play.expect(Locator.text("Original prompt")).toBeAbsent();
         yield* play.click(HtmlLocator.role("button", { name: "Anulează" }));
-        yield* play.expect(filterField()).toBeAbsent();
+        yield* play.expect(filterField()).toHaveValue("");
         yield* play.expect(Locator.text("Original prompt")).toExist();
         yield* play
           .expect(HtmlLocator.role("button", { name: "Adaugă întrebare" }))

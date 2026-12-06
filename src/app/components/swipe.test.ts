@@ -93,20 +93,23 @@ describe(blocksDrawerSwipe, () => {
     expect(blocksDrawerSwipe(null)).toBeFalsy();
   });
 
-  it("blocks a swipe that starts on a control", () => {
+  it("lets a swipe start on a control", () => {
     const range = document.createElement("input");
     range.type = "range";
     const label = document.createElement("label");
     label.append(range);
     const icon = document.createElement("span");
     const button = document.createElement("button");
+    const link = document.createElement("a");
+    link.href = "/sets";
 
     button.append(icon);
 
-    expect(blocksDrawerSwipe(range)).toBeTruthy();
-    expect(blocksDrawerSwipe(label)).toBeTruthy();
-    expect(blocksDrawerSwipe(icon)).toBeTruthy();
-    expect(blocksDrawerSwipe(button)).toBeTruthy();
+    expect(blocksDrawerSwipe(range)).toBeFalsy();
+    expect(blocksDrawerSwipe(label)).toBeFalsy();
+    expect(blocksDrawerSwipe(icon)).toBeFalsy();
+    expect(blocksDrawerSwipe(button)).toBeFalsy();
+    expect(blocksDrawerSwipe(link)).toBeFalsy();
   });
 
   it("blocks a swipe that starts inside an open dialog", () => {
@@ -117,6 +120,16 @@ describe(blocksDrawerSwipe, () => {
     portal.append(popup);
 
     expect(blocksDrawerSwipe(popup)).toBeTruthy();
+  });
+
+  it("blocks a swipe that starts inside an open question sheet", () => {
+    const sheet = document.createElement("div");
+    sheet.dataset.slot = "question-sheet";
+    sheet.dataset.open = "";
+    const button = document.createElement("button");
+    sheet.append(button);
+
+    expect(blocksDrawerSwipe(button)).toBeTruthy();
   });
 });
 

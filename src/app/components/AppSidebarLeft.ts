@@ -13,8 +13,8 @@ import {
 import { Progress, progressOf } from "@/app/queries/Progress.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
-import { THEMES } from "@/app/services/theme.ts";
 import { Icon } from "@/app/ui/icon.ts";
+import { selectedSurfaceClass } from "@/app/ui/selection.ts";
 import { Tooltip } from "@/app/ui/tooltip.ts";
 import { categoryStats } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
@@ -27,7 +27,6 @@ import {
   setsRows,
 } from "./sidebar/AppSidebarSections.ts";
 import type { RailSection, SetRow } from "./sidebar/AppSidebarSections.ts";
-import { SidebarUtilities } from "./SidebarUtilities.ts";
 
 const AppSidebarLeftMessage = UiSchema.TaggedEnum({
   PressedPanel: {
@@ -37,8 +36,6 @@ const AppSidebarLeftMessage = UiSchema.TaggedEnum({
   },
   PickedSection: { section: Schema.Literals(RAIL_SECTIONS) },
   PickedCategory: { id: Schema.String },
-  PickedLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedTheme: { theme: Schema.Literals(THEMES) },
   ClickedNavigation: {},
   RequestedToggleSidebar: {},
 });
@@ -50,8 +47,7 @@ const AppSidebarLeftEvents = UiSchema.TaggedEnum({
     y: Schema.Number,
   },
   SelectedCategory: { id: Schema.String },
-  RequestedLanguage: { language: Schema.Literals(LANGUAGES) },
-  RequestedTheme: { theme: Schema.Literals(THEMES) },
+  SelectedSection: { section: Schema.Literals(RAIL_SECTIONS) },
   DismissedNavigation: {},
   RequestedToggleSidebar: {},
 });
@@ -95,9 +91,9 @@ const sectionEntries = (language: Parameters<typeof translate>[0]) =>
 
 const sectionButtonClass = (active: boolean) =>
   cn(
-    "flex h-11 w-full items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none",
+    "flex h-11 w-full cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none",
     active
-      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+      ? selectedSurfaceClass
       : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
   );
 
@@ -118,6 +114,7 @@ const sectionContent = (
     readonly language: Language;
     readonly setRows: readonly SetRow[];
     readonly activeCategory?: string | undefined;
+    readonly activeSet?: string | undefined;
     readonly home: {
       readonly answered: number;
       readonly total: number;
@@ -131,6 +128,7 @@ const sectionContent = (
     return SetsSection(h, {
       language: options.language,
       rows: options.setRows,
+      activeCategory: options.activeSet,
     });
   }
   if (options.section === "questions") {
@@ -157,11 +155,11 @@ export const AppSidebarLeft = Html.component({
   name: "AppSidebarLeft",
   props: Schema.Struct({
     language: Schema.Literals(LANGUAGES),
-    resolvedTheme: Schema.Literals(["light", "dark"]),
     collapsed: Schema.Boolean,
     mobileOpen: Schema.Boolean,
     routeTag: Schema.String,
     activeCategory: Schema.optional(Schema.String),
+    activeSet: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({
     section: Schema.Literals(RAIL_SECTIONS),
@@ -188,22 +186,23 @@ export const AppSidebarLeft = Html.component({
     AppSidebarLeftMessage.match(message, {
       PressedPanel: ({ pointerId, x, y }) =>
         $.emit(AppSidebarLeftEvents.PressedPanel({ pointerId, x, y })),
-      PickedSection: ({ section }) => $.evolve({ section }),
+      PickedSection: ({ section }) =>
+        section === $.model.section
+          ? $.emit(AppSidebarLeftEvents.DismissedNavigation())
+          : $.evolve({ section }).emit(
+              AppSidebarLeftEvents.SelectedSection({ section })
+            ),
       PickedCategory: ({ id }) =>
         $.emit(AppSidebarLeftEvents.SelectedCategory({ id })).emit(
           AppSidebarLeftEvents.DismissedNavigation()
         ),
-      PickedLanguage: ({ language }) =>
-        $.emit(AppSidebarLeftEvents.RequestedLanguage({ language })),
-      RequestedTheme: ({ theme }) =>
-        $.emit(AppSidebarLeftEvents.RequestedTheme({ theme })),
       ClickedNavigation: () =>
         $.emit(AppSidebarLeftEvents.DismissedNavigation()),
       RequestedToggleSidebar: () =>
         $.emit(AppSidebarLeftEvents.RequestedToggleSidebar()),
     }),
   view: (h, model) => {
-    const { language, resolvedTheme, collapsed, mobileOpen, activeCategory } =
+    const { language, collapsed, mobileOpen, activeCategory, activeSet } =
       h.props;
     const hideOnCollapse = collapsed ? "md:hidden" : undefined;
     const categories = categoriesOf(h.queries.categories);
@@ -241,6 +240,7 @@ export const AppSidebarLeft = Html.component({
       language,
       setRows,
       activeCategory,
+      activeSet,
       home: {
         answered,
         total,
@@ -347,26 +347,6 @@ export const AppSidebarLeft = Html.component({
                 : AppSidebarLeftMessage.ClickedNavigation()
             )
             .children(content),
-          h.div.class("mt-auto flex shrink-0 flex-col gap-2 p-2").children(
-            SidebarUtilities(h, {
-              key: "utilities",
-              props: {
-                language,
-                resolvedTheme,
-                compact: false,
-              },
-              onEmit: {
-                RequestedLanguage: ({ language: nextLanguage }) =>
-                  AppSidebarLeftMessage.PickedLanguage({
-                    language: nextLanguage,
-                  }),
-                RequestedTheme: ({ theme }) =>
-                  AppSidebarLeftMessage.RequestedTheme({ theme }),
-                DismissedNavigation: () =>
-                  AppSidebarLeftMessage.ClickedNavigation(),
-              },
-            })
-          ),
           h.button
             .class(
               "hover:after:bg-sidebar-border absolute inset-y-0 right-0 z-20 hidden w-4 cursor-e-resize transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex"

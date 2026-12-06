@@ -58,6 +58,22 @@ describe(FinishedCard, () => {
     }).pipe(Effect.scoped, Effect.provide(layer(store)));
   });
 
+  it.effect("offers the share links under the result", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* sharesTheResult() {
+      const play = yield* HtmlPlay.make(FinishedCard, props);
+
+      yield* play.expect(Locator.text("Mulțumim!")).toExist();
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "WhatsApp" }))
+        .toExist();
+      yield* play
+        .expect(HtmlLocator.role("link", { name: "Twitter" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(layer(store)));
+  });
+
   it.effect("offers another retake pass while wrong answers remain", () => {
     const store = createUserStore();
 

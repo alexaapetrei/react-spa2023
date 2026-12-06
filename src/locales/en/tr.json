@@ -14,15 +14,12 @@
     "back": "Back",
     "category": "category",
     "question": "question",
-    "encourage": "You can do it, learn! Start a test!",
-    "disourage": "Dont be a duche, share ",
     "reset": "reset",
     "right": "right",
     "wrong": "wrong",
     "next": "next",
     "home": "home",
     "share": "share",
-    "menu": "Menu",
     "cancel": "Cancel",
     "ok": "OK",
     "resetConfirmTitle": "Reset progress?",
@@ -33,6 +30,11 @@
     "resetCategoryConfirmText": "This will clear your progress for this category only. It cannot be undone.",
     "undo": "Undo",
     "dismiss": "Dismiss"
+  },
+  "share": {
+    "title": "Thank you!",
+    "text": "We're glad you're learning with UrsSur. If you'd like to help, share it with a friend — every person who finds us matters.",
+    "message": "I'm learning with UrsSur. Give it a try:"
   },
   "test": {
     "done": "Good job , you finished the set, now redo the questions you failed",
@@ -79,6 +81,7 @@
     "closePreview": "Close preview",
     "panelLabel": "Section contents",
     "pinPanel": "Pin panel",
+    "openMenu": "Open menu",
     "railLabel": "Primary navigation",
     "sections": "Sections",
     "unpinPanel": "Unpin panel"
@@ -91,6 +94,7 @@
   "categories": {
     "title": "Categories",
     "subtitle": "Create your own categories. Names are optional in each language, but at least one is required.",
+    "createHint": "Create your own question set",
     "new": "New category",
     "name": "Name",
     "addLanguage": "Add language",
@@ -232,11 +236,15 @@
     "removeTitle": "Remove from sets?",
     "removeDescription": "“{{category}}” will leave your sets. Nothing is deleted — your questions filed here ({{questions}}), progress, and images stay on this device. You can restore it from My questions.",
     "cardTitle": "This category is removed from your sets",
-    "cardDescription": "Restore it to bring back its questions, images, and progress."
+    "cardDescription": "Restore it to bring back its questions, images, and progress.",
+    "hide": "Hide from sets"
   },
   "home": {
     "welcome": "Welcome to UrsSur",
-    "intro": "Build your driving theory knowledge with focused practice sets. Choose a category, answer at your own pace, and revisit questions you want to improve."
+    "intro": "Create your own quizzes on any subject and practise for exams. Comes with Romanian driving theory sets and a business test.",
+    "resetTitle": "Reset progress",
+    "wish": "Best of luck on your learning adventure!",
+    "languages": "Available in four languages."
   },
   "search": {
     "title": "Search",

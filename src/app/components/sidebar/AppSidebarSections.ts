@@ -3,6 +3,7 @@ import type { Html } from "@effect/ui/html";
 import { corpusQuestionCount } from "@/app/pages/custom-questions/counts.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { translate } from "@/app/services/i18n.ts";
+import { selectedSurfaceClass } from "@/app/ui/selection.ts";
 import type { StoredCategory } from "@/lib/db/categories";
 import { labelFor } from "@/lib/db/categories";
 import { categoryStats } from "@/lib/db/progress";
@@ -37,6 +38,9 @@ const listClass = "flex flex-col gap-1";
 
 const rowClass =
   "hover:bg-muted focus-visible:ring-ring/50 flex min-h-11 min-w-0 flex-col justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors focus-visible:ring-2 focus-visible:outline-none";
+
+const rowClassFor = (active: boolean): string =>
+  active ? `${rowClass} ${selectedSurfaceClass}` : rowClass;
 
 const labelClass = "min-w-0 truncate text-sm font-medium";
 
@@ -82,7 +86,8 @@ export const HomeSection = <Msg>(
   }
 ): SectionElement<Msg> =>
   h.section
-    .class(sectionClass)
+    .key("home")
+    .class(`${sectionClass} category-view`)
     .attr("data-slot", "sidebar-home")
     .children(
       options.heading === false
@@ -139,11 +144,13 @@ export const SetsSection = <Msg>(
   options: {
     readonly language: Language;
     readonly rows: readonly SetRow[];
+    readonly activeCategory?: string | undefined;
     readonly heading?: boolean | undefined;
   }
 ): SectionElement<Msg> =>
   h.section
-    .class(sectionClass)
+    .key("sets")
+    .class(`${sectionClass} category-view`)
     .attr("data-slot", "sidebar-sets")
     .children(
       options.heading === false
@@ -156,10 +163,13 @@ export const SetsSection = <Msg>(
             .class(emptyClass)
             .children(translate(options.language, "sidebar.emptySets"))
         : h.ul.class(listClass).children(
-            ...options.rows.map((row) =>
-              h.li.key(row.id).children(
+            ...options.rows.map((row) => {
+              const active = options.activeCategory === row.id;
+              return h.li.key(row.id).children(
                 h.a
-                  .class(rowClass)
+                  .class(rowClassFor(active))
+                  .attr("data-active", active ? "true" : undefined)
+                  .attr("aria-current", active ? "true" : undefined)
                   .attr(
                     "href",
                     AppRoute.Categoria.href({
@@ -178,7 +188,7 @@ export const SetsSection = <Msg>(
                         )
                       )
                   )
-              )
-            )
+              );
+            })
           )
     );

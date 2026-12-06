@@ -24,6 +24,7 @@ import { categoryStats } from "@/lib/db/progress";
 import { LANGUAGES } from "@/lib/db/types";
 
 import { ConfirmDialog } from "./ConfirmDialog.ts";
+import { ShareLinks } from "./ShareLinks.ts";
 
 const confettiColors = ["#22c55e", "#3b82f6", "#eab308", "#ef4444", "#a855f7"];
 
@@ -140,66 +141,79 @@ const FinishedCardBase = Html.component({
             .attr("aria-hidden", "true")
             .onMount(DrawConfetti({}))
         : undefined,
-      h.div.class("animate-in fade-in zoom-in duration-500").children(
-        Card(h, { class: "mx-auto max-w-md" }).children(
-          CardHeader(h).children(
-            CardTitle(h).children(
-              translate(language, cleared ? "test.finished" : "test.done")
-            ),
-            CardDescription(h).children(translate(language, "test.congrats"))
-          ),
-          showStats
-            ? CardContent(h, { class: "space-y-3" }).children(
-                h.div
-                  .class("flex justify-between text-sm font-medium")
-                  .children(
-                    h.span
-                      .class("text-green-600")
-                      .children(`✓ ${correct} ${rightLabel}`),
-                    h.span
-                      .class("text-red-500")
-                      .children(`✗ ${wrong} ${wrongLabel}`)
-                  ),
-                ProgressBar(h, { value: score, class: "h-2" }),
-                h.p.class("text-muted-foreground text-center text-xs").children(
-                  translate(language, "test.scoreOf", {
-                    score,
-                    answered,
-                    total,
-                  })
-                )
-              )
-            : undefined,
-          CardFooter(h, { class: "justify-center gap-2" }).children(
-            cleared
-              ? h.a
-                  .class(cn(buttonVariants({ variant: "outline" })))
-                  .attr("href", AppRoute.Home.href())
-                  .children(translate(language, "common.home"))
-              : h.a
-                  .class(cn(buttonVariants()))
-                  .attr(
-                    "href",
-                    AppRoute.Retake.href({ params: { categoria, nr: "0" } })
-                  )
-                  .children(
-                    Icon(h, { icon: RotateCcw, class: "mr-2 h-4 w-4" }),
-                    translate(language, "test.startRetest")
-                  ),
-            cleared
-              ? Button(h, {
-                  variant: "ghost",
-                  size: "sm",
-                  class: "text-muted-foreground",
-                  onPress: FinishedCardMessage.OpenedReset(),
-                }).children(
-                  Icon(h, { icon: RotateCcw, class: "mr-1.5 h-3.5 w-3.5" }),
-                  resetLabel
-                )
-              : undefined
-          )
+      h.div
+        .class(
+          "animate-in fade-in zoom-in mx-auto flex w-full max-w-md flex-col gap-4 duration-500"
         )
-      ),
+        .children(
+          Card(h, { class: "w-full" }).children(
+            CardHeader(h).children(
+              CardTitle(h).children(
+                translate(language, cleared ? "test.finished" : "test.done")
+              ),
+              CardDescription(h).children(translate(language, "test.congrats"))
+            ),
+            showStats
+              ? CardContent(h, { class: "space-y-3" }).children(
+                  h.div
+                    .class("flex justify-between text-sm font-medium")
+                    .children(
+                      h.span
+                        .class("text-green-600")
+                        .children(`✓ ${correct} ${rightLabel}`),
+                      h.span
+                        .class("text-red-500")
+                        .children(`✗ ${wrong} ${wrongLabel}`)
+                    ),
+                  ProgressBar(h, { value: score, class: "h-2" }),
+                  h.p
+                    .class("text-muted-foreground text-center text-xs")
+                    .children(
+                      translate(language, "test.scoreOf", {
+                        score,
+                        answered,
+                        total,
+                      })
+                    )
+                )
+              : undefined,
+            CardFooter(h, { class: "justify-center gap-2" }).children(
+              cleared
+                ? h.a
+                    .class(cn(buttonVariants({ variant: "outline" })))
+                    .attr("href", AppRoute.Home.href())
+                    .children(translate(language, "common.home"))
+                : h.a
+                    .class(cn(buttonVariants()))
+                    .attr(
+                      "href",
+                      AppRoute.Retake.href({ params: { categoria, nr: "0" } })
+                    )
+                    .children(
+                      Icon(h, { icon: RotateCcw, class: "mr-2 h-4 w-4" }),
+                      translate(language, "test.startRetest")
+                    ),
+              cleared
+                ? Button(h, {
+                    variant: "ghost",
+                    size: "sm",
+                    class: "text-muted-foreground",
+                    onPress: FinishedCardMessage.OpenedReset(),
+                  }).children(
+                    Icon(h, { icon: RotateCcw, class: "mr-1.5 h-3.5 w-3.5" }),
+                    resetLabel
+                  )
+                : undefined
+            )
+          ),
+          Card(h, { class: "w-full" }).children(
+            CardHeader(h).children(
+              CardTitle(h).children(translate(language, "share.title")),
+              CardDescription(h).children(translate(language, "share.text"))
+            ),
+            CardContent(h).children(ShareLinks(h, { language }))
+          )
+        ),
       ConfirmDialog(h, {
         key: "reset",
         open: model.resetOpen,

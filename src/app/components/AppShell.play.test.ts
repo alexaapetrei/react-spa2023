@@ -48,6 +48,11 @@ const touch = (x: number, y: number) => ({
 
 const inset = Locator.attr("data-slot", "sidebar-inset");
 const rail = () => Locator.attr("data-slot", "sidebar-rail");
+const panel = () => Locator.attr("data-slot", "sidebar-panel");
+const homeLink = () =>
+  Locator.inside(rail(), Locator.attr("data-section", "home"));
+const themeOption = (theme: "light" | "dark") =>
+  Locator.attr("data-theme", theme);
 
 const openLeft = Locator.attr("data-drawer", "left");
 const openRight = Locator.attr("data-drawer", "right");
@@ -84,7 +89,7 @@ describe("App shell", () => {
     vi.restoreAllMocks();
   });
 
-  it.effect("switches the theme and the language from the left rail", () =>
+  it.effect("switches the theme and the language from the home panel", () =>
     Effect.gen(function* changesPreferences() {
       const play = yield* HtmlPlay.make(App, props);
 
@@ -92,18 +97,12 @@ describe("App shell", () => {
         .expect(HtmlLocator.role("heading", { name: "acasă" }))
         .toExist();
 
-      yield* play.click(
-        Locator.inside(
-          rail(),
-          HtmlLocator.role("button", { name: "Întunecat" })
-        )
-      );
+      yield* play.press("b", { ctrl: true, shift: true });
+
+      yield* play.click(themeOption("dark"));
       assert.isTrue(document.documentElement.classList.contains("dark"));
 
-      yield* play.change(
-        Locator.inside(rail(), HtmlLocator.role("combobox")),
-        "en"
-      );
+      yield* play.change(HtmlLocator.role("combobox"), "en");
 
       yield* play
         .expect(HtmlLocator.role("heading", { name: "home" }))
@@ -118,16 +117,17 @@ describe("App shell", () => {
 
       assert.strictEqual(play.root.head().title, "Seturi · UrsSur");
 
-      yield* play.change(
-        Locator.inside(rail(), HtmlLocator.role("combobox")),
-        "en"
-      );
+      yield* play.fire(homeLink(), "pointerenter", { pointerType: "mouse" });
+
+      const i18n = yield* I18n;
+      yield* i18n.change("en");
+      yield* TestHost.settle;
       assert.strictEqual(play.root.head().title, "Sets · UrsSur");
 
-      yield* play.change(
-        Locator.inside(rail(), HtmlLocator.role("combobox")),
-        "ro"
-      );
+      yield* play.fire(homeLink(), "pointerenter", { pointerType: "mouse" });
+
+      yield* i18n.change("ro");
+      yield* TestHost.settle;
       assert.strictEqual(play.root.head().title, "Seturi · UrsSur");
     }).pipe(Effect.scoped, Effect.provide(makeLayer("/sets")))
   );
@@ -135,29 +135,59 @@ describe("App shell", () => {
   it.effect("toggles the pinned panel from the keyboard on a wide screen", () =>
     Effect.gen(function* togglesPin() {
       const play = yield* HtmlPlay.make(App, props);
-      const panel = Locator.attr("data-slot", "sidebar-panel");
 
-      yield* play.expect(panel).toBeAbsent();
+      yield* play.expect(panel()).toBeAbsent();
 
-      yield* play.press("b", { ctrl: true });
+      yield* play.press("b", { ctrl: true, shift: true });
 
-      yield* play.expect(panel).toHaveAttribute("data-mode", "pinned");
+      yield* play.expect(panel()).toHaveAttribute("data-mode", "pinned");
       assert.strictEqual(localStorage.getItem("sidebar-panel-pinned"), "true");
 
-      yield* play.press("b", { ctrl: true });
+      yield* play.press("b", { ctrl: true, shift: true });
 
-      yield* play.expect(panel).toBeAbsent();
+      yield* play.expect(panel()).toBeAbsent();
       assert.strictEqual(localStorage.getItem("sidebar-panel-pinned"), "false");
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
-  it.effect("opens the drawer from the header button on a phone", () =>
-    Effect.gen(function* opensFromHeader() {
+  it.effect("pins only from the hotkey or the panel button", () =>
+    Effect.gen(function* pinsExplicitly() {
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.press("b", { ctrl: true });
+      yield* play.expectIgnored();
+      yield* play.expect(panel()).toBeAbsent();
+
+      yield* play.click(
+        Locator.inside(rail(), Locator.attr("data-section", "sets"))
+      );
+      yield* play.expect(panel()).toHaveAttribute("data-mode", "preview");
+      assert.notStrictEqual(
+        localStorage.getItem("sidebar-panel-pinned"),
+        "true"
+      );
+
+      yield* play.press("b", { ctrl: true, shift: true });
+      yield* play.expect(panel()).toHaveAttribute("data-mode", "pinned");
+      assert.strictEqual(localStorage.getItem("sidebar-panel-pinned"), "true");
+
+      yield* play.click(
+        HtmlLocator.role("button", { name: "Eliberează panoul" })
+      );
+      yield* play.expect(panel()).toBeAbsent();
+      assert.strictEqual(localStorage.getItem("sidebar-panel-pinned"), "false");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("opens the drawer with a touch drag on a phone", () =>
+    Effect.gen(function* opensFromSwipe() {
       defineMatchMedia(true);
 
       const play = yield* HtmlPlay.make(App, props);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
 
       yield* play.expect(openLeft).toExist();
       yield* play.expect(shifted("288px")).toExist();
@@ -184,6 +214,88 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("loads a section page without closing the drawer", () =>
+    Effect.gen(function* loadsSection() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+      const router = yield* Router.Router;
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
+      yield* play.expect(openLeft).toExist();
+
+      const drawer = Locator.attr("data-side", "left");
+      yield* play.click(
+        Locator.inside(drawer, Locator.attr("data-section", "sets"))
+      );
+
+      assert.strictEqual(router.location().url, "/sets");
+      yield* play.expect(openLeft).toExist();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("opens and closes the drawer from the menu button", () =>
+    Effect.gen(function* usesMenuButton() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+      const menu = HtmlLocator.role("button", { name: "Deschide meniul" });
+
+      yield* play.expect(menu).toExist();
+      yield* play.click(menu);
+      yield* play.expect(openLeft).toExist();
+      yield* play.expect(menu).toBeAbsent();
+
+      yield* play.click(HtmlLocator.role("button", { name: "Toggle Sidebar" }));
+      yield* play.expect(closed).toExist();
+      yield* play.expect(menu).toExist();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("closes the drawer when the active section is tapped again", () =>
+    Effect.gen(function* closesOnActiveSection() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+      const router = yield* Router.Router;
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
+      yield* play.expect(openLeft).toExist();
+
+      const drawer = Locator.attr("data-side", "left");
+      yield* play.click(
+        Locator.inside(drawer, Locator.attr("data-section", "home"))
+      );
+
+      yield* play.expect(openLeft).toBeAbsent();
+      assert.strictEqual(router.location().url, "/");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
+  it.effect("closes the drawer by dragging its panel", () =>
+    Effect.gen(function* closesFromPanel() {
+      defineMatchMedia(true);
+
+      const play = yield* HtmlPlay.make(App, props);
+
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
+      yield* play.expect(openLeft).toExist();
+
+      const left = Locator.attr("data-side", "left");
+      yield* play.fire(left, "pointerdown", touch(240, 300));
+      yield* play.fire(left, "pointermove", touch(60, 304));
+      yield* play.fire(left, "pointerup", touch(60, 304));
+
+      yield* play.expect(closed).toExist();
+    }).pipe(Effect.scoped, Effect.provide(makeLayer()))
+  );
+
   it.effect("leaves the rail closed when a drag starts inside a dialog", () =>
     Effect.gen(function* ignoresDialogDrag() {
       defineMatchMedia(true);
@@ -200,9 +312,7 @@ describe("App shell", () => {
         yield* play.fire(inset, "pointerdown", touch(10, 200));
         yield* play.expectIgnored();
         yield* play.fire(inset, "pointermove", touch(260, 206));
-        yield* play.expectIgnored();
         yield* play.fire(inset, "pointerup", touch(260, 206));
-        yield* play.expectIgnored();
 
         yield* play.expect(closed).toExist();
       } finally {
@@ -297,7 +407,9 @@ describe("App shell", () => {
 
       const play = yield* HtmlPlay.make(App, props);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
 
       assert.isTrue(vibrate.mock.calls.length > 0);
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
@@ -309,7 +421,9 @@ describe("App shell", () => {
 
       const play = yield* HtmlPlay.make(App, props);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Meniu" }));
+      yield* play.fire(inset, "pointerdown", touch(10, 200));
+      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointerup", touch(250, 206));
       yield* play.expect(openLeft).toExist();
 
       const left = Locator.attr("data-side", "left");
@@ -360,6 +474,65 @@ describe("App shell", () => {
     }).pipe(Effect.scoped, Effect.provide(makeLayer()))
   );
 
+  it.effect("marks the set you opened in the sets panel", () =>
+    Effect.gen(function* marksOpenedSet() {
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.Categoria({ params: { categoria: "b", nr: "3" } }),
+      });
+
+      yield* play.fire(
+        Locator.inside(rail(), HtmlLocator.role("link", { name: "Seturi" })),
+        "pointerenter",
+        { pointerType: "mouse" }
+      );
+
+      yield* play
+        .expect(Locator.inside(panel(), Locator.attr("href", "/categoria/b/0")))
+        .toHaveAttribute("data-active", "true");
+      yield* play
+        .expect(Locator.inside(panel(), Locator.attr("href", "/categoria/a/0")))
+        .toHaveAttribute("data-active", false);
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/categoria/b/3")))
+  );
+
+  it.effect("keeps the mark after leaving the set", () =>
+    Effect.gen(function* keepsMark() {
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.Categoria({ params: { categoria: "b", nr: "3" } }),
+      });
+      const router = yield* Router.Router;
+
+      yield* play.fire(
+        Locator.inside(rail(), HtmlLocator.role("link", { name: "Seturi" })),
+        "pointerenter",
+        { pointerType: "mouse" }
+      );
+
+      yield* router.navigate("/");
+
+      yield* play
+        .expect(Locator.inside(panel(), Locator.attr("href", "/categoria/b/0")))
+        .toHaveAttribute("data-active", "true");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/categoria/b/3")))
+  );
+
+  it.effect("opens the questions editor from a category in the drawer", () =>
+    Effect.gen(function* opensEditor() {
+      const play = yield* HtmlPlay.make(App, {
+        route: AppRoute.Categoria({ params: { categoria: "c", nr: "0" } }),
+      });
+      const router = yield* Router.Router;
+      const drawer = Locator.attr("data-side", "left");
+
+      yield* play.click(
+        Locator.inside(drawer, Locator.attr("data-section", "questions"))
+      );
+      yield* play.click(Locator.inside(drawer, Locator.text("Camioane")));
+
+      assert.strictEqual(router.location().url, "/intrebari?category=c");
+    }).pipe(Effect.scoped, Effect.provide(makeLayer("/categoria/c/0")))
+  );
+
   it.effect("ignores a mouse drag", () =>
     Effect.gen(function* ignoresMouse() {
       const play = yield* HtmlPlay.make(App, props);
@@ -369,9 +542,15 @@ describe("App shell", () => {
         pointerType: "mouse",
       });
       yield* play.expectIgnored();
-      yield* play.fire(inset, "pointermove", touch(250, 206));
+      yield* play.fire(inset, "pointermove", {
+        ...touch(250, 206),
+        pointerType: "mouse",
+      });
       yield* play.expectIgnored();
-      yield* play.fire(inset, "pointerup", touch(250, 206));
+      yield* play.fire(inset, "pointerup", {
+        ...touch(250, 206),
+        pointerType: "mouse",
+      });
       yield* play.expectIgnored();
 
       yield* play.expect(closed).toExist();

@@ -1,6 +1,5 @@
 import { Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { cn } from "cn";
 import { Schema, Stream } from "effect";
 
 import { selectedCategoryOf } from "@/app/components/drawer/category.ts";
@@ -12,13 +11,11 @@ import { LANGUAGES } from "@/lib/db/types";
 
 import { QuestionList } from "./QuestionList.ts";
 import { QuestionSheet } from "./QuestionSheet.ts";
-import { ZipPanel } from "./ZipPanel.ts";
 
 const CustomQuestionsMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   RequestedEdit: { id: Schema.String, label: Schema.String },
   RequestedCreate: {},
-  SelectedTab: { tab: Schema.Literals(["saved", "transfer"]) },
   ClosedEditSheet: {},
   RevealedEditSheet: { reveal: Schema.Literals(["half", "full"]) },
   CancelledEdit: {},
@@ -31,7 +28,6 @@ const CustomQuestionsModel = Schema.Struct({
   editingLabel: Schema.String,
   editorOpen: Schema.Boolean,
   editorReveal: Schema.Literals(["half", "full"]),
-  tab: Schema.Literals(["saved", "transfer"]),
 });
 
 export const CustomQuestionsPage = Html.component({
@@ -52,7 +48,6 @@ export const CustomQuestionsPage = Html.component({
     editingLabel: "",
     editorOpen: false,
     editorReveal: "half",
-    tab: "saved",
   }),
   update: ($, message) =>
     CustomQuestionsMessage.match(message, {
@@ -66,7 +61,6 @@ export const CustomQuestionsPage = Html.component({
         }),
       RequestedCreate: () =>
         $.evolve({ editingId: null, editorOpen: true, editorReveal: "half" }),
-      SelectedTab: ({ tab }) => $.evolve({ tab }),
       ClosedEditSheet: () => $.evolve({ editorOpen: false }),
       RevealedEditSheet: ({ reveal }) => $.evolve({ editorReveal: reveal }),
       CancelledEdit: () => $.evolve({ editorOpen: false }),
@@ -75,7 +69,6 @@ export const CustomQuestionsPage = Html.component({
           editingId: id,
           editingLabel: label,
           editorOpen: false,
-          tab: "saved",
         }),
     }),
   subscriptions: () => [
@@ -118,65 +111,23 @@ export const CustomQuestionsPage = Html.component({
             )
         );
 
-    const tab = (value: "saved" | "transfer", label: string) =>
-      h.button
-        .class(
-          cn(
-            "-mb-px border-b-2 px-2 py-2 text-sm font-medium whitespace-nowrap transition-colors",
-            model.tab === value
-              ? "border-primary text-foreground"
-              : "text-muted-foreground hover:text-foreground border-transparent"
-          )
-        )
-        .attr("type", "button")
-        .attr("id", `custom-questions-tab-${value}`)
-        .attr("role", "tab")
-        .attr("aria-selected", model.tab === value ? "true" : "false")
-        .attr("aria-controls", `custom-questions-${value}`)
-        .on("click", CustomQuestionsMessage.SelectedTab({ tab: value }))
-        .children(label);
-
-    const tabRow = () =>
-      h.div
-        .class("border-border flex items-end gap-1 overflow-x-auto border-b")
-        .attr("role", "tablist")
-        .attr("aria-label", translate(language, "custom.tabsLabel"))
-        .children(
-          tab("saved", translate(language, "custom.savedTitle")),
-          tab("transfer", translate(language, "custom.importExport"))
-        );
-
     const panels = (category: StoredCategory | undefined) =>
       h.div
         .class("flex min-w-0 flex-col gap-6")
         .attr("data-slot", "page-background")
         .children(
-          tabRow(),
-          h.div
-            .attr("id", "custom-questions-saved")
-            .attr("role", "tabpanel")
-            .attr("aria-labelledby", "custom-questions-tab-saved")
-            .attr("hidden", model.tab === "saved" ? undefined : "")
-            .children(
-              category === undefined
-                ? renderNoCategories()
-                : QuestionList(h, {
-                    key: "list",
-                    props: { category: category.id },
-                    onEmit: {
-                      RequestedCreate: () =>
-                        CustomQuestionsMessage.RequestedCreate(),
-                      RequestedEdit: ({ id, label }) =>
-                        CustomQuestionsMessage.RequestedEdit({ id, label }),
-                    },
-                  })
-            ),
-          h.div
-            .attr("id", "custom-questions-transfer")
-            .attr("role", "tabpanel")
-            .attr("aria-labelledby", "custom-questions-tab-transfer")
-            .attr("hidden", model.tab === "transfer" ? undefined : "")
-            .children(ZipPanel(h, { key: "zip" }))
+          category === undefined
+            ? renderNoCategories()
+            : QuestionList(h, {
+                key: "list",
+                props: { category: category.id },
+                onEmit: {
+                  RequestedCreate: () =>
+                    CustomQuestionsMessage.RequestedCreate(),
+                  RequestedEdit: ({ id, label }) =>
+                    CustomQuestionsMessage.RequestedEdit({ id, label }),
+                },
+              })
         );
 
     const renderWorkspace = () => panels(selected);

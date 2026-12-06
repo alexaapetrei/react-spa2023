@@ -17,6 +17,8 @@ import {
 import { Icon } from "@/app/ui/icon.ts";
 import { LANGUAGES } from "@/lib/db/types";
 
+import { HomeSettings } from "../components/HomeSettings.ts";
+
 const HomePageMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
 });
@@ -51,8 +53,11 @@ export const HomePage = Html.component({
           ),
           CardContent(h).children(
             h.p
-              .class("text-muted-foreground text-sm leading-relaxed")
-              .children(translate(model.language, "common.encourage"))
+              .class("text-sm leading-relaxed font-medium")
+              .children(translate(model.language, "home.wish")),
+            h.p
+              .class("text-muted-foreground mt-2 text-xs")
+              .children(translate(model.language, "home.languages"))
           ),
           CardFooter(h).children(
             h.a
@@ -64,6 +69,7 @@ export const HomePage = Html.component({
                 )
               )
           )
-        )
+        ),
+        HomeSettings(h, { key: "settings" })
       ),
 });

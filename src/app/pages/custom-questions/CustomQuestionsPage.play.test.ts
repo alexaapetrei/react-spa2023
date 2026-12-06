@@ -31,16 +31,6 @@ const pageLayer = (store: MergeableStore) =>
 
 const categoryField = () => HtmlLocator.role("combobox", { name: "Categoria" });
 
-const savedPanel = () => Locator.attr("id", "custom-questions-saved");
-
-const transferPanel = () => Locator.attr("id", "custom-questions-transfer");
-
-const newTab = () => HtmlLocator.role("tab", { name: "Întrebare nouă" });
-
-const savedTab = () => HtmlLocator.role("tab", { name: "Întrebările tale" });
-
-const transferTab = () => HtmlLocator.role("tab", { name: "Import / Export" });
-
 const draft = (categoria: string, text: string) => ({
   categoria,
   correct: ["a"],
@@ -91,51 +81,42 @@ describe(CustomQuestionsPage, () => {
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 
-  it.effect(
-    "opens the edit sheet from the saved list and stays on the tab",
-    () => {
-      const store = createUserStore();
+  it.effect("opens the edit sheet from the saved list", () => {
+    const store = createUserStore();
 
-      return Effect.gen(function* editsFromList() {
-        yield* Effect.promise(
-          async () =>
-            await addCustomQuestion(draft("a", "Prima întrebare"), store)
-        );
+    return Effect.gen(function* editsFromList() {
+      yield* Effect.promise(
+        async () =>
+          await addCustomQuestion(draft("a", "Prima întrebare"), store)
+      );
 
-        const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
+      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
 
-        yield* play.expect(savedTab()).toExist();
-        yield* play
-          .expect(Locator.attr("data-slot", "question-sheet"))
-          .toHaveAttribute("aria-hidden", "true");
-        yield* play.click(savedTab());
-        yield* play.click(
-          Locator.inside(
-            Locator.attr("data-slot", "question-row"),
-            HtmlLocator.role("button", { name: "Editează întrebarea" })
-          )
-        );
+      yield* play
+        .expect(Locator.attr("data-slot", "question-sheet"))
+        .toHaveAttribute("aria-hidden", "true");
+      yield* play.click(
+        Locator.inside(
+          Locator.attr("data-slot", "question-row"),
+          HtmlLocator.role("button", { name: "Editează întrebarea" })
+        )
+      );
 
-        yield* play
-          .expect(Locator.attr("data-slot", "question-sheet"))
-          .toHaveAttribute("data-open", "");
-        yield* play
-          .expect(Locator.attr("data-slot", "question-sheet"))
-          .toHaveAttribute("data-reveal", "half");
-        yield* play.expect(savedPanel()).toHaveAttribute("hidden", false);
-        yield* play.expect(savedTab()).toHaveAttribute("aria-selected", "true");
-        yield* play.expect(newTab()).toBeAbsent();
-        yield* play
-          .expect(HtmlLocator.role("tab", { name: "Editează întrebarea" }))
-          .toBeAbsent();
-        yield* play
-          .expect(
-            HtmlLocator.role("button", { name: "Actualizează întrebarea" })
-          )
-          .toExist();
-      }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
-    }
-  );
+      yield* play
+        .expect(Locator.attr("data-slot", "question-sheet"))
+        .toHaveAttribute("data-open", "");
+      yield* play
+        .expect(Locator.attr("data-slot", "question-sheet"))
+        .toHaveAttribute("data-reveal", "half");
+      yield* play.expect(Locator.attr("data-slot", "question-row")).toExist();
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Editează întrebarea" }))
+        .toBeAbsent();
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Actualizează întrebarea" }))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
+  });
 
   it.effect("closes the edit sheet completely with its close button", () => {
     const store = createUserStore();
@@ -148,7 +129,6 @@ describe(CustomQuestionsPage, () => {
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
 
-      yield* play.click(savedTab());
       yield* play.click(
         Locator.inside(
           Locator.attr("data-slot", "question-row"),
@@ -180,7 +160,6 @@ describe(CustomQuestionsPage, () => {
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
 
-      yield* play.click(savedTab());
       yield* play.click(
         Locator.inside(
           Locator.attr("data-slot", "question-row"),
@@ -224,7 +203,6 @@ describe(CustomQuestionsPage, () => {
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
 
-      yield* play.click(savedTab());
       yield* play.click(
         Locator.inside(
           Locator.attr("data-slot", "question-row"),
@@ -270,7 +248,6 @@ describe(CustomQuestionsPage, () => {
 
       const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
 
-      yield* play.click(savedTab());
       yield* play.click(
         Locator.inside(
           Locator.attr("data-slot", "question-row"),
@@ -289,29 +266,7 @@ describe(CustomQuestionsPage, () => {
       );
 
       yield* play.expect(Locator.attr("data-open", "")).toBeAbsent();
-      yield* play.expect(savedTab()).toHaveAttribute("aria-selected", "true");
       yield* play.expect(Locator.text("Prima întrebare rescrisă")).toExist();
-    }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
-  });
-
-  it.effect("puts import and export in their own tab", () => {
-    const store = createUserStore();
-
-    return Effect.gen(function* transfersFromTab() {
-      const play = yield* HtmlPlay.make(CustomQuestionsPage, {});
-
-      yield* play.expect(transferPanel()).toHaveAttribute("hidden");
-
-      yield* play.click(transferTab());
-
-      yield* play.expect(savedPanel()).toHaveAttribute("hidden");
-      yield* play.expect(transferPanel()).toHaveAttribute("hidden", false);
-      yield* play
-        .expect(HtmlLocator.role("button", { name: /Exportă/u }))
-        .toExist();
-      yield* play
-        .expect(Locator.attr("accept", ".zip,application/zip"))
-        .toExist();
     }).pipe(Effect.scoped, Effect.provide(pageLayer(store)));
   });
 });

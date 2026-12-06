@@ -12,6 +12,7 @@ import { I18n, createI18n } from "@/app/services/i18n.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
 import { CATEGORY_IDS } from "@/lib/categories";
+import { categoriesSnapshot } from "@/lib/db/categories";
 import {
   addCustomQuestions,
   customQuestionsSnapshot,
@@ -204,6 +205,45 @@ describe(SetsPage, () => {
         makeLayer(store, { a: [category("a-1"), category("a-2")] })
       )
     );
+  });
+
+  it.effect("creates a category from the add tile", () => {
+    const store = createUserStore();
+
+    return Effect.gen(function* createsCategory() {
+      const play = yield* HtmlPlay.make(SetsPage, {});
+
+      yield* play.click(
+        HtmlLocator.role("button", { name: /Categorie nouă/u })
+      );
+      yield* play.expect(HtmlLocator.role("dialog")).toExist();
+
+      yield* play.type(
+        Locator.inside(
+          HtmlLocator.role("dialog"),
+          HtmlLocator.role("textbox", { name: "Nume" })
+        ),
+        "Setul meu"
+      );
+      yield* play.click(
+        HtmlLocator.role("button", { name: "Adaugă categoria" })
+      );
+
+      yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+      yield* play
+        .expect(
+          Locator.inside(
+            Locator.attr("data-slot", "set-card"),
+            Locator.text("Setul meu")
+          )
+        )
+        .toExist();
+      assert.isTrue(
+        categoriesSnapshot(store).some(
+          (entry) => entry.labels.ro === "Setul meu"
+        )
+      );
+    }).pipe(Effect.scoped, Effect.provide(makeLayer(store, {})));
   });
 
   it.effect("renders a category with no questions as its empty state", () => {

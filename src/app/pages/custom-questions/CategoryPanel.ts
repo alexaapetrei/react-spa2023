@@ -1,11 +1,10 @@
 /* eslint-disable max-classes-per-file */
 import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlCommand } from "@effect/ui/html";
-import { ChevronLeft, MoreVertical, Pencil, Plus, Trash2 } from "@lucide/icons";
+import { ChevronLeft, EyeOff, Pencil, Plus, Trash2 } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Schema, Stream } from "effect";
 
-import { ConfirmDialog } from "@/app/components/ConfirmDialog.ts";
 import {
   Categories,
   categoriesOf,
@@ -96,8 +95,6 @@ const CategoryPanelMessage = UiSchema.TaggedEnum({
   RequestedEdit: { id: Schema.String, labels: CategoryPanelArgs },
   CancelledEdit: {},
   RequestedRemove: { id: Schema.String },
-  CancelledRemove: {},
-  ConfirmedRemove: {},
   RequestedRestore: { id: Schema.String },
   OpenedDelete: { id: Schema.String },
   LoadedCounts: {
@@ -137,7 +134,6 @@ const CategoryPanelModel = Schema.Struct({
   ]),
   creating: Schema.Boolean,
   editingId: Schema.NullOr(Schema.String),
-  pendingRemove: Schema.NullOr(Schema.String),
   pendingDelete: Schema.NullOr(Schema.String),
   counts: Schema.NullOr(CategoryCounts),
   slide: Schema.Number,
@@ -282,9 +278,7 @@ class RestoreHiddenCategory extends Command.Service<RestoreHiddenCategory>()(
 const groupLabelClass =
   "text-muted-foreground mt-2 text-[10px] font-semibold tracking-wider uppercase first:mt-0";
 const rowButtonClass =
-  "flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left";
-const rowKeyClass =
-  "bg-muted grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-bold";
+  "hover:bg-muted flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left";
 
 const canSaveWith = (
   labels: Record<Language, string>,
@@ -347,7 +341,6 @@ const CategoryPanelBase = Html.component({
     labels: emptyLabels(),
     status: "idle",
     creating: false,
-    pendingRemove: null,
     pendingDelete: null,
     counts: null,
     slide: 0,
@@ -478,16 +471,7 @@ const CategoryPanelBase = Html.component({
         })
           .emit(CategoryPanelEvents.RequestedReveal({ reveal: "half" }))
           .emit(CategoryPanelEvents.CommandApplied()),
-      RequestedRemove: ({ id }) => $.evolve({ pendingRemove: id }),
-      CancelledRemove: () => $.evolve({ pendingRemove: null }),
-      ConfirmedRemove: () => {
-        const id = $.model.pendingRemove;
-        return id === null
-          ? $.model
-          : $.evolve({ pendingRemove: null }).run(
-              HideBuiltInCategory.make({ id })
-            );
-      },
+      RequestedRemove: ({ id }) => $.run(HideBuiltInCategory.make({ id })),
       RequestedRestore: ({ id }) => $.run(RestoreHiddenCategory.make({ id })),
       OpenedDelete: ({ id }) =>
         $.evolve({ status: "idle" }).run(
@@ -580,10 +564,6 @@ const CategoryPanelBase = Html.component({
     const countOf = (id: string): number =>
       categoryQuestionCount(id, customCounts);
     const { selected } = h.props;
-    const pendingRemove =
-      model.pendingRemove === null
-        ? undefined
-        : categories.find((category) => category.id === model.pendingRemove);
     const pending =
       model.pendingDelete === null
         ? undefined
@@ -644,24 +624,16 @@ const CategoryPanelBase = Html.component({
       const { id } = category;
       const active = selected === id;
       return h.div
-        .class(
-          cn(
-            "flex min-h-10 items-center gap-1 rounded-lg",
-            active && "bg-muted"
-          )
-        )
+        .class("flex min-h-10 items-center gap-1 rounded-lg")
         .attr("data-slot", "category-row")
         .attr("data-selected", active ? "true" : undefined)
         .children(
           h.button
-            .class(rowButtonClass)
+            .class(cn(rowButtonClass, active && "bg-muted"))
             .attr("type", "button")
             .attr("aria-current", active ? "true" : undefined)
             .on("click", () => CategoryPanelMessage.SelectedCategory({ id }))
             .children(
-              h.span
-                .class(rowKeyClass)
-                .children(category.builtIn ? id.toUpperCase() : "•"),
               h.span
                 .class("min-w-0 flex-1 truncate text-sm")
                 .children(labelFor(category, model.language)),
@@ -675,9 +647,9 @@ const CategoryPanelBase = Html.component({
                 size: "icon-sm",
                 onPress: CategoryPanelMessage.RequestedRemove({ id }),
               })
-                .attr("aria-label", t("removed.removeAction"))
-                .attr("title", t("removed.removeAction"))
-                .children(Icon(h, { icon: MoreVertical }))
+                .attr("aria-label", t("removed.hide"))
+                .attr("title", t("removed.hide"))
+                .children(Icon(h, { icon: EyeOff }))
             : h.div.class("flex items-center gap-1").children(
                 Button(h, {
                   variant: "ghost",
@@ -891,11 +863,6 @@ const CategoryPanelBase = Html.component({
                         .attr("data-removed-category", category.id)
                         .children(
                           h.span
-                            .class(cn(rowKeyClass, "opacity-50"))
-                            .children(
-                              category.builtIn ? category.id.toUpperCase() : "•"
-                            ),
-                          h.span
                             .class(
                               "text-muted-foreground min-w-0 flex-1 truncate text-sm line-through"
                             )
@@ -929,22 +896,6 @@ const CategoryPanelBase = Html.component({
           onRelease: (value) => CategoryPanelMessage.ReleasedSlide({ value }),
           onConfirm: CategoryPanelMessage.ConfirmedDelete(),
           onClose: CategoryPanelMessage.ClosedDelete(),
-        }),
-        ConfirmDialog(h, {
-          key: "confirm-remove-category",
-          open: model.pendingRemove !== null && pendingRemove !== undefined,
-          title: t("removed.removeTitle"),
-          description:
-            pendingRemove === undefined
-              ? undefined
-              : t("removed.removeDescription", {
-                  category: labelFor(pendingRemove, model.language),
-                  questions: String(customCounts[pendingRemove.id] ?? 0),
-                }),
-          cancelLabel: t("common.cancel"),
-          confirmLabel: t("removed.removeAction"),
-          onConfirm: CategoryPanelMessage.ConfirmedRemove(),
-          onClose: CategoryPanelMessage.CancelledRemove(),
         })
       );
   },

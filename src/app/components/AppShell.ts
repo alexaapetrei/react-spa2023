@@ -1,10 +1,10 @@
 import { Component, Command, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html";
-import { PanelLeft, PanelRight } from "@lucide/icons";
+import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Menu, PanelRight } from "@lucide/icons";
 import { cn } from "cn";
 import { Effect, Queue, Schema, Stream } from "effect";
 
-import { Categories, categoriesOf } from "@/app/queries/Categories.ts";
+import { LastCategory, lastCategoryOf } from "@/app/queries/LastCategory.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
@@ -21,8 +21,6 @@ import {
 } from "@/app/services/theme.ts";
 import { Button } from "@/app/ui/button.ts";
 import { Icon } from "@/app/ui/icon.ts";
-import { categoryLabel } from "@/lib/categories";
-import { labelOf } from "@/lib/db/categories";
 import { LANGUAGES } from "@/lib/db/types";
 import type { Language } from "@/lib/db/types";
 
@@ -30,9 +28,7 @@ import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarPanel } from "./AppSidebarPanel.ts";
 import { AppSidebarRail } from "./AppSidebarRail.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
-import { ChangeLanguage } from "./ChangeLanguage.ts";
 import { ChangeRailPin } from "./ChangeRailPin.ts";
-import { ChangeTheme } from "./ChangeTheme.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
 import { LockPageScroll } from "./drawer/scroll-lock.ts";
 import { RAIL_SECTIONS } from "./sidebar/AppSidebarSections.ts";
@@ -63,12 +59,9 @@ export const AppShellMessage = UiSchema.TaggedEnum({
   RequestedTogglePin: {},
   LeftSidebar: {},
   ClosedRailPreview: {},
-  CompletedSidebarFocus: {},
   LeftSidebarPointer: {},
   ToggledSidebar: {},
   ToggledRightRail: {},
-  RequestedLanguageSidebarLeft: { language: Schema.Literals(LANGUAGES) },
-  RequestedThemeSidebarLeft: { theme: Schema.Literals(THEMES) },
   DismissedNavigationSidebarLeft: {},
   RequestedToggleSidebarLeft: {},
   DismissedNavigationSidebarRight: {},
@@ -101,6 +94,7 @@ export const AppShellMessage = UiSchema.TaggedEnum({
   },
   SettledSwipe: { t: Schema.Number },
   SelectedCategory: { id: Schema.String },
+  SelectedSection: { section: Schema.Literals(RAIL_SECTIONS) },
 });
 
 type ShellMessage = typeof AppShellMessage.Type;
@@ -178,6 +172,19 @@ const questionOf = (
   return undefined;
 };
 
+const routeOfSection = (section: RailSection): AppRoute => {
+  if (section === "sets") {
+    return AppRoute.Sets();
+  }
+  return section === "questions"
+    ? AppRoute.CustomQuestions({ search: {} })
+    : AppRoute.Home();
+};
+
+const categoryOfRoute = (route: AppRoute): string | undefined =>
+  questionOf(route)?.categoria ??
+  (route._tag === "CustomQuestions" ? route.search.category : undefined);
+
 const overlayShadow = (edge: "left" | "right" | undefined): string => {
   if (edge === undefined) {
     return "none";
@@ -198,82 +205,33 @@ const glowEdgeOf = (
   return undefined;
 };
 
-const headerTitle = (
-  language: Language,
-  route: AppRoute,
-  categoryLabelText?: string
-): string => {
-  if (route._tag === "Retake") {
-    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
-      language,
-      "nav.retake"
-    )}`;
-  }
-  if (route._tag === "Categoria") {
-    return `${categoryLabelText ?? categoryLabel(route.params.categoria)} · ${translate(
-      language,
-      "common.question"
-    )} ${Number(route.params.nr) + 1}`;
-  }
-  if (route._tag === "CustomQuestions") {
-    return translate(language, "nav.myQuestions");
-  }
-  if (route._tag === "Sets") {
-    return translate(language, "nav.sets");
-  }
-  return translate(language, "common.home");
-};
+const ProgressTrigger = (h: Html.H<ShellMessage>, language: Language) =>
+  Button(h, {
+    variant: "ghost",
+    size: "icon-sm",
+    class: "fixed top-2 right-2 z-20",
+    onPress: AppShellMessage.ToggledRightRail(),
+  })
+    .attr("aria-label", translate(language, "nav.toggleProgress"))
+    .attr("title", translate(language, "nav.toggleProgress"))
+    .children(Icon(h, { icon: PanelRight }));
 
-const SidebarTrigger = Html.ref("SidebarTrigger", "button");
-
-const ShellHeader = (
-  h: Html.H<ShellMessage>,
-  options: {
-    readonly language: Language;
-    readonly title: string;
-    readonly hasProgress: boolean;
-  }
-) =>
-  h.header
-    .class(
-      "bg-background/95 sticky top-0 z-30 flex h-14 shrink-0 items-center border-b px-3 backdrop-blur"
-    )
-    .attr("data-slot", "shell-header")
-    .children(
-      h.div.class("flex min-w-0 flex-1 items-center gap-2").children(
-        Button(h, {
-          variant: "ghost",
-          size: "icon-sm",
-          class: "-ml-1",
-          onPress: AppShellMessage.ToggledSidebar(),
-        })
-          .ref(SidebarTrigger)
-          .attr("data-sidebar", "trigger")
-          .attr("aria-label", translate(options.language, "common.menu"))
-          .children(Icon(h, { icon: PanelLeft })),
-        h.h1.class("truncate text-sm font-medium").children(options.title)
-      ),
-      options.hasProgress
-        ? Button(h, {
-            variant: "ghost",
-            size: "icon-sm",
-            class: "ml-auto",
-            onPress: AppShellMessage.ToggledRightRail(),
-          })
-            .attr(
-              "aria-label",
-              translate(options.language, "nav.toggleProgress")
-            )
-            .attr("title", translate(options.language, "nav.toggleProgress"))
-            .children(Icon(h, { icon: PanelRight }))
-        : undefined
-    );
+const MenuTrigger = (h: Html.H<ShellMessage>, language: Language) =>
+  Button(h, {
+    variant: "outline",
+    size: "icon-sm",
+    class:
+      "bg-background/80 fixed top-2 left-2 z-20 backdrop-blur-sm md:hidden",
+    onPress: AppShellMessage.RequestedToggleSidebarLeft(),
+  })
+    .attr("aria-label", translate(language, "nav.openMenu"))
+    .attr("title", translate(language, "nav.openMenu"))
+    .children(Icon(h, { icon: Menu }));
 
 const MobileOverlay = (
   h: Html.H<ShellMessage>,
   leftOpen: boolean,
-  progress: number,
-  dragActive: boolean
+  progress: number
 ) =>
   h.div
     .class(
@@ -299,19 +257,6 @@ const MobileOverlay = (
             t: Date.now(),
           })
         : undefined
-    )
-    .on("pointermove", ({ pointerId, x, y }) =>
-      dragActive
-        ? AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
-        : undefined
-    )
-    .on("pointerup", ({ pointerId, x, y }) =>
-      dragActive
-        ? AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
-        : undefined
-    )
-    .on("pointercancel", ({ pointerId }) =>
-      dragActive ? AppShellMessage.CancelledSwipe({ pointerId }) : undefined
     )
     .on("click", () =>
       leftOpen
@@ -362,18 +307,12 @@ const drawerOverlayOf = (
   h: Html.H<ShellMessage>,
   swipe: SwipeState | null,
   mobileOpenLeft: boolean,
-  mobileOpenRight: boolean,
-  dragActive: boolean
+  mobileOpenRight: boolean
 ) => {
   const progress = drawerProgressOf(swipe, mobileOpenLeft || mobileOpenRight);
   const overlay =
     progress > 0 || swipe !== null
-      ? MobileOverlay(
-          h,
-          mobileOpenLeft || swipe?.side === "left",
-          progress,
-          dragActive
-        )
+      ? MobileOverlay(h, mobileOpenLeft || swipe?.side === "left", progress)
       : undefined;
   return overlay;
 };
@@ -423,9 +362,10 @@ const DesktopSidebar = (
     readonly hoverSection: RailSection | null;
     readonly selectedSection: RailSection | null;
     readonly wide: boolean;
+    readonly activeSet?: string | undefined;
   }
 ) => {
-  const { language, resolved } = options;
+  const { language } = options;
   const activeSection = sectionForRoute(options.route);
   const panelSection =
     options.hoverSection ?? options.selectedSection ?? activeSection;
@@ -443,7 +383,6 @@ const DesktopSidebar = (
         key: "rail",
         props: {
           language,
-          resolvedTheme: resolved,
           section: activeSection,
           previewing: panelVisible,
           previewSection: panelSection,
@@ -455,13 +394,6 @@ const DesktopSidebar = (
             AppShellMessage.FocusedRailSection({ section }),
           SelectedSection: ({ section }) =>
             AppShellMessage.SelectedRailSection({ section }),
-          RequestedLanguage: ({ language: next }) =>
-            AppShellMessage.RequestedLanguageSidebarLeft({
-              language: next,
-            }),
-          RequestedTheme: ({ theme }) =>
-            AppShellMessage.RequestedThemeSidebarLeft({ theme }),
-          DismissedNavigation: () => AppShellMessage.LeftSidebar(),
         },
       }),
       panelVisible
@@ -472,10 +404,8 @@ const DesktopSidebar = (
               section: panelSection,
               mode: panelPinned ? "pinned" : "preview",
               canPin: options.wide,
-              activeCategory:
-                options.route._tag === "CustomQuestions"
-                  ? options.route.search.category
-                  : undefined,
+              activeCategory: categoryOfRoute(options.route),
+              activeSet: options.activeSet,
             },
             onEmit: {
               SelectedCategory: ({ id }) =>
@@ -484,6 +414,7 @@ const DesktopSidebar = (
               HoveredPanel: noSidebarMessage,
               LeftPanel: noSidebarMessage,
               PressedPanel: noSidebarMessage,
+              DismissedNavigation: noSidebarMessage,
             },
           })
         : undefined
@@ -535,8 +466,8 @@ const AppShellBase = Html.component({
   message: AppShellMessage,
   slots: ["content"],
   queries: {
-    categories: {
-      query: Categories,
+    lastCategory: {
+      query: LastCategory,
       args: () => ({}),
     },
   },
@@ -586,24 +517,19 @@ const AppShellBase = Html.component({
         $.evolve({
           railSection: section,
           railHoverSection: null,
-          railPreview: !$.model.railWide,
-          railPinned: true,
-        }).run(ChangeRailPin.make({ pinned: true })),
-      RequestedTogglePin: () =>
-        $.evolve({
-          railPinned: (pinned) => !pinned,
           railPreview: true,
+        }),
+      RequestedTogglePin: () => {
+        const pinned = !$.model.railPinned;
+        return $.evolve({
+          railPinned: pinned,
+          railPreview: false,
+          railHoverSection: null,
           railSection: $.model.railHoverSection ?? $.model.railSection,
-        }).run(ChangeRailPin.make({ pinned: !$.model.railPinned })),
-      CompletedSidebarFocus: () => $.model,
+        }).run(ChangeRailPin.make({ pinned }));
+      },
       ClosedRailPreview: () =>
-        $.evolve({ railPreview: false, railHoverSection: null }).run(
-          HtmlCommand.focus(
-            SidebarTrigger,
-            () => AppShellMessage.CompletedSidebarFocus(),
-            { preventScroll: true }
-          )
-        ),
+        $.evolve({ railPreview: false, railHoverSection: null }),
       LeftSidebar: () =>
         $.evolve({ railPreview: false, railHoverSection: null }),
       LeftSidebarPointer: () =>
@@ -623,11 +549,13 @@ const AppShellBase = Html.component({
           });
         }
         if ($.model.railWide) {
+          const pinned = !$.model.railPinned;
           return $.evolve({
-            railPinned: (pinned) => !pinned,
+            railPinned: pinned,
             railPreview: false,
             railHoverSection: null,
-          }).run(ChangeRailPin.make({ pinned: !$.model.railPinned }));
+            railSection: $.model.railHoverSection ?? $.model.railSection,
+          }).run(ChangeRailPin.make({ pinned }));
         }
         return $.evolve({
           railPreview: (preview) => !preview,
@@ -642,12 +570,6 @@ const AppShellBase = Html.component({
               leftMobileOpen: () => false,
             }))
           : $.evolve({ rightCollapsed: (collapsed) => !collapsed }),
-      RequestedLanguageSidebarLeft: ({ language }) =>
-        language === $.model.language
-          ? $.model
-          : $.run(ChangeLanguage.make({ language })),
-      RequestedThemeSidebarLeft: ({ theme }) =>
-        theme === $.model.theme ? $.model : $.run(ChangeTheme.make({ theme })),
       DismissedNavigationSidebarLeft: () =>
         $.evolve({ leftMobileOpen: false, swipe: () => null }),
       RequestedToggleSidebarLeft: () =>
@@ -809,11 +731,14 @@ const AppShellBase = Html.component({
       },
       SelectedCategory: ({ id }) =>
         $.run(
-          Router.patchSearch(
+          Router.push(
             AppRoute,
-            AppRoute.CustomQuestions({ search: { category: id } }),
-            { category: id }
+            AppRoute.CustomQuestions({ search: { category: id } })
           ).pipe(Command.asNoop)
+        ),
+      SelectedSection: ({ section }) =>
+        $.run(
+          Router.push(AppRoute, routeOfSection(section)).pipe(Command.asNoop)
         ),
     }),
   subscriptions: ({ model }) => [
@@ -856,12 +781,12 @@ const AppShellBase = Html.component({
     ),
     HtmlSubscription.onDocument(
       "keydown",
-      ({ key, ctrl, meta, defaultPrevented }) => {
+      ({ key, ctrl, meta, shift, defaultPrevented }) => {
         let message: ShellMessage | undefined;
         if (!defaultPrevented) {
           if (key === "Escape" && model.railPreview) {
             message = AppShellMessage.ClosedRailPreview();
-          } else if (key.toLowerCase() === "b" && (ctrl || meta)) {
+          } else if (key.toLowerCase() === "b" && (ctrl || meta) && shift) {
             message = AppShellMessage.ToggledSidebar();
           }
         }
@@ -869,16 +794,25 @@ const AppShellBase = Html.component({
       },
       { preventDefault: true }
     ),
+    HtmlSubscription.onDocument(
+      "pointerup",
+      ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch"
+          ? AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
+          : undefined
+    ),
+    HtmlSubscription.onDocument("pointercancel", ({ pointerId, pointerType }) =>
+      pointerType === "touch"
+        ? AppShellMessage.CancelledSwipe({ pointerId })
+        : undefined
+    ),
   ],
   view: (h, model) => {
     const { language, resolved, leftCollapsed, rightCollapsed, swipe } = model;
     const { route } = h.props;
-    const categories = categoriesOf(h.queries.categories);
     const question = questionOf(route);
-    const categoryLabelText =
-      question === undefined
-        ? undefined
-        : labelOf(categories, question.categoria, language);
+    const activeCategory = categoryOfRoute(route);
+    const activeSet = activeCategory ?? lastCategoryOf(h.queries.lastCategory);
     const mobileOpenLeft = model.leftMobileOpen;
     const mobileOpenRight = model.rightMobileOpen;
     const mobileOpen = mobileOpenLeft || mobileOpenRight;
@@ -887,8 +821,8 @@ const AppShellBase = Html.component({
     const motionStyle = drawerMotionStyle(signedOffset, swipe);
     const drawerAtRest = swipe === null && !mobileOpen;
     const contentClass = question
-      ? "min-w-0 flex-1 md:px-4 md:pt-4"
-      : "min-w-0 flex-1 px-4 py-6";
+      ? "relative min-w-0 flex-1 pt-12 md:px-4 md:pt-4"
+      : "min-w-0 flex-1 px-4 pt-12 pb-6 md:pt-6";
 
     return h.div
       .class(
@@ -897,6 +831,21 @@ const AppShellBase = Html.component({
       .style(motionStyle)
       .on("pointerdown", ({ x, y }) =>
         previewDismissal(model.railPreview, x, y)
+      )
+      .on("pointermove", ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch"
+          ? AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
+          : undefined
+      )
+      .on("pointerup", ({ pointerId, x, y, pointerType }) =>
+        pointerType === "touch"
+          ? AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
+          : undefined
+      )
+      .on("pointercancel", ({ pointerId, pointerType }) =>
+        pointerType === "touch"
+          ? AppShellMessage.CancelledSwipe({ pointerId })
+          : undefined
       )
       .attr("data-drawer", drawerSideOf(mobileOpenLeft, mobileOpenRight))
       .children(
@@ -909,27 +858,23 @@ const AppShellBase = Html.component({
           hoverSection: model.railHoverSection,
           selectedSection: model.railSection,
           wide: model.railWide,
+          activeSet,
         }),
         AppSidebarLeft(h, {
           key: "left",
           props: {
             language,
-            resolvedTheme: resolved,
             collapsed: leftCollapsed,
             mobileOpen: mobileOpenLeft || swipe?.side === "left",
             routeTag: h.props.route._tag,
-            activeCategory:
-              route._tag === "CustomQuestions"
-                ? route.search.category
-                : undefined,
+            activeCategory,
+            activeSet,
           },
           onEmit: {
             SelectedCategory: ({ id }) =>
               AppShellMessage.SelectedCategory({ id }),
-            RequestedLanguage: ({ language: next }) =>
-              AppShellMessage.RequestedLanguageSidebarLeft({ language: next }),
-            RequestedTheme: ({ theme }) =>
-              AppShellMessage.RequestedThemeSidebarLeft({ theme }),
+            SelectedSection: ({ section }) =>
+              AppShellMessage.SelectedSection({ section }),
             DismissedNavigation: () =>
               AppShellMessage.DismissedNavigationSidebarLeft(),
             PressedPanel: ({ pointerId, x, y }) =>
@@ -965,44 +910,21 @@ const AppShellBase = Html.component({
                 })
               : undefined
           )
-          .on("pointermove", ({ pointerId, x, y }) =>
-            model.drag === null
-              ? undefined
-              : AppShellMessage.MovedSwipe({ pointerId, x, y, t: Date.now() })
-          )
-          .on("pointerup", ({ pointerId, x, y }) =>
-            model.drag === null
-              ? undefined
-              : AppShellMessage.EndedSwipe({ pointerId, x, y, t: Date.now() })
-          )
-          .on("pointercancel", ({ pointerId }) =>
-            model.drag === null
-              ? undefined
-              : AppShellMessage.CancelledSwipe({ pointerId })
-          )
+
           .style({
             paddingInline:
               "env(safe-area-inset-left) env(safe-area-inset-right)",
             boxShadow: overlayShadow(glowEdge),
           })
           .children(
-            ShellHeader(h, {
-              language,
-              title: headerTitle(language, route, categoryLabelText),
-              hasProgress: question !== undefined,
-            }),
+            question === undefined ? undefined : ProgressTrigger(h, language),
+            mobileOpen ? undefined : MenuTrigger(h, language),
             h.div.class(contentClass).children(h.slots.content),
             mobileOpen
               ? h.div.class("hidden").onMount(LockPageScroll({}))
               : undefined
           ),
-        drawerOverlayOf(
-          h,
-          swipe,
-          mobileOpenLeft,
-          mobileOpenRight,
-          model.drag !== null
-        ),
+        drawerOverlayOf(h, swipe, mobileOpenLeft, mobileOpenRight),
         question === undefined
           ? undefined
           : AppSidebarRight(h, {
@@ -1031,8 +953,4 @@ const AppShellBase = Html.component({
   },
 });
 
-export const AppShell = Component.provide(AppShellBase, [
-  ChangeLanguage.layer,
-  ChangeRailPin.layer,
-  ChangeTheme.layer,
-]);
+export const AppShell = Component.provide(AppShellBase, [ChangeRailPin.layer]);

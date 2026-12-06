@@ -1,3 +1,4 @@
+import { HtmlCommand } from "@effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing";
 import { Locator, Story, TestHost } from "@effect/ui/testing";
 import { assert, it } from "@effect/vitest";
@@ -159,6 +160,20 @@ describe("Question form", () => {
     }).pipe(Effect.scoped, Effect.provide(formLayer(store)));
   });
 
+  it.effect("focuses the answer it just added", () =>
+    Effect.gen(function* focusesAddedAnswer() {
+      const play = yield* HtmlPlay.make(QuestionForm, {});
+
+      yield* play.expect(answerField("C")).toBeAbsent();
+
+      yield* play.click(
+        HtmlLocator.role("button", { name: "Adaugă variantă" })
+      );
+
+      yield* play.expect(answerField("C")).toBeFocused();
+    }).pipe(Effect.scoped, Effect.provide(formLayer(createUserStore())))
+  );
+
   it.effect("picks a category with the native select", () => {
     const store = createUserStore();
 
@@ -295,6 +310,7 @@ describe("Question form", () => {
       story.keepPending("customQuestions");
 
       story.send(QuestionFormMessage.PressedAddAnswer());
+      story.resolve(HtmlCommand.Focus, { found: true });
 
       assert.strictEqual(story.model.answers.length, 3);
 
@@ -308,6 +324,7 @@ describe("Question form", () => {
       assert.deepStrictEqual(story.model.correct, ["a"]);
 
       story.send(QuestionFormMessage.PressedAddAnswer());
+      story.resolve(HtmlCommand.Focus, { found: true });
       story.send(QuestionFormMessage.ToggledCorrectAnswer({ key: "c" }));
       story.send(QuestionFormMessage.ToggledCorrectAnswer({ key: "a" }));
       story.send(QuestionFormMessage.PressedRemoveAnswer({ index: 1 }));
