@@ -75,7 +75,13 @@
     "accuracy": "Genauigkeit",
     "of": "von",
     "sets": "Lernsets",
-    "share": "Teilen"
+    "share": "Teilen",
+    "closePreview": "Vorschau schließen",
+    "panelLabel": "Bereichsinhalt",
+    "pinPanel": "Panel anheften",
+    "railLabel": "Hauptnavigation",
+    "sections": "Bereiche",
+    "unpinPanel": "Panel lösen"
   },
   "sets": {
     "emptyTitle": "Füge eigene Kategorien und Fragen hinzu",
@@ -246,5 +252,13 @@
     "pending": "Wird gesucht…",
     "results_one": "{{count}} Treffer",
     "results_other": "{{count}} Treffer"
+  },
+  "sidebar": {
+    "continue": "Weiter, wo du aufgehört hast",
+    "emptyQuestions": "Noch keine gespeicherten Fragen.",
+    "emptySets": "Noch keine Lernsets.",
+    "newQuestion": "Neue Frage",
+    "overallProgress": "Gesamtfortschritt",
+    "startSet": "Set starten"
   }
 }
