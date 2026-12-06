@@ -1,0 +1,267 @@
+# Sidebar rail and section panel
+
+Locked specification for the sidebar rebuild. Every slice works from this file. Do not reinterpret it; if something is missing, stop and report instead of inventing an interface.
+
+## Goal
+
+Desktop gains a two-level sidebar: a 60 px icon rail and a 355 px panel that shows the contents of the selected section. The panel previews on hover and pins on click. Mobile keeps the existing swipe drawer and its gesture model, unchanged.
+
+## Locked decisions
+
+1. The panel shows per-section lists, not one shared list.
+2. The pinned state persists across reloads.
+3. On a question route, a pinned panel closes the progress rail below 1440 px. The user can reopen it from the header.
+4. Mobile drawer contents change to a section switch plus the same section lists. Its geometry, swipe handling, overlay, parallax and settle animation do not change.
+5. The rail never renders below 48 rem. The panel never renders as a preview below 48 rem.
+
+## Non-negotiable behaviour
+
+These are already working and must keep working without edits to their logic:
+
+- Swipe right on the page reveals the left drawer, swipe left reveals the right progress rail on question routes.
+- The page translates by `--drawer-x`, the panels by 30 percent of it, defined in `src/index.css` under `@media (width < 48rem)`.
+- `MOBILE_PANEL_REM = 18` in `src/app/components/swipe.ts` matches `w-72` and `left-72` / `right-72`. Never change any of these three together; mobile stays 288 px.
+- Rubber band, commit threshold, velocity settle, haptics, scroll lock, `inert` on the page while a drawer is open.
+- `data-drawer-at-rest` on the page so fixed elements anchor to the viewport.
+
+## Geometry
+
+| Element | Mobile | Desktop (48 rem and up) |
+| --- | --- | --- |
+| Page | translated by `--drawer-x` | static |
+| Rail | not rendered | 60 px, full height, sticky |
+| Panel | 288 px drawer, `fixed`, existing parallax | 355 px |
+| Panel preview | n/a | `absolute`, starts at 60 px from the left, overlays the page, page does not move |
+| Panel pinned | n/a | `sticky` flex sibling, page reflows |
+| Progress rail | 288 px drawer | 320 px, unchanged |
+| Panel pin threshold | n/a | inline only at 1200 px and up |
+
+Preview and pinned must be the same element with different positioning classes. Give it `data-mode="preview"` or `data-mode="pinned"` so tests and CSS can target it.
+
+## Content model
+
+The three sections, in rail order:
+
+- `home`: a continue card (last answered set, or a start link when there is no progress) and overall answered and accuracy.
+- `sets`: every set with its label and answered out of total, as a list of links to `/categoria/<id>/<answered>`.
+- `questions`: every category with its saved question count, as links to `/intrebari?category=<id>`, plus a new question link to `/intrebari`.
+
+Rows are 44 px minimum. Two lines maximum: label, then meta. No nested buttons inside a row link.
+
+## Component contracts
+
+Import order and naming follow the existing files. All components are plain functions returning an element builder, or `Html.component` where the file says so.
+
+### `src/app/components/sidebar/AppSidebarSections.ts`
+
+```ts
+export const RAIL_SECTIONS = ["home", "sets", "questions"] as const;
+export type RailSection = (typeof RAIL_SECTIONS)[number];
+
+export interface SetRow {
+  readonly id: string;
+  readonly label: string;
+  readonly total: number;
+  readonly answered: number;
+}
+
+export interface QuestionRow {
+  readonly id: string;
+  readonly label: string;
+  readonly count: number;
+  readonly builtIn: boolean;
+}
+
+export const setsRows: (options: {
+  readonly categories: readonly StoredCategory[];
+  readonly customCounts: readonly { readonly id: string; readonly count: number }[];
+  readonly progress: { readonly corecte: Readonly<Record<string, string[]>>; readonly gresite: Readonly<Record<string, string[]>> };
+  readonly language: Language;
+}) => readonly SetRow[];
+
+export const questionRows: (options: {
+  readonly categories: readonly StoredCategory[];
+  readonly customQuestions: readonly StoredCustomQuestion[];
+  readonly language: Language;
+}) => readonly QuestionRow[];
+
+export const HomeSection: <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly language: Language;
+    readonly answered: number;
+    readonly total: number;
+    readonly accuracy: number;
+    readonly continueHref: string;
+    readonly continueLabel: string;
+  }
+) => Html.Element<Msg>;
+
+export const SetsSection: <Msg>(
+  h: Html.H<Msg>,
+  options: { readonly language: Language; readonly rows: readonly SetRow[] }
+) => Html.Element<Msg>;
+
+export const QuestionsSection: <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly language: Language;
+    readonly rows: readonly QuestionRow[];
+    readonly activeId?: string | undefined;
+  }
+) => Html.Element<Msg>;
+```
+
+`Html.Element<Msg>` is the return type used across the codebase for element builders; if the exact exported name differs, use the type of `h.div` from `Html.H<Msg>` and say so in your report.
+
+Reuse `corpusQuestionCount` from `src/app/pages/custom-questions/counts.ts` and `categoryStats` from `src/lib/db/progress.ts`. Do not reimplement counting.
+
+### `src/app/ui/tooltip.ts`
+
+```ts
+export interface TooltipOptions {
+  readonly label: string;
+  readonly side?: "right" | "bottom" | undefined;
+  readonly class?: string | undefined;
+}
+
+export const Tooltip: <Msg>(h: Html.H<Msg>, options: TooltipOptions) => Html.Element<Msg>;
+```
+
+Usage is `Tooltip(h, { label }).children(anchor)`. It renders a relative inline-flex wrapper with `data-slot="tooltip"`, an absolutely positioned label with `aria-hidden="true"`, visible on `group-hover/tooltip` and `group-focus-within/tooltip`, `pointer-events-none`, and hidden while `prefers-reduced-motion` disables the fade. The wrapper must not change the anchor's hit area.
+
+### `src/app/components/SidebarUtilities.ts`
+
+```ts
+export const SidebarUtilitiesMessage = UiSchema.TaggedEnum({
+  PickedLanguage: { language: Schema.Literals(LANGUAGES) },
+  RequestedTheme: { theme: Schema.Literals(THEMES) },
+  OpenedShare: {},
+  ClosedShare: {},
+});
+
+export const SidebarUtilities = Html.component({
+  name: "SidebarUtilities",
+  props: Schema.Struct({
+    language: Schema.Literals(LANGUAGES),
+    resolvedTheme: Schema.Literals(["light", "dark"]),
+    compact: Schema.Boolean,
+  }),
+  model: Schema.Struct({ shareOpen: Schema.Boolean }),
+  message: SidebarUtilitiesMessage,
+  events: UiSchema.TaggedEnum({
+    RequestedLanguage: { language: Schema.Literals(LANGUAGES) },
+    RequestedTheme: { theme: Schema.Literals(THEMES) },
+    DismissedNavigation: {},
+  }),
+});
+```
+
+This is a move, not a redesign. `compact` is the current collapsed treatment: icon-only, no labels, tooltips. Both the mobile drawer and the rail embed it. The drawer embeds it with `compact: false`, the rail with `compact: true`.
+
+### `src/app/components/AppSidebarRail.ts`
+
+```ts
+props: Schema.Struct({
+  language: Schema.Literals(LANGUAGES),
+  resolvedTheme: Schema.Literals(["light", "dark"]),
+  section: Schema.Literals(RAIL_SECTIONS),
+  previewing: Schema.Boolean,
+});
+
+message and events: TaggedEnum with
+  HoveredSection: { section: Schema.Literals(RAIL_SECTIONS) }
+  FocusedSection: { section: Schema.Literals(RAIL_SECTIONS) }
+  LeftRail: {}
+  RequestedTogglePin: {}
+```
+
+Renders the logo mark, then the three section buttons with `Icon` and `Tooltip`, an active indicator for `section`, `aria-expanded` set from `previewing`, and `SidebarUtilities` with `compact: true` at the bottom. Width class `w-[60px]`, `shrink-0`, full height, `data-slot="sidebar-rail"`.
+
+Buttons carry `aria-controls="sidebar-panel"` and `data-section="<id>"`.
+
+### `src/app/components/AppSidebarPanel.ts`
+
+```ts
+props: Schema.Struct({
+  language: Schema.Literals(LANGUAGES),
+  section: Schema.Literals(RAIL_SECTIONS),
+  mode: Schema.Literals(["preview", "pinned"]),
+});
+
+events: TaggedEnum with
+  RequestedTogglePin: {}
+  HoveredPanel: {}
+  LeftPanel: {}
+  PressedPanel: { pointerId: Schema.Number, x: Schema.Number, y: Schema.Number }
+
+queries: categories, customQuestions, progress, categoryCounts
+```
+
+Renders a header with the section title and a pin button whose label is `nav.pinPanel` or `nav.unpinPanel`, a scrollable body that renders `HomeSection`, `SetsSection` or `QuestionsSection`, and no footer. Attributes: `data-slot="sidebar-panel"`, `data-mode`, `id="sidebar-panel"`, `aria-label` from `nav.panelLabel`.
+
+Width classes: `w-[355px]` when pinned, `w-[355px]` when previewing. Positioning comes from the mode prop, not from CSS: preview is `absolute inset-y-0 left-[60px] z-40`, pinned is `sticky top-0 h-svh z-auto`.
+
+## i18n
+
+Add exactly these keys, in all four locales, keeping the file alphabetical.
+
+| Key | ro | en | hu | de |
+| --- | --- | --- | --- | --- |
+| `nav.railLabel` | Navigare principală | Primary navigation | Fő navigáció | Hauptnavigation |
+| `nav.sections` | Secțiuni | Sections | Szakaszok | Bereiche |
+| `nav.panelLabel` | Conținutul secțiunii | Section contents | Szakasz tartalma | Bereichsinhalt |
+| `nav.pinPanel` | Fixează panoul | Pin panel | Panel rögzítése | Panel anheften |
+| `nav.unpinPanel` | Eliberează panoul | Unpin panel | Panel feloldása | Panel lösen |
+| `nav.closePreview` | Închide previzualizarea | Close preview | Előnézet bezárása | Vorschau schließen |
+| `sidebar.continue` | Continuă de unde ai rămas | Continue where you left off | Folytatás ott, ahol abbahagytad | Weiter, wo du aufgehört hast |
+| `sidebar.emptySets` | Nu există seturi încă. | No sets yet. | Még nincsenek feladatsorok. | Noch keine Lernsets. |
+| `sidebar.emptyQuestions` | Nu ai întrebări salvate. | No saved questions yet. | Még nincs mentett kérdésed. | Noch keine gespeicherten Fragen. |
+| `sidebar.newQuestion` | Întrebare nouă | New question | Új kérdés | Neue Frage |
+| `sidebar.startSet` | Începe setul | Start set | Feladatsor indítása | Set starten |
+| `sidebar.overallProgress` | Progres general | Overall progress | Összesített haladás | Gesamtfortschritt |
+
+Section titles reuse `common.home`, `nav.sets`, `nav.myQuestions`.
+
+## Persistence
+
+`src/app/services/rail-preference.ts` mirrors `src/app/services/theme.ts`:
+
+```ts
+export const RAIL_STORAGE_KEY = "sidebar-panel-pinned";
+
+export interface RailPreferenceShape {
+  readonly pinned: Stream.Stream<boolean>;
+  readonly current: () => boolean;
+  readonly change: (pinned: boolean) => Effect.Effect<void>;
+}
+
+export const createRailPreference = (): RailPreferenceShape => ...
+export const DEFAULT_PINNED = false;
+```
+
+Read failures and write failures are ignored, exactly like the theme service. Storage key `sidebar-panel-pinned`, values `"true"` and `"false"`. Provide a `Layer` in the same style as `ThemeService`.
+
+## Slices
+
+Each slice owns these files and nothing else.
+
+| Slice | Files |
+| --- | --- |
+| W1 locales | `src/locales/ro/tr.json`, `src/locales/en/tr.json`, `src/locales/hu/tr.json`, `src/locales/de/tr.json` |
+| W1 tooltip | `src/app/ui/tooltip.ts` |
+| W1 preference | `src/app/services/rail-preference.ts` |
+| W1 sections | `src/app/components/sidebar/AppSidebarSections.ts` |
+| W2 utilities | `src/app/components/SidebarUtilities.ts`, `src/app/components/AppSidebarLeft.ts` |
+| W3 rail | `src/app/components/AppSidebarRail.ts`, `src/app/components/AppSidebarPanel.ts` |
+| Coordinator | `src/app/components/AppShell.ts`, `src/index.css`, `src/app/pages/categoria/TestView.ts` |
+
+## Rules
+
+- No comments in source.
+- No React imports. Effect UI `Html` only.
+- Arrow functions assigned to `const`, defined above use.
+- CSS owns motion. State owns discrete states only. No animation frames in the model.
+- Do not run `vp test`, `vp build`, Playwright, or a dev server. Run `vp check` only.
+- Do not touch `src/app/components/AppShell.ts`, `src/index.css`, or any file outside your slice.
+- Report the exact commands you ran with their exit codes.
