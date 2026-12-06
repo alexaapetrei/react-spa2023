@@ -87,6 +87,8 @@ const appRail = (): RailPreferenceShape => {
   return sharedRail;
 };
 
+export const currentRailPinned = (): boolean => appRail().current();
+
 export class RailPreference extends Context.Service<
   RailPreference,
   RailPreferenceShape

@@ -185,19 +185,19 @@ export const TestView = <Msg>(
         .children(
           Card(h, {
             class:
-              "mb-0 overflow-hidden rounded-none border-x-0 md:mb-4 md:rounded-xl md:border-x",
+              "@container/card mb-0 overflow-hidden rounded-none border-x-0 md:mb-4 md:rounded-xl md:border-x",
           }).children(
             hasImage
               ? h.div
-                  .class("flex flex-col lg:flex-row")
+                  .class("flex flex-col @xl/card:flex-row")
                   .children(
                     h.div
                       .class(
-                        "bg-muted flex items-center justify-center p-6 lg:w-1/2 lg:rounded-l-xl"
+                        "bg-muted flex items-center justify-center p-6 @xl/card:w-1/2 @xl/card:rounded-l-xl"
                       )
                       .children(storedImage ?? builtinImage),
                     h.div
-                      .class("lg:w-1/2")
+                      .class("min-w-0 @xl/card:w-1/2")
                       .children(
                         CardContent(h, { class: "space-y-4 p-4" }).children(
                           h.p

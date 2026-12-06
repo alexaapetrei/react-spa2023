@@ -15,6 +15,10 @@ import { QuestionEdits } from "@/app/queries/QuestionEdits.ts";
 import { AppRoute } from "@/app/routes.ts";
 import type { QuestionLocation } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
+import {
+  RailPreference,
+  createRailPreference,
+} from "@/app/services/rail-preference.ts";
 import { ThemeService, createTheme } from "@/app/services/theme.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
@@ -31,6 +35,7 @@ import { QuizPage } from "./QuizPage.ts";
 const quizLayer = (store: MergeableStore, corpus: Catego, url = "/") =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
     UserStore.layerFor(store),
@@ -42,6 +47,7 @@ const quizLayer = (store: MergeableStore, corpus: Catego, url = "/") =>
 const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     Layer.effect(
       UserData,
@@ -62,6 +68,7 @@ const mediaLayer = (store: MergeableStore, corpus: Catego, mediaUrl: string) =>
 const failingLayer = (store: MergeableStore, url = "/") =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
     UserStore.layerFor(store),
@@ -73,6 +80,7 @@ const failingLayer = (store: MergeableStore, url = "/") =>
 const pendingLayer = (store: MergeableStore) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
     UserStore.layerFor(store),
@@ -88,6 +96,7 @@ const appLayer = (
 ) =>
   Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
     UserStore.layerFor(store),

@@ -12,6 +12,7 @@ import { AppRoute } from "./routes.ts";
 import { boot } from "./services/boot.ts";
 import { I18n, currentLanguage } from "./services/i18n.ts";
 import { installKeyboardReveal } from "./services/keyboard.ts";
+import { RailPreference } from "./services/rail-preference.ts";
 import {
   installPreloadErrorHandler,
   startServiceWorker,
@@ -63,6 +64,7 @@ const QueryCache = Query.layer();
 
 const Services = Layer.mergeAll(
   I18n.layer,
+  RailPreference.layer,
   ThemeService.layer,
   UserData.layer,
   QueryCache,

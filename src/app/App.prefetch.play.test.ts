@@ -9,6 +9,10 @@ import { beforeEach, describe } from "vite-plus/test";
 import { LoadCategoria } from "@/app/queries/LoadCategoria.ts";
 import { AppRoute } from "@/app/routes.ts";
 import { I18n, createI18n } from "@/app/services/i18n.ts";
+import {
+  RailPreference,
+  createRailPreference,
+} from "@/app/services/rail-preference.ts";
 import { ThemeService, createTheme } from "@/app/services/theme.ts";
 import { UserData } from "@/app/services/user-data.ts";
 import { UserStore } from "@/app/services/user-store.ts";
@@ -25,6 +29,7 @@ const layer = (fetchCategoria: () => Effect.Effect<Catego, string>) => {
   const store = createUserStore();
   return Layer.mergeAll(
     I18n.layerFor(createI18n()),
+    RailPreference.layerFor(createRailPreference()),
     ThemeService.layerFor(createTheme()),
     UserData.layerFor(store),
     UserStore.layerFor(store),

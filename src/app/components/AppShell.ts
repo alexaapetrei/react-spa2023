@@ -13,6 +13,10 @@ import { AppRoute } from "@/app/routes.ts";
 import { drawerClosed, drawerOpened } from "@/app/services/haptics.ts";
 import { I18n, currentLanguage, translate } from "@/app/services/i18n.ts";
 import {
+  RailPreference,
+  currentRailPinned,
+} from "@/app/services/rail-preference.ts";
+import {
   RESOLVED_THEMES,
   THEMES,
   ThemeService,
@@ -31,6 +35,7 @@ import { corpusQuestionCount } from "../pages/custom-questions/counts.ts";
 import { AppSidebarLeft } from "./AppSidebarLeft.ts";
 import { AppSidebarRight } from "./AppSidebarRight.ts";
 import { ChangeLanguage } from "./ChangeLanguage.ts";
+import { ChangeRailPin } from "./ChangeRailPin.ts";
 import { ChangeTheme } from "./ChangeTheme.ts";
 import { selectedCategoryOf } from "./drawer/category.ts";
 import { linearEasing, settleDurationMs } from "./drawer/ease.ts";
@@ -53,6 +58,7 @@ export const AppShellMessage = UiSchema.TaggedEnum({
   ChangedLanguage: { language: Schema.Literals(LANGUAGES) },
   ChangedTheme: { theme: Schema.Literals(THEMES) },
   ChangedResolvedTheme: { resolved: Schema.Literals(RESOLVED_THEMES) },
+  ChangedPin: { pinned: Schema.Boolean },
   ToggledSidebar: {},
   ToggledRightRail: {},
   RequestedLanguageSidebarLeft: { language: Schema.Literals(LANGUAGES) },
@@ -531,6 +537,7 @@ const AppShellBase = Html.component({
     resolved: Schema.Literals(RESOLVED_THEMES),
     leftCollapsed: Schema.Boolean,
     rightCollapsed: Schema.Boolean,
+    railPinned: Schema.Boolean,
     leftMobileOpen: Schema.Boolean,
     rightMobileOpen: Schema.Boolean,
     swipe: Schema.NullOr(
@@ -591,6 +598,7 @@ const AppShellBase = Html.component({
     resolved: currentResolvedTheme(),
     leftCollapsed: false,
     rightCollapsed: false,
+    railPinned: currentRailPinned(),
     leftMobileOpen: false,
     rightMobileOpen: false,
     swipe: null,
@@ -604,6 +612,7 @@ const AppShellBase = Html.component({
       ChangedLanguage: ({ language }) => $.evolve({ language }),
       ChangedTheme: ({ theme }) => $.evolve({ theme }),
       ChangedResolvedTheme: ({ resolved }) => $.evolve({ resolved }),
+      ChangedPin: ({ pinned }) => $.evolve({ railPinned: pinned }),
       ToggledSidebar: () =>
         isMobileViewport()
           ? ($.model.leftMobileOpen ? drawerClosed() : drawerOpened(),
@@ -938,6 +947,13 @@ const AppShellBase = Html.component({
         )
       )
     ),
+    Subscription.make(
+      "railPin",
+      Stream.fromEffect(RailPreference).pipe(
+        Stream.flatMap((service) => service.pinned),
+        Stream.map((pinned) => AppShellMessage.ChangedPin({ pinned }))
+      )
+    ),
     HtmlSubscription.onDocument(
       "keydown",
       ({ key, ctrl, meta, defaultPrevented }) => {
@@ -1170,5 +1186,6 @@ const AppShellBase = Html.component({
 
 export const AppShell = Component.provide(AppShellBase, [
   ChangeLanguage.layer,
+  ChangeRailPin.layer,
   ChangeTheme.layer,
 ]);
