@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { DevToolsVite } from "@effect/ui-devtools/node";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -113,5 +114,6 @@ export default defineConfig(({ command, mode }) => ({
           }),
         ]
       : []),
+    cloudflare(),
   ],
 }));
