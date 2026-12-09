@@ -8,7 +8,7 @@
     "build": "vp build",
     "lint": "ultracite check",
     "preview": "vp preview --host",
-    "prepare": "vp config",
+    "prepare": "vp config && ultracite fix AGENTS.md",
     "test": "vp test run",
     "test:watch": "vp test",
     "bench:export": "vpx ./bench/export-fixture.ts",
